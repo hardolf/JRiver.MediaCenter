@@ -150,6 +150,36 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             CollectionAssert.AreEqual(new[] { "No Lyrics Found", "Instrumental", "Unknown" }, list);
         }
 
+
+        // RedactQuery keeps API keys and tokens out of error messages and logs.
+
+        [TestMethod]
+        [DataRow("http://api.musixmatch.com/ws/1.1/track.search?apikey=0123abcd&q_artist=Abba", "http://api.musixmatch.com/ws/1.1/track.search?apikey=***&q_artist=Abba")]
+        [DataRow("https://www.stands4.com/services/v2/lyrics.php?uid=1234&tokenid=SeCrEt&term=Angeles", "https://www.stands4.com/services/v2/lyrics.php?uid=***&tokenid=***&term=Angeles")]
+        [DataRow("http://localhost:52199/MCWS/v1/Playlists/List?Token=abc123", "http://localhost:52199/MCWS/v1/Playlists/List?Token=***")]
+        [DataRow("http://example.com/search?q=token=x&artist=Abba", "http://example.com/search?q=token=x&artist=Abba")]
+        public void RedactQuery_MasksOnlyCredentialParameters(string url, string expected)
+        {
+            Assert.AreEqual(expected, url.RedactQuery());
+        }
+
+
+        [TestMethod]
+        public void RedactQuery_WithUri_MasksTheKey()
+        {
+            var uri = new Uri("http://api.musixmatch.com/ws/1.1/track.lyrics.get?track_id=1&apikey=0123abcd");
+
+            Assert.AreEqual("http://api.musixmatch.com/ws/1.1/track.lyrics.get?track_id=1&apikey=***", uri.RedactQuery());
+        }
+
+
+        [TestMethod]
+        public void RedactQuery_WithNull_ReturnsEmpty()
+        {
+            Assert.AreEqual(string.Empty, ((string)null).RedactQuery());
+            Assert.AreEqual(string.Empty, ((Uri)null).RedactQuery());
+        }
+
     }
 
 }

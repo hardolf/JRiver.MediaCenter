@@ -109,7 +109,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                 {
                     sb.Append($"A lyric service request failed during lyrics search ");
                     sb.Append($"for Artist \"{ex1.McItem?.Artist}\",  Album \"{ex1.McItem?.Album}\" and Song \"{ex1.McItem?.Name}\", ");
-                    sb.Append($"request: \"{ex1.RequestUri.AbsoluteUri}\", ");
+                    sb.Append($"request: \"{ex1.RequestUri.RedactQuery()}\", ");
                     sb.Append($"error: {msg}");
                 }
                 else if (innerEx is LyricServiceBaseException ex2)

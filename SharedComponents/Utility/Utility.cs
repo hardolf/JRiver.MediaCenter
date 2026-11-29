@@ -553,7 +553,7 @@ namespace MediaCenter.SharedComponents
         /// </returns>
         /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".
         /// or
-        /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl}\".</exception>
+        /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl.RedactQuery()}\".</exception>
         /// <exception cref="OperationCanceledException">The <c>cancellationToken</c> was canceled.</exception>
         private static async Task<T> HttpGetAsync<T>(Uri requestUrl, string userName, string password, int timeoutMilliSeconds, CancellationToken cancellationToken, Func<HttpContent, Task<T>> readContent)
         {
@@ -577,11 +577,11 @@ namespace MediaCenter.SharedComponents
                 }
                 catch (HttpRequestException ex)
                 {
-                    throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl}\".", ex);
+                    throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".", ex);
                 }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
                 {
-                    throw new HttpRequestException($"\"The call to the service timed out after {timeout} ms. Request: \"{requestUrl}\".", ex);
+                    throw new HttpRequestException($"\"The call to the service timed out after {timeout} ms. Request: \"{requestUrl.RedactQuery()}\".", ex);
                 }
             }
         }
@@ -1276,6 +1276,38 @@ namespace MediaCenter.SharedComponents
             return (text is null)
                 ? string.Empty
                 : Uri.EscapeDataString(text);
+        }
+
+
+        // Query parameters that carry credentials: Musixmatch "apikey", STANDS4 "uid" and "tokenid", MCWS "Token"
+        private static readonly System.Text.RegularExpressions.Regex _secretQueryValueRegex = new System.Text.RegularExpressions.Regex(
+            @"(?<=[?&](?:apikey|token|tokenid|uid)=)[^&#]*",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+
+        /// <summary>
+        /// Returns the URL with the values of credential-carrying query parameters replaced by "***",
+        /// so that it can be shown in an error message or written to a log.
+        /// </summary>
+        /// <param name="url">The URL.</param>
+        /// <returns>The redacted URL; an empty string if <paramref name="url"/> is <c>null</c>.</returns>
+        public static string RedactQuery(this string url)
+        {
+            return (url is null)
+                ? string.Empty
+                : _secretQueryValueRegex.Replace(url, "***");
+        }
+
+
+        /// <summary>
+        /// Returns the URL with the values of credential-carrying query parameters replaced by "***",
+        /// so that it can be shown in an error message or written to a log.
+        /// </summary>
+        /// <param name="uri">The URI.</param>
+        /// <returns>The redacted URL; an empty string if <paramref name="uri"/> is <c>null</c>.</returns>
+        public static string RedactQuery(this Uri uri)
+        {
+            return uri?.AbsoluteUri.RedactQuery() ?? string.Empty;
         }
 
 
