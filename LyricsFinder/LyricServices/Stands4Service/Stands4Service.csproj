@@ -160,7 +160,7 @@
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>
     <PostBuildEvent>del /q App*.config
-call ..\..\..\PostBuild.cmd $(OutDir) $(ProjectDir) "$(TargetName).*" Utility.*
+xcopy /i /v /y "$(TargetName).*" "$(ProjectDir)..\..\Installation\Build\LyricServices\"
 </PostBuildEvent>
   </PropertyGroup>
   <PropertyGroup>

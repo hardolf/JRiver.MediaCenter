@@ -1,4 +1,4 @@
-﻿// Authors: Bent, with Claude Opus 5 (Anthropic)
+﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -165,7 +165,7 @@ namespace MediaCenter.McWs
                     break;
 
                 case McCommandEnum.PlaylistList:
-                    sb.Append($"/Playlists/List?Token={McWsToken.UrlEncoded()}&Action=MPL");
+                    sb.Append($"/Playlists/List?Token={McWsToken.UrlEncoded()}");
                     break;
 
                 case McCommandEnum.PlaylistListForItem:
@@ -506,11 +506,8 @@ namespace MediaCenter.McWs
         /// </returns>
         public static async Task<McSetInfoResponse> SetInfoAsync(int key, string field, string value)
         {
-            // For som reason, the MediaCenter is not satisfied with the token alone...
-            var user = McWsUserName;
-            var psw = McWsPassword;
             var requestUrl = CreateRequestUrl(McCommandEnum.SetInfo, key, field, value);
-            var rsp = await Utility.HttpGetStringAsync(requestUrl, user, psw).ConfigureAwait(false);
+            var rsp = await Utility.HttpGetStringAsync(requestUrl).ConfigureAwait(false);
             var ret = new McSetInfoResponse(rsp);
 
             return ret;

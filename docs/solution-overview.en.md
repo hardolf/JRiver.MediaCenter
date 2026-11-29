@@ -1,7 +1,7 @@
 ﻿# LyricsFinder / JRiver.MediaCenter — architecture and onboarding report
 
-Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-08.
-§5.1, §5.4, §5.6, §5.8 and §5.9 are fixed and tested; the rest is in [section 9](#9-outstanding).
+Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
+§5.1, §5.3, §5.4, §5.6, §5.7, §5.8 and §5.9 are fixed and tested; the rest is in [section 9](#9-outstanding).
 
 > English version. The Danish original is [`solution-overview.da.md`](solution-overview.da.md).
 
@@ -104,8 +104,8 @@ Core so they can inherit from it. The dependency is inverted at runtime — henc
 * **Signing:** `LyricsFinderCore`, `LyricsFinderPlugin`, `McWsProxy`, `Utility` and
   `MessageInspection` are strong-named. The `.snk` files live in the repo.
 * **COM:** `LyricsFinderCore` and `LyricsFinderPlugin` are `ComVisible` with a `ProgId`.
-  `RegisterForComInterop` is set in **Debug**, so Visual Studio must run as administrator for
-  debug builds. `LyricsFinderPlugin` has a `COMReference` to MC's type library
+  They are registered by `Setup.exe` (RegAsm), not by the build; `RegisterForComInterop` was removed
+  from Debug on 2026-11-29, so Visual Studio no longer needs to run as administrator. `LyricsFinderPlugin` has a `COMReference` to MC's type library
   (GUID `{03457D73-…}`), which can only be resolved if Media Center is installed.
 
 ### 3.1 Runtime packages
@@ -245,6 +245,18 @@ should be verified against observed behaviour, but the code reads as a bug.
 
 ### 5.3 HttpClient is recreated on every authenticated call (high)
 
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29.**</span> `Utility` now has one static
+> anonymous `HttpClient` that is never recreated, and one client with credentials that is only rebuilt
+> when the user name or password changes. The old client is not disposed, so a call in progress can
+> finish, and `PreAuthenticate` saves the 401 round trip on every call after the first. Every call
+> goes through `SendAsync`, and the timeout is set per call with a linked `CancellationTokenSource`
+> and `CancelAfter`, so the `TimeSpan` overflow is gone. Smoke-tested against MC 36 on 2026-11-29.
+>
+> Three corrections to the text below: the race is mostly theoretical, because `SetInfoAsync` runs
+> sequentially. `timeoutMilliSeconds` had no real effect for the lyric services, because they use the
+> anonymous client, which never got a timeout; 0 or negative now means 100 seconds, `HttpClient`'s
+> own default. And `LyricServices\PostBuild.cmd` was removed in the same round, see §5.11.
+
 `SharedComponents.Utility.CreateHttpClient` is called from `HttpGetStringAsync` /
 `HttpGetImageAsync` **every time** a username and password are supplied. It `Dispose()`s the
 existing static `HttpClient` and creates a new one. Two problems:
@@ -315,6 +327,17 @@ the parallel path propagates as an unexpected exception type. Same pattern on th
 (`LyricSearch.cs:102`, `task.Result` after `await`).
 
 ### 5.7 CancellationToken never reaches the HTTP layer (medium)
+
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29.**</span> The token now reaches all the
+> way down: `AbstractLyricService.HttpGetStringAsync` and `Utility.HttpGetStringAsync`/`HttpGetImageAsync`
+> take a `CancellationToken`, and `AsyncUtility.RandomizedDelayAsync` uses `Task.Delay(int,
+> CancellationToken)`. A canceled search is no longer reported as a service failure, and the rows
+> involved show "Canceled". Covered by hermetic tests (`HttpCancellationTests`, `AsyncUtilityTests`)
+> and smoke-tested on 2026-11-29: Stop during "Search all" bites within a few seconds and without an
+> error dialog. `McWsProxy` still has no token; its calls go to the local Media Center.
+>
+> Correction: the test on 2026-11-08 showed that Stop was not just slow as described below — it also
+> failed before the fix.
 
 The token is threaded neatly through the entire upper layer and then stops dead.
 
@@ -555,7 +578,7 @@ of "changes are not saved", but I have not verified which fields actually differ
   redirects `Newtonsoft.Json` to `12.0.0.0`, while `packages.config` has 13.0.4 (assembly
   version `13.0.0.0`). Likewise for `System.Buffers` (`4.0.3.0` vs. package 4.6.1) and
   `System.Numerics.Vectors`. Can produce a `FileLoadException` at runtime.
-* **Fixed 2026-11-08.** `LyricServices\PostBuild.cmd` now fails the build when a source file is missing or `xcopy` fails. `MediaCenter.sln` has been replaced by `Visualizations.sln`.
+* **Fixed 2026-11-08.** `LyricServices\PostBuild.cmd` now fails the build when a source file is missing or `xcopy` fails. `MediaCenter.sln` has been replaced by `Visualizations.sln`. **Superseded 2026-11-29:** `PostBuild.cmd` has been removed; the `LyricsFinderCore` post-build event now puts the shared files in `Installation\Build\LyricServices`, so every file has one writer.
 * **No CI.** `.github/` contains only `ISSUE_TEMPLATE` and `dependabot.yml`. No workflows. Hermetic tests are the
   prerequisite; the plan is in §6.2.
 * **Version inconsistency.** `SharedAssemblyInfo.cs` = 1.3.7.0; `Setup.iss` `AppVersion` and
@@ -600,7 +623,7 @@ of "changes are not saved", but I have not verified which fields actually differ
   central.
 * **Generated files in the source tree.** `MessageInspection.dll/.pdb/.xml`,
   `*.GeneratedMSBuildEditorConfig.editorconfig` and `*.CodeAnalysisLog.xml` sit alongside the
-  source in every service folder, copied there by `PostBuild.cmd`. They are not git-tracked,
+  source in every service folder, copied there by `PostBuild.cmd`, removed 2026-11-29. They are not git-tracked,
   but they clutter the listing.
 * **Exception discipline.** Around 50 occurrences of `throw new Exception(...)` — hard to catch
   selectively. There is, by contrast, a well-developed `LyricServiceExceptions.cs` hierarchy
@@ -744,7 +767,8 @@ the local `Build\`, `Output\` or `Release\` folders. Only the hermetic tests bel
 * .NET Framework 4.8 Developer Pack.
 * JRiver Media Center installed — `LyricsFinderPlugin` has a `COMReference` to MC's type
   library and cannot be built without it.
-* Debug builds set `RegisterForComInterop` → **run Visual Studio as administrator**.
+* Administrator rights are not needed to build. The plug-in is registered by `Setup.exe` through the
+  `.cmd` files in `Installation`.
 
 ### 7.2 Restore and build
 
@@ -838,6 +862,7 @@ Delete `LyricsFinder.xml` to reset to factory settings — the services are recr
    client per call (§5.3). Thread `CancellationToken` all the way down through
    `HttpGetStringAsync` and `McWsProxy` at the same time (§5.7) — it is the same rework, because
    `GetStringAsync` on net48 has no token overload.
+   <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29.**</span>
 5. **Move multi-line settings out of XML attributes** (§5.8) and repair the three `App.config`
    files whose line breaks have already been flattened.
    <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26.**</span> Both forms are read now; Stands4 runs the element form. Attribute normalization is lossy on
@@ -922,9 +947,7 @@ interpolate artist, album and title straight into the query string. `UrlEncoded(
 | Item | Topic | Note |
 |---|---|---|
 | §5.2 | Counters may never be saved | Refined in §9.1 — not lost, but the per-song save never writes |
-| §5.3 | HttpClient recreated per call | Unchanged. Should be done together with §5.7 |
 | §5.5 | Threading model holds by accident | Unchanged |
-| §5.7 | CancellationToken never reaches HTTP | Unchanged |
 | §5.10 | Security | Password and tokens are still cleartext in the data file |
 | §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08; the rest stands |
 | §5.12 | Other code smells | Only the `Serialize.cs` comment is gone; the rest stands |
@@ -983,9 +1006,34 @@ they reset whenever the data file is recreated.
   The move to `SendAsync(HttpRequestMessage, cancellationToken)` that §5.3 and §5.7 require anyway
   would give access to both the status and the headers — and with it the ability to report "the
   service is blocked by a bot protection" instead of a silent "Not found".
+  *Status 2026-11-29:* the rework is done, so the status code is now available in
+  `Utility.HttpGetAsync`, but it is not yet passed up to the services; 202 still passes as success.
 
 **The real remedy lies outside the code.** A JavaScript challenge cannot be solved from an
 `HttpClient`, and reusing a browser's `aws-waf-token` is both fragile and against the intent. A paid
 API key should not be caught by a bot rule meant for web page traffic; the right move is to contact
 STANDS4 and ask them to exempt the `services/v2/` endpoint from the WAF rule. Until then the service
 is effectively out of order, whatever the code does.
+
+### 9.8 Found and fixed during the smoke test of §5.3 and §5.7 (2026-11-29)
+
+* **An empty "No lyrics search filter" overrode "Skip existing lyrics".** `"".Split(',', ';')`
+  yields `[""]`, and every text contains the empty string, so "Search all" searched every song again
+  and overwrote existing lyrics in the grid. The bug was old but hidden by a non-empty filter; it
+  surfaced when the data file was recreated. Fixed with `Utility.SplitToTrimmedList`, and
+  `Utility.Contains` now ignores empty entries. The list is rebuilt on every "Search all", so a change
+  in Options takes effect without a restart, and the field's help text has been rewritten. Covered by
+  new tests in `UtilityTests`.
+* **A Musixmatch failure status turned into a `RuntimeBinderException`.** The API answers HTTP 200
+  and puts the real status in `message.header.status_code`; on failure `body` is an empty array.
+  `MusiXmatchService` now reads the status first: 404 is "not found", 401/402/403/429 disable the
+  service with a readable `LyricsQuotaExceededException`, and other codes raise a
+  `LyricServiceBaseException`.
+
+### 9.9 A disabled service is enabled again after a restart (low, new)
+
+When a service disables itself — the AZLyrics IP-ban page, the Stands4 quota, a Musixmatch failure
+status — `IsActive = false` is only set on the object in memory. `LyricSearch` reloads the data file
+into a local variable and saves that, so the change never reaches the file; probably the same cause
+as §9.1. Confirmed in the smoke test on 2026-11-29. That "Search all" stops at the first service
+failure, on the other hand, has been decided to keep.

@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -307,8 +308,12 @@ namespace MediaCenter.LyricsFinder.Model
             {
                 if (IsChanged && IsSaveOk)
                 {
-                    InitialXml = Serialize.XmlSerializeToString(this, XmlKnownTypes.ToArray());
-                    Serialize.XmlSerializeToFile(this, DataFilePath, XmlKnownTypes.ToArray());
+                    var xml = Serialize.XmlSerializeToString(this, XmlKnownTypes.ToArray());
+
+                    await AsyncUtility.RetryOnSharingViolationAsync(() => Serialize.XmlSerializeToFile(this, DataFilePath, XmlKnownTypes.ToArray()));
+
+                    // Only after a successful write, otherwise a failed save would look as if it had been saved
+                    InitialXml = xml;
                 }
             }
             finally

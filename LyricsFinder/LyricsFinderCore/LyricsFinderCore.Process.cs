@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -192,7 +193,6 @@ namespace MediaCenter.LyricsFinder
                 MainGridView.Select();
 
                 _progressPercentage = 0;
-                _noLyricsSearchList.AddRange(LyricsFinderData.MainData.NoLyricsSearchFilter.Split(',', ';'));
 
                 EnableOrDisableToolStripItems(true);
                 await ReloadPlaylistAsync(true);
@@ -291,6 +291,10 @@ namespace MediaCenter.LyricsFinder
                 EnableOrDisableToolStripItems(false, FileMenuItem);
                 await StatusMessageAsync($"Finding lyrics for the current playlist with {_currentLyricsFinderPlaylist.Items.Count} items...", true, true);
                 PrepareItemStatesBeforeSearch();
+
+                // Rebuilt on every run, so a change in the options takes effect without a restart
+                _noLyricsSearchList.Clear();
+                _noLyricsSearchList.AddRange(LyricsFinderData.MainData.NoLyricsSearchFilter.SplitToTrimmedList(',', ';'));
 
                 // Add the set of workers
                 for (var i = 0; i < LyricsFinderData.MainData.MaxQueueLength; i++)
@@ -413,7 +417,7 @@ namespace MediaCenter.LyricsFinder
                         var resultServices = await LyricSearch.SearchAsync(LyricsFinderData, _currentLyricsFinderPlaylist.Items[key], lyricExceptions, cancellationToken, false);
 
                         // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-                        await _semaphoreSlim.WaitAsync(cancellationToken);
+                        await _semaphoreSlim.WaitAsync();
 
                         try
                         {
@@ -435,7 +439,7 @@ namespace MediaCenter.LyricsFinder
                                 found = true;
 
                                 // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-                                await _semaphoreSlim.WaitAsync(cancellationToken);
+                                await _semaphoreSlim.WaitAsync();
 
                                 try
                                 {
@@ -465,7 +469,9 @@ namespace MediaCenter.LyricsFinder
 
                         statusCell.Value = (found)
                             ? LyricsResultEnum.Found.ResultText()
-                            : LyricsResultEnum.NotFound.ResultText();
+                            : (cancellationToken.IsCancellationRequested)
+                                ? LyricsResultEnum.Canceled.ResultText()
+                                : LyricsResultEnum.NotFound.ResultText();
 
                         if (lyricExceptions.Count > 0)
                         {

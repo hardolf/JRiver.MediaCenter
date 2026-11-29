@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -106,7 +107,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (uri == null) throw new ArgumentNullException(nameof(uri));
 
             var ret = await base.ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
-            var json = await HttpGetStringAsync(uri).ConfigureAwait(false);
+            var json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
             // Deserialize the returned JSON
             var lyricDyn = JsonConvert.DeserializeObject<dynamic>(json);
@@ -165,10 +166,21 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // http://api.musixmatch.com/ws/1.1/track.lyrics.get?apikey=xxxxxxxxxxxxxxxxxxxxx&track_id=72952844&commontrack_id=61695
 
                 // First we search for the track
-                json = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                json = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned JSON
                 var searchDyn = JsonConvert.DeserializeObject<dynamic>(json);
+
+                // Musixmatch answers HTTP 200 even on failure; the real status is in the JSON header,
+                // and on failure the body is an empty array instead of an object holding track_list.
+                var statusCode = (int?)searchDyn?.message?.header?.status_code ?? 0;
+
+                if (statusCode == 404)
+                    return this; // Nothing found
+
+                if (statusCode != 200)
+                    ApiStatusError(statusCode, (string)searchDyn?.message?.header?.hint, mcItem, isGetAll);
+
                 var trackDyns = searchDyn.message.body.track_list;
 
                 // Now we get the lyrics for each search result
@@ -182,6 +194,14 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 }
 
                 await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw; // A canceled search is not a service failure
+            }
+            catch (LyricServiceBaseException)
+            {
+                throw; // Already describes the failure, see ApiStatusError
             }
             catch (HttpRequestException ex)
             {
@@ -197,6 +217,47 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             }
 
             return this;
+        }
+
+
+        /// <summary>
+        /// Throws an exception describing a failure status from the Musixmatch API.
+        /// A status that will not go away by itself during the search disables the service.
+        /// </summary>
+        /// <param name="statusCode">The status code from the JSON response header.</param>
+        /// <param name="hint">The hint from the JSON response header, if any.</param>
+        /// <param name="mcItem">The current Media Center item.</param>
+        /// <param name="isGetAll">if set to <c>true</c> get all search hits; else get the first one only.</param>
+        /// <exception cref="LyricsQuotaExceededException">On status 401, 402, 403 or 429; the service is disabled.</exception>
+        /// <exception cref="LyricServiceBaseException">On any other failure status.</exception>
+        private void ApiStatusError(int statusCode, string hint, McMplItem mcItem, bool isGetAll)
+        {
+            var reason = statusCode switch
+            {
+                400 => "bad request",
+                401 => "invalid or missing API key",
+                402 => "usage limit reached",
+                403 => "not authorized",
+                429 => "too many requests",
+                500 => "internal server error",
+                503 => "service unavailable",
+                _ => hint.IsNullOrEmptyTrimmed() ? "unknown status" : hint,
+            };
+
+            var msg = $"{Credit.ServiceName} returned status {statusCode} ({reason}) for: " + Constants.NewLine
+                + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".";
+
+            if (statusCode is 401 or 402 or 403 or 429)
+            {
+                IsActive = false;
+
+                throw new LyricsQuotaExceededException(msg + Constants.NewLine
+                    + "The service is now disabled in LyricsFinder. " + Constants.NewLine
+                    + "Check the service in the lyric service form.",
+                    isGetAll, Credit, mcItem);
+            }
+
+            throw new LyricServiceBaseException(msg, isGetAll, Credit, mcItem);
         }
 
 

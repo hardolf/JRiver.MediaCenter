@@ -1,3 +1,4 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -859,9 +860,6 @@ namespace MediaCenter.LyricsFinder
 
             try
             {
-                await LyricsFinderData.SaveAsync();
-
-
                 // Iterate the displayed rows and save each row, if it is found or manually edited
                 for (i = 0; i < MainGridView.Rows.Count; i++)
                 {
@@ -884,6 +882,9 @@ namespace MediaCenter.LyricsFinder
                         row.Cells[(int)GridColumnEnum.Status].Value = LyricsResultEnum.Saved.ToString();
                     }
                 }
+
+                // The data file comes last, so that a locked data file cannot stop the lyrics from being saved
+                await LyricsFinderData.SaveAsync();
 
                 IsDataChanged = false;
                 await StatusMessageAsync(string.Empty);

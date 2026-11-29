@@ -558,14 +558,14 @@ figcaption {
     <h1>LyricsFinder<br><span>arkitektur &amp; onboarding</span></h1>
     <p class="standfirst">
       En læsning af hele solutionen: hvordan de 16 projekter hænger sammen, hvor data løber hen,
-      og hvilke syv-otte ting der reelt er værd at rette først. Fem fund er rettet og testet siden — resten står i afsnit 9.
+      og hvilke syv-otte ting der reelt er værd at rette først. Syv fund er rettet og testet siden — resten står i afsnit 9.
     </p>
     <dl class="factstrip">
       <div><dt>Gennemgået</dt><dd>25. aug. 2026</dd></div>
       <div><dt>Branch</dt><dd>master</dd></div>
       <div><dt>Projekter</dt><dd>16 aktive</dd></div>
       <div><dt>Target</dt><dd>net48 · C# 13</dd></div>
-      <div><dt>Tests</dt><dd>28 live · 16 hermetiske</dd></div>
+      <div><dt>Tests</dt><dd>28 live · 38 hermetiske</dd></div>
     </dl>
   </div>
 </header>
@@ -620,7 +620,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--hi">Høj</span></div>
+          <div class="finding__top"><span class="chip chip--hi">Høj</span><span class="chip chip--done">Løst 2026-11-29</span></div>
           <h3>HttpClient genskabes pr. kald</h3>
           <p>Den statiske klient disposes og nyoprettes hver gang der sendes credentials. Socket exhaustion, plus en reel race på det statiske felt.</p>
           <p class="where"><a href="#s5-3">&sect;5.3</a> &middot; Utility.cs:228–269</p>
@@ -634,7 +634,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--md">Medium</span></div>
+          <div class="finding__top"><span class="chip chip--md">Medium</span><span class="chip chip--done">Løst 2026-11-29</span></div>
           <h3>Stop afbryder ikke søgningen</h3>
           <p><code>CancellationToken</code> trædes ned til <code>ExtractOneLyricTextAsync</code> og stopper der. HTTP-laget og <code>McWsProxy</code> kender ikke typen.</p>
           <p class="where"><a href="#s5-7">&sect;5.7</a> &middot; AbstractLyricService.cs:441</p>
@@ -817,8 +817,8 @@ figcaption {
           <code>McWsProxy</code>, <code>Utility</code> og <code>MessageInspection</code> er strong-named.
           <code>.snk</code>-filerne ligger i repoet.</li>
         <li><strong>COM:</strong> Core og Plugin er <code>ComVisible</code> med <code>ProgId</code>.
-          <code>RegisterForComInterop</code> er sat i <em>Debug</em> — Visual Studio skal derfor køre
-          som administrator ved debug-builds. Plugin har en <code>COMReference</code> til MC's
+          De registreres af <code>Setup.exe</code> (RegAsm), ikke af buildet; <code>RegisterForComInterop</code>
+          blev fjernet fra Debug 2026-11-29, så Visual Studio skal ikke længere køre som administrator. Plugin har en <code>COMReference</code> til MC's
           type-library, som kun kan resolves hvis Media Center er installeret.</li>
       </ul>
 
@@ -943,7 +943,7 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
       </div>
 
       <div class="risk risk--hi">
-        <h3 id="s5-3"><span class="hnum">5.3</span>HttpClient genskabes ved hvert autentificeret kald <span class="chip chip--hi">Høj</span></h3>
+        <h3 id="s5-3"><span class="hnum">5.3</span>HttpClient genskabes ved hvert autentificeret kald <span class="chip chip--hi">Høj</span> <span class="chip chip--done">Løst 2026-11-29</span></h3>
         <p><code>Utility.CreateHttpClient</code> kaldes fra <code>HttpGetStringAsync</code> og
         <code>HttpGetImageAsync</code> <strong>hver gang</strong> der sendes brugernavn og password.
         Den <code>Dispose()</code>'r den eksisterende statiske <code>HttpClient</code> og laver en ny.</p>
@@ -956,6 +956,10 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         <p>Bemærk også at <code>timeoutMilliSeconds</code> kun har effekt for den credentialed klient
         og kun når den lige er genskabt; <code>new TimeSpan(ms * 10000)</code> overløber desuden ved
         værdier over ca. 214 sekunder.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-11-29.</strong> <code>Utility</code> har nu én statisk anonym <code>HttpClient</code>, som aldrig genskabes, og én klient med credentials, som kun oprettes på ny når brugernavn eller password skifter. Den gamle klient disposes ikke, så et kald der er i gang kan gøre sig færdigt, og <code>PreAuthenticate</code> sparer 401-runden på hvert kald efter det første. Alle kald går gennem <code>SendAsync</code>, og timeout sættes pr. kald med en linked <code>CancellationTokenSource</code> og <code>CancelAfter</code>, så <code>TimeSpan</code>-overløbet er væk. Røgtestet mod MC 36 2026-11-29.</p>
+          <p>Tre præciseringer til teksten ovenfor: Racet er mest teoretisk, fordi <code>SetInfoAsync</code> kører sekventielt. <code>timeoutMilliSeconds</code> havde reelt ingen effekt for lyric-tjenesterne, fordi de bruger den anonyme klient, som aldrig fik sat en timeout; 0 eller negativ betyder nu 100 sekunder, <code>HttpClient</code>’s egen standard. Og <code>LyricServices\PostBuild.cmd</code> er fjernet i samme omgang, se <a href="#s5-11">&sect;5.11</a>.</p>
+        </div>
       </div>
 
       <div class="risk risk--hi">
@@ -1025,7 +1029,7 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s5-7"><span class="hnum">5.7</span>CancellationToken når aldrig HTTP-laget <span class="chip chip--md">Medium</span></h3>
+        <h3 id="s5-7"><span class="hnum">5.7</span>CancellationToken når aldrig HTTP-laget <span class="chip chip--md">Medium</span> <span class="chip chip--done">Løst 2026-11-29</span></h3>
         <p>Token'et trædes pænt gennem hele det øverste lag og stopper så brat. Kæden er intakt
         hele vejen ned:</p>
         <pre>SearchAllProcessWorkerAsync
@@ -1061,6 +1065,10 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         <p><code>CLAUDE.md</code> foreskriver “Use CancellationToken in I/O, database, and HTTP
         calls where appropriate”, så dette er et hul i forhold til projektets egne regler og ikke
         blot en forbedring.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-11-29.</strong> Token’et når nu helt ned: <code>AbstractLyricService.HttpGetStringAsync</code> og <code>Utility.HttpGetStringAsync</code>/<code>HttpGetImageAsync</code> tager en <code>CancellationToken</code>, og <code>AsyncUtility.RandomizedDelayAsync</code> bruger <code>Task.Delay(int, CancellationToken)</code>. En annulleret søgning rapporteres ikke længere som en tjenestefejl, og de berørte rækker vises som “Canceled”. Dækket af hermetiske tests (<code>HttpCancellationTests</code>, <code>AsyncUtilityTests</code>) og røgtestet 2026-11-29: Stop under “Search all” bider inden for få sekunder og uden fejldialog. <code>McWsProxy</code> har stadig ingen token; dens kald går til den lokale Media Center.</p>
+          <p>Præcisering: under testen 2026-11-08 viste det sig, at Stop ikke bare var langsom som beskrevet ovenfor — den fejlede også før rettelsen.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1283,7 +1291,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>12.0.0.0</code>, mens <code>packages.config</code> har 13.0.4 (assembly-version
           <code>13.0.0.0</code>). Tilsvarende for <code>System.Buffers</code> og
           <code>System.Numerics.Vectors</code>. Kan give <code>FileLoadException</code> ved runtime.</li>
-        <li><strong>Rettet 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> får nu buildet til at fejle, når en kildefil mangler eller <code>xcopy</code> fejler. <code>MediaCenter.sln</code> er erstattet af <code>Visualizations.sln</code>.</li>
+        <li><strong>Rettet 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> får nu buildet til at fejle, når en kildefil mangler eller <code>xcopy</code> fejler. <code>MediaCenter.sln</code> er erstattet af <code>Visualizations.sln</code>. <strong>Afløst 2026-11-29:</strong> <code>PostBuild.cmd</code> er fjernet; <code>LyricsFinderCore</code>’s post-build-event lægger nu de fælles filer i <code>Installation\Build\LyricServices</code>, så hver fil har én skriver.</li>
         <li><strong>Ingen CI.</strong> <code>.github/</code> indeholder kun <code>ISSUE_TEMPLATE</code> og <code>dependabot.yml</code>.
           Hermetiske tests er forudsætningen; planen står i <a href="#s6-2">&sect;6.2</a>.</li>
         <li><strong>Versionsinkonsistens.</strong> <code>SharedAssemblyInfo.cs</code> = 1.3.7.0;
@@ -1336,7 +1344,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong>Genererede filer i kildetræet.</strong> <code>MessageInspection.dll/.pdb/.xml</code>,
           <code>*.GeneratedMSBuildEditorConfig.editorconfig</code> og
           <code>*.CodeAnalysisLog.xml</code> ligger side om side med kildekoden i hver service-mappe,
-          kopieret dertil af <code>PostBuild.cmd</code>. De er ikke git-trackede, men støjer.</li>
+          kopieret dertil af <code>PostBuild.cmd</code>, som er fjernet 2026-11-29. De er ikke git-trackede, men støjer.</li>
         <li><strong>Undtagelsesdisciplin.</strong> Cirka 50 forekomster af
           <code>throw new Exception(...)</code> — svært at fange selektivt. Der findes til gengæld et
           gennemarbejdet <code>LyricServiceExceptions.cs</code>-hierarki, som bare ikke bruges konsekvent.</li>
@@ -1509,7 +1517,7 @@ public class UnitTest { … }</pre>
         <li>.NET Framework 4.8 Developer Pack.</li>
         <li>JRiver Media Center installeret — <code>LyricsFinderPlugin</code> har en
           <code>COMReference</code> til MC's type-library og kan ikke bygges uden.</li>
-        <li>Debug-builds sætter <code>RegisterForComInterop</code> → <strong>kør Visual Studio som administrator</strong>.</li>
+        <li>Administrator er ikke nødvendig for at bygge. Plug-in’et registreres af <code>Setup.exe</code> via <code>.cmd</code>-filerne i <code>Installation</code>.</li>
       </ul>
 
       <h3 id="s7-2"><span class="hnum">7.2</span>Restore og build</h3>
@@ -1589,10 +1597,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
     <!-- ============ 9 ============ -->
     <section id="s9">
       <div class="sec-head"><span class="num">09</span><h2>Udestående</h2></div>
-      <p class="lead">Status pr. 8. november 2026. <a href="#s5-1">&sect;5.1</a>,
-      <a href="#s5-4">&sect;5.4</a>, <a href="#s5-8">&sect;5.8</a> og <a href="#s5-9">&sect;5.9</a>
+      <p class="lead">Status pr. 29. november 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-3">&sect;5.3</a>,
+      <a href="#s5-4">&sect;5.4</a>, <a href="#s5-7">&sect;5.7</a>, <a href="#s5-8">&sect;5.8</a> og <a href="#s5-9">&sect;5.9</a>
       er rettet og testet mod en kørende Media Center, og <a href="#s5-6">&sect;5.6</a> er rettet og dækket af enhedstests. Herunder står det der er tilbage, inklusive
-      tre forhold der først dukkede op under rettearbejdet.</p>
+      de forhold der først dukkede op under rettearbejdet.</p>
 
       <div class="risk risk--md">
         <h3 id="s9-1"><span class="hnum">9.1</span>Tællerne vedligeholdes skævt i LyricSearch <span class="chip chip--md">Medium · ny</span></h3>
@@ -1689,9 +1697,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
           <thead><tr><th>Punkt</th><th>Emne</th><th>Bemærkning</th></tr></thead>
           <tbody>
             <tr><td class="mono"><a href="#s5-2">&sect;5.2</a></td><td>Tællere gemmes muligvis aldrig</td><td>Præciseret i <a href="#s9-1">&sect;9.1</a> — ikke tabt, men gemningen pr. sang skriver aldrig</td></tr>
-            <tr><td class="mono"><a href="#s5-3">&sect;5.3</a></td><td>HttpClient genskabes pr. kald</td><td>Uændret. Bør laves sammen med <a href="#s5-7">&sect;5.7</a></td></tr>
             <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Uændret</td></tr>
-            <tr><td class="mono"><a href="#s5-7">&sect;5.7</a></td><td>CancellationToken når ikke HTTP-laget</td><td>Uændret</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Password og tokens ligger stadig i klartekst i datafilen</td></tr>
             <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> er ryddet op 2026-11-08; resten står</td></tr>
             <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Kun kommentaren i <code>Serialize.cs</code> er væk; resten står</td></tr>
@@ -1755,7 +1761,10 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           til <code>SendAsync(HttpRequestMessage, cancellationToken)</code> som
           <a href="#s5-3">&sect;5.3</a> og <a href="#s5-7">&sect;5.7</a> alligevel kræver ville give
           adgang til både status og headere — og dermed muligheden for at melde “tjenesten er
-          blokeret af en bot-beskyttelse” i stedet for et tavst “Not found”.</li>
+          blokeret af en bot-beskyttelse” i stedet for et tavst “Not found”.
+          <em>Status 2026-11-29:</em> ombygningen er lavet, så statuskoden findes nu i
+          <code>Utility.HttpGetAsync</code>, men den føres endnu ikke op til tjenesterne; 202 passerer
+          stadig som succes.</li>
         </ul>
         <div class="note">
           <p><strong>Den egentlige løsning ligger uden for koden.</strong> En JavaScript-challenge
@@ -1767,9 +1776,39 @@ Content-Type: text/html; charset=UTF-8</code></pre>
         </div>
       </div>
 
+      <div class="risk risk--md">
+        <h3 id="s9-8"><span class="hnum">9.8</span>Fundet og rettet under røgtesten af &sect;5.3 og &sect;5.7 <span class="chip chip--done">Løst 2026-11-29</span></h3>
+        <ul>
+          <li><strong>Et tomt “No lyrics search filter” satte “Skip existing lyrics” ud af kraft.</strong>
+          <code>"".Split(',', ';')</code> giver <code>[""]</code>, og enhver tekst indeholder den tomme
+          streng, så “Search all” søgte alle sange igen og overskrev eksisterende lyrics i grid’en.
+          Fejlen var gammel, men skjult af et filter med indhold; den viste sig da datafilen blev
+          genskabt. Rettet med <code>Utility.SplitToTrimmedList</code>, og <code>Utility.Contains</code>
+          ignorerer nu tomme elementer. Listen bygges ved hver “Search all”, så en ændring i Options
+          virker uden genstart, og feltets hjælpetekst er skrevet om. Dækket af nye tests i
+          <code>UtilityTests</code>.</li>
+          <li><strong>En Musixmatch-fejlstatus blev til en <code>RuntimeBinderException</code>.</strong>
+          API’et svarer HTTP 200 og lægger den rigtige status i <code>message.header.status_code</code>;
+          ved fejl er <code>body</code> et tomt array. <code>MusiXmatchService</code> læser nu status
+          først: 404 er “ikke fundet”, 401/402/403/429 slår tjenesten fra med en læsbar
+          <code>LyricsQuotaExceededException</code>, og øvrige koder giver en
+          <code>LyricServiceBaseException</code>.</li>
+        </ul>
+      </div>
+
+      <div class="risk risk--lo">
+        <h3 id="s9-9"><span class="hnum">9.9</span>En fraslået tjeneste er slået til igen efter genstart <span class="chip chip--lo">Lav · ny</span></h3>
+        <p>Når en tjeneste slår sig selv fra — AZLyrics’ IP-ban-side, Stands4’s kvote, Musixmatch’
+        fejlstatus — sættes <code>IsActive = false</code> kun på objektet i hukommelsen.
+        <code>LyricSearch</code> indlæser datafilen på ny i en lokal variabel og gemmer den, så
+        ændringen når aldrig filen; sandsynligvis samme årsag som <a href="#s9-1">&sect;9.1</a>.
+        Bekræftet i røgtesten 2026-11-29. At “Search all” stopper ved første tjenestefejl er derimod
+        besluttet at beholde.</p>
+      </div>
+
       <p class="colophon">
         Gennemgang af <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25. august 2026<br>
-        Statusopdateret 8. november 2026 — &sect;5.1, &sect;5.4, &sect;5.6, &sect;5.8 og &sect;5.9 er rettet og testet. Tekstversion: <code>docs/solution-overview.da.md</code><br>
+        Statusopdateret 29. november 2026 — &sect;5.1, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet. Tekstversion: <code>docs/solution-overview.da.md</code><br>
         English version: <a href="https://claude.ai/code/artifact/71d2a395-d46f-4d90-adfc-6c866dfe501f">solution-overview.en</a>
       </p>
     </section>

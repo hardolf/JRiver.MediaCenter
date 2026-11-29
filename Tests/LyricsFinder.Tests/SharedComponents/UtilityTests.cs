@@ -1,5 +1,6 @@
-// Authors: Bent, with Claude Opus 5 (Anthropic)
+// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 using MediaCenter.SharedComponents;
@@ -11,7 +12,7 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
 {
 
     /// <summary>
-    /// Unit tests of the exception extensions in <see cref="Utility"/>.
+    /// Unit tests of the exception and string extensions in <see cref="Utility"/>.
     /// </summary>
     /// <remarks>
     /// <para>These tests are hermetic: no network, no data file, no user configuration.</para>
@@ -88,6 +89,65 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         public void InnerExceptionChain_WithNull_ThrowsBeforeItIsEnumerated()
         {
             Assert.ThrowsExactly<ArgumentNullException>(() => { _ = ((Exception)null).InnerExceptionChain(); });
+        }
+
+
+        // Contains(string, IEnumerable<string>) and SplitToTrimmedList guard the "No lyrics search filter" option.
+        // An empty filter used to become [""], which every lyric contains, so Search all ignored
+        // "Skip existing lyrics" and searched every song again.
+
+        [TestMethod]
+        public void Contains_WithAListHoldingOnlyAnEmptyString_ReturnsFalse()
+        {
+            Assert.IsFalse("Some real lyrics".Contains(new List<string> { string.Empty }));
+        }
+
+
+        [TestMethod]
+        public void Contains_WithBlankEntries_IgnoresThem()
+        {
+            Assert.IsFalse("Some real lyrics".Contains(new List<string> { " ", "	", null }));
+        }
+
+
+        [TestMethod]
+        public void Contains_WithAnEmptyList_ReturnsFalse()
+        {
+            Assert.IsFalse("Some real lyrics".Contains(new List<string>()));
+        }
+
+
+        [TestMethod]
+        public void Contains_WithAMatchingEntry_IsNotCaseSensitive()
+        {
+            Assert.IsTrue("Sorry, no lyrics found for this song".Contains(new List<string> { "", "No Lyrics Found" }));
+        }
+
+
+        [TestMethod]
+        public void Contains_WithNullList_Throws()
+        {
+            Assert.ThrowsExactly<ArgumentNullException>(() => { _ = "Some real lyrics".Contains((IEnumerable<string>)null); });
+        }
+
+
+        [TestMethod]
+        [DataRow(null)]
+        [DataRow("")]
+        [DataRow("   ")]
+        [DataRow(" , ; ,")]
+        public void SplitToTrimmedList_WithNoRealEntries_ReturnsAnEmptyList(string input)
+        {
+            Assert.AreEqual(0, input.SplitToTrimmedList(',', ';').Count);
+        }
+
+
+        [TestMethod]
+        public void SplitToTrimmedList_WithSpacesAroundEntries_TrimsThem()
+        {
+            var list = "No Lyrics Found, Instrumental ;;Unknown".SplitToTrimmedList(',', ';');
+
+            CollectionAssert.AreEqual(new[] { "No Lyrics Found", "Instrumental", "Unknown" }, list);
         }
 
     }

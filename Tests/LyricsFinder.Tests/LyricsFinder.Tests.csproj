@@ -119,6 +119,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="SharedComponents\AsyncUtilityTests.cs" />
+    <Compile Include="SharedComponents\HttpCancellationTests.cs" />
     <Compile Include="SharedComponents\UtilityTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>

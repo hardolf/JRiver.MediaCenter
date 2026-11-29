@@ -129,10 +129,12 @@ e.g. if you enter 2000 (2 seconds), the actual
 delay varies between 1 and 3 seconds.</value>
   </data>
   <data name="NoLyricsSearchFilterTextBox.ToolTip" xml:space="preserve">
-    <value>A comma or semicolon separated list of strings.
-If an existing lyric is found that matches one of the strings,
-it is overwritten, no matter how the state is of the 
-[Overwrite existing lyrics] button.</value>
+    <value>Comma- or semicolon-separated list of placeholder texts, e.g. 'No Lyrics Found'.
+During Search all, a song whose existing lyrics contain one of these texts
+(not case-sensitive) is searched again, even when 'Skip existing lyrics' is active.
+The placeholder is replaced only if new lyrics are found.
+Do not use too short or generic texts that might be found inadvertently in legitimate lyrics.
+Function is disabled if the field is left empty.</value>
   </data>
   <data name="SerialServiceRequestsDuringAutomaticSearchCheckBox.ToolTip" xml:space="preserve">
     <value>This is typically checked when service requests 

@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -87,10 +88,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (uri == null) throw new ArgumentNullException(nameof(uri));
 
             // AZLyrics is prone to ban my IP, so I insert an extra delay here
-            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches).ConfigureAwait(false);
+            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches, cancellationToken).ConfigureAwait(false);
 
             var ret = await base.ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
-            var html = await HttpGetStringAsync(uri).ConfigureAwait(false);
+            var html = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
             var doc = new HtmlDocument();
 
             TestIpBanWarning(html);
@@ -230,7 +231,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 // First we try a rigorous query
                 ub.Query = $"q={mcItem.Artist} {mcItem.Album} {mcItem.Name}";
-                html = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                html = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                 TestIpBanWarning(html, mcItem, isGetAll);
 
@@ -242,13 +243,17 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     && (isGetAll || (LyricResult != LyricsResultEnum.Found)))
                 {
                     ub.Query = $"q={mcItem.Artist} {mcItem.Name}";
-                    html = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                    html = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                     TestIpBanWarning(html, mcItem, isGetAll);
 
                     // We force serial search in order to avoid IP address banning from the service
                     await ExtractAllLyricTextsAsync(GetResultUris(html), cancellationToken, isGetAll, true).ConfigureAwait(false);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw; // A canceled search is not a service failure
             }
             catch (HttpRequestException ex)
             {

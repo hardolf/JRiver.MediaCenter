@@ -558,14 +558,14 @@ figcaption {
     <h1>LyricsFinder<br><span>architecture &amp; onboarding</span></h1>
     <p class="standfirst">
       A reading of the whole solution: how the 16 projects fit together, where the data flows,
-      and which seven or eight things are actually worth fixing first. Five findings have been fixed and tested since — the rest is in section 9.
+      and which seven or eight things are actually worth fixing first. Seven findings have been fixed and tested since — the rest is in section 9.
     </p>
     <dl class="factstrip">
       <div><dt>Reviewed</dt><dd>25 Aug 2026</dd></div>
       <div><dt>Branch</dt><dd>master</dd></div>
       <div><dt>Projects</dt><dd>16 active</dd></div>
       <div><dt>Target</dt><dd>net48 · C# 13</dd></div>
-      <div><dt>Tests</dt><dd>28 live · 16 hermetic</dd></div>
+      <div><dt>Tests</dt><dd>28 live · 38 hermetic</dd></div>
     </dl>
   </div>
 </header>
@@ -620,7 +620,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--hi">High</span></div>
+          <div class="finding__top"><span class="chip chip--hi">High</span><span class="chip chip--done">Fixed 2026-11-29</span></div>
           <h3>HttpClient recreated per call</h3>
           <p>The static client is disposed and rebuilt every time credentials are sent. Socket exhaustion, plus a genuine race on the static field.</p>
           <p class="where"><a href="#s5-3">&sect;5.3</a> &middot; Utility.cs:228–269</p>
@@ -634,7 +634,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--md">Medium</span></div>
+          <div class="finding__top"><span class="chip chip--md">Medium</span><span class="chip chip--done">Fixed 2026-11-29</span></div>
           <h3>Stop does not abort the search</h3>
           <p><code>CancellationToken</code> is threaded down to <code>ExtractOneLyricTextAsync</code> and stops there. The HTTP layer and <code>McWsProxy</code> have never heard of the type.</p>
           <p class="where"><a href="#s5-7">&sect;5.7</a> &middot; AbstractLyricService.cs:441</p>
@@ -813,8 +813,9 @@ figcaption {
           <code>McWsProxy</code>, <code>Utility</code> and <code>MessageInspection</code> are
           strong-named. The <code>.snk</code> files live in the repo.</li>
         <li><strong>COM:</strong> Core and Plugin are <code>ComVisible</code> with a
-          <code>ProgId</code>. <code>RegisterForComInterop</code> is set in <em>Debug</em>, so
-          Visual Studio must run as administrator for debug builds. Plugin has a
+          <code>ProgId</code>. They are registered by <code>Setup.exe</code> (RegAsm), not by the build;
+          <code>RegisterForComInterop</code> was removed from Debug on 2026-11-29, so Visual Studio no
+          longer needs to run as administrator. Plugin has a
           <code>COMReference</code> to MC's type library, which can only be resolved if Media
           Center is installed.</li>
       </ul>
@@ -942,7 +943,7 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
       </div>
 
       <div class="risk risk--hi">
-        <h3 id="s5-3"><span class="hnum">5.3</span>HttpClient recreated on every authenticated call <span class="chip chip--hi">High</span></h3>
+        <h3 id="s5-3"><span class="hnum">5.3</span>HttpClient recreated on every authenticated call <span class="chip chip--hi">High</span> <span class="chip chip--done">Fixed 2026-11-29</span></h3>
         <p><code>Utility.CreateHttpClient</code> is called from <code>HttpGetStringAsync</code> and
         <code>HttpGetImageAsync</code> <strong>every time</strong> a username and password are
         supplied. It <code>Dispose()</code>s the existing static <code>HttpClient</code> and creates
@@ -957,6 +958,10 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
         <p>Note also that <code>timeoutMilliSeconds</code> only takes effect for the credentialed
         client, and only when it has just been recreated; <code>new TimeSpan(ms * 10000)</code>
         additionally overflows above roughly 214 seconds.</p>
+        <div class="note note--done">
+          <p><strong>Fixed 2026-11-29.</strong> <code>Utility</code> now has one static anonymous <code>HttpClient</code> that is never recreated, and one client with credentials that is only rebuilt when the user name or password changes. The old client is not disposed, so a call in progress can finish, and <code>PreAuthenticate</code> saves the 401 round trip on every call after the first. Every call goes through <code>SendAsync</code>, and the timeout is set per call with a linked <code>CancellationTokenSource</code> and <code>CancelAfter</code>, so the <code>TimeSpan</code> overflow is gone. Smoke-tested against MC 36 on 2026-11-29.</p>
+          <p>Three corrections to the text above: the race is mostly theoretical, because <code>SetInfoAsync</code> runs sequentially. <code>timeoutMilliSeconds</code> had no real effect for the lyric services, because they use the anonymous client, which never got a timeout; 0 or negative now means 100 seconds, <code>HttpClient</code>’s own default. And <code>LyricServices\PostBuild.cmd</code> was removed in the same round, see <a href="#s5-11">&sect;5.11</a>.</p>
+        </div>
       </div>
 
       <div class="risk risk--hi">
@@ -1026,7 +1031,7 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s5-7"><span class="hnum">5.7</span>CancellationToken never reaches the HTTP layer <span class="chip chip--md">Medium</span></h3>
+        <h3 id="s5-7"><span class="hnum">5.7</span>CancellationToken never reaches the HTTP layer <span class="chip chip--md">Medium</span> <span class="chip chip--done">Fixed 2026-11-29</span></h3>
         <p>The token is threaded neatly through the entire upper layer and then stops dead. The
         chain is intact all the way down:</p>
         <pre>SearchAllProcessWorkerAsync
@@ -1063,6 +1068,10 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
         <p><code>CLAUDE.md</code> prescribes “Use CancellationToken in I/O, database, and HTTP
         calls where appropriate”, so this is a gap against the project's own rules and not merely
         an improvement.</p>
+        <div class="note note--done">
+          <p><strong>Fixed 2026-11-29.</strong> The token now reaches all the way down: <code>AbstractLyricService.HttpGetStringAsync</code> and <code>Utility.HttpGetStringAsync</code>/<code>HttpGetImageAsync</code> take a <code>CancellationToken</code>, and <code>AsyncUtility.RandomizedDelayAsync</code> uses <code>Task.Delay(int, CancellationToken)</code>. A canceled search is no longer reported as a service failure, and the rows involved show “Canceled”. Covered by hermetic tests (<code>HttpCancellationTests</code>, <code>AsyncUtilityTests</code>) and smoke-tested on 2026-11-29: Stop during “Search all” bites within a few seconds and without an error dialog. <code>McWsProxy</code> still has no token; its calls go to the local Media Center.</p>
+          <p>Correction: the test on 2026-11-08 showed that Stop was not just slow as described above — it also failed before the fix.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1295,7 +1304,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>13.0.0.0</code>). Likewise for <code>System.Buffers</code> and
           <code>System.Numerics.Vectors</code>. Can produce a <code>FileLoadException</code> at
           runtime.</li>
-        <li><strong>Fixed 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> now fails the build when a source file is missing or <code>xcopy</code> fails. <code>MediaCenter.sln</code> has been replaced by <code>Visualizations.sln</code>.</li>
+        <li><strong>Fixed 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> now fails the build when a source file is missing or <code>xcopy</code> fails. <code>MediaCenter.sln</code> has been replaced by <code>Visualizations.sln</code>. <strong>Superseded 2026-11-29:</strong> <code>PostBuild.cmd</code> has been removed; the <code>LyricsFinderCore</code> post-build event now puts the shared files in <code>Installation\Build\LyricServices</code>, so every file has one writer.</li>
         <li><strong>No CI.</strong> <code>.github/</code> contains only <code>ISSUE_TEMPLATE</code> and <code>dependabot.yml</code>. Hermetic tests are the prerequisite; the plan is in
           <a href="#s6-2">&sect;6.2</a>.</li>
         <li><strong>Version inconsistency.</strong> <code>SharedAssemblyInfo.cs</code> = 1.3.7.0;
@@ -1353,7 +1362,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>MessageInspection.dll/.pdb/.xml</code>,
           <code>*.GeneratedMSBuildEditorConfig.editorconfig</code> and
           <code>*.CodeAnalysisLog.xml</code> sit alongside the source in every service folder,
-          copied there by <code>PostBuild.cmd</code>. They are not git-tracked, but they
+          copied there by <code>PostBuild.cmd</code>, removed 2026-11-29. They are not git-tracked, but they
           clutter.</li>
         <li><strong>Exception discipline.</strong> Around 50 occurrences of
           <code>throw new Exception(...)</code> — hard to catch selectively. There is, by contrast,
@@ -1530,8 +1539,8 @@ public class UnitTest { … }</pre>
         <li>.NET Framework 4.8 Developer Pack.</li>
         <li>JRiver Media Center installed — <code>LyricsFinderPlugin</code> has a
           <code>COMReference</code> to MC's type library and cannot be built without it.</li>
-        <li>Debug builds set <code>RegisterForComInterop</code> → <strong>run Visual Studio as
-          administrator</strong>.</li>
+        <li>Administrator rights are not needed to build. The plug-in is registered by <code>Setup.exe</code>
+          through the <code>.cmd</code> files in <code>Installation</code>.</li>
       </ul>
 
       <h3 id="s7-2"><span class="hnum">7.2</span>Restore and build</h3>
@@ -1614,10 +1623,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
     <!-- ============ 9 ============ -->
     <section id="s9">
       <div class="sec-head"><span class="num">09</span><h2>Outstanding</h2></div>
-      <p class="lead">Status as of 8 November 2026. <a href="#s5-1">&sect;5.1</a>,
-      <a href="#s5-4">&sect;5.4</a>, <a href="#s5-8">&sect;5.8</a> and <a href="#s5-9">&sect;5.9</a>
+      <p class="lead">Status as of 29 November 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-3">&sect;5.3</a>,
+      <a href="#s5-4">&sect;5.4</a>, <a href="#s5-7">&sect;5.7</a>, <a href="#s5-8">&sect;5.8</a> and <a href="#s5-9">&sect;5.9</a>
       are fixed and tested against a running Media Center, and <a href="#s5-6">&sect;5.6</a> is fixed and covered by unit tests. What follows is what is left, including
-      three things that only surfaced while doing the fixing.</p>
+      the things that only surfaced while doing the fixing.</p>
 
       <div class="risk risk--md">
         <h3 id="s9-1"><span class="hnum">9.1</span>Counters are maintained incorrectly in LyricSearch <span class="chip chip--md">Medium · new</span></h3>
@@ -1713,9 +1722,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
           <thead><tr><th>Item</th><th>Topic</th><th>Note</th></tr></thead>
           <tbody>
             <tr><td class="mono"><a href="#s5-2">&sect;5.2</a></td><td>Counters may never be saved</td><td>Refined in <a href="#s9-1">&sect;9.1</a> — not lost, but the per-song save never writes</td></tr>
-            <tr><td class="mono"><a href="#s5-3">&sect;5.3</a></td><td>HttpClient recreated per call</td><td>Unchanged. Should be done together with <a href="#s5-7">&sect;5.7</a></td></tr>
             <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>Unchanged</td></tr>
-            <tr><td class="mono"><a href="#s5-7">&sect;5.7</a></td><td>CancellationToken never reaches HTTP</td><td>Unchanged</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Security</td><td>Password and tokens are still cleartext in the data file</td></tr>
             <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08; the rest stands</td></tr>
             <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Only the <code>Serialize.cs</code> comment is gone; the rest stands</td></tr>
@@ -1779,7 +1786,10 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           <code>SendAsync(HttpRequestMessage, cancellationToken)</code> that
           <a href="#s5-3">&sect;5.3</a> and <a href="#s5-7">&sect;5.7</a> require anyway would give
           access to both the status and the headers — and with it the ability to report “the service
-          is blocked by a bot protection” instead of a silent “Not found”.</li>
+          is blocked by a bot protection” instead of a silent “Not found”.
+          <em>Status 2026-11-29:</em> the rework is done, so the status code is now available in
+          <code>Utility.HttpGetAsync</code>, but it is not yet passed up to the services; 202 still
+          passes as success.</li>
         </ul>
         <div class="note">
           <p><strong>The real remedy lies outside the code.</strong> A JavaScript challenge cannot be
@@ -1791,9 +1801,39 @@ Content-Type: text/html; charset=UTF-8</code></pre>
         </div>
       </div>
 
+      <div class="risk risk--md">
+        <h3 id="s9-8"><span class="hnum">9.8</span>Found and fixed during the smoke test of &sect;5.3 and &sect;5.7 <span class="chip chip--done">Fixed 2026-11-29</span></h3>
+        <ul>
+          <li><strong>An empty “No lyrics search filter” overrode “Skip existing lyrics”.</strong>
+          <code>"".Split(',', ';')</code> yields <code>[""]</code>, and every text contains the empty
+          string, so “Search all” searched every song again and overwrote existing lyrics in the grid.
+          The bug was old but hidden by a non-empty filter; it surfaced when the data file was
+          recreated. Fixed with <code>Utility.SplitToTrimmedList</code>, and <code>Utility.Contains</code>
+          now ignores empty entries. The list is rebuilt on every “Search all”, so a change in Options
+          takes effect without a restart, and the field’s help text has been rewritten. Covered by new
+          tests in <code>UtilityTests</code>.</li>
+          <li><strong>A Musixmatch failure status turned into a <code>RuntimeBinderException</code>.</strong>
+          The API answers HTTP 200 and puts the real status in <code>message.header.status_code</code>;
+          on failure <code>body</code> is an empty array. <code>MusiXmatchService</code> now reads the
+          status first: 404 is “not found”, 401/402/403/429 disable the service with a readable
+          <code>LyricsQuotaExceededException</code>, and other codes raise a
+          <code>LyricServiceBaseException</code>.</li>
+        </ul>
+      </div>
+
+      <div class="risk risk--lo">
+        <h3 id="s9-9"><span class="hnum">9.9</span>A disabled service is enabled again after a restart <span class="chip chip--lo">Low · new</span></h3>
+        <p>When a service disables itself — the AZLyrics IP-ban page, the Stands4 quota, a Musixmatch
+        failure status — <code>IsActive = false</code> is only set on the object in memory.
+        <code>LyricSearch</code> reloads the data file into a local variable and saves that, so the
+        change never reaches the file; probably the same cause as <a href="#s9-1">&sect;9.1</a>.
+        Confirmed in the smoke test on 2026-11-29. That “Search all” stops at the first service
+        failure, on the other hand, has been decided to keep.</p>
+      </div>
+
       <p class="colophon">
         Review of <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25 August 2026<br>
-        Status updated 8 November 2026 — &sect;5.1, &sect;5.4, &sect;5.6, &sect;5.8 and &sect;5.9 are fixed and tested. Text version: <code>docs/solution-overview.en.md</code><br>
+        Status updated 29 November 2026 — &sect;5.1, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 and &sect;5.9 are fixed and tested. Text version: <code>docs/solution-overview.en.md</code><br>
         Danish original: <a href="https://claude.ai/code/artifact/f10cb9c3-d4ac-47b3-8d0b-b8867a0f8426">solution-overview.da</a>
       </p>
     </section>

@@ -1,7 +1,7 @@
 ﻿# LyricsFinder / JRiver.MediaCenter — arkitektur- og onboarding-rapport
 
-Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-08.
-§5.1, §5.4, §5.6, §5.8 og §5.9 er rettet og testet; resten står i [afsnit 9](#9-udestående).
+Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-29.
+§5.1, §5.3, §5.4, §5.6, §5.7, §5.8 og §5.9 er rettet og testet; resten står i [afsnit 9](#9-udestående).
 
 > Dansk udgave. Den engelske oversættelse ligger i [`solution-overview.en.md`](solution-overview.en.md).
 
@@ -103,8 +103,8 @@ i .sln-filen og de mange `xcopy`-post-build-events.
 * **Signering:** `LyricsFinderCore`, `LyricsFinderPlugin`, `McWsProxy`, `Utility`,
   `MessageInspection` er strong-named. `.snk`-filerne ligger i repoet.
 * **COM:** `LyricsFinderCore` og `LyricsFinderPlugin` er `ComVisible` med `ProgId`.
-  `RegisterForComInterop` er sat i **Debug** — dvs. Visual Studio skal køre som administrator
-  ved debug-builds. `LyricsFinderPlugin` har en `COMReference` til MC's type-library
+  De registreres i registry af `Setup.exe` (RegAsm), ikke af buildet; `RegisterForComInterop` blev
+  fjernet fra Debug 2026-11-29, så Visual Studio skal ikke længere køre som administrator. `LyricsFinderPlugin` har en `COMReference` til MC's type-library
   (GUID `{03457D73-…}`), som kun kan resolves hvis Media Center er installeret.
 
 ### 3.1 Runtime-pakker
@@ -243,6 +243,18 @@ faktisk observeret adfærd, men koden læser som en fejl.
 
 ### 5.3 HttpClient genskabes ved hvert autentificeret kald (høj)
 
+> <span style="color:#0A6E85">**&#10004; Løst 2026-11-29.**</span> `Utility` har nu én statisk anonym
+> `HttpClient`, som aldrig genskabes, og én klient med credentials, som kun oprettes på ny når
+> brugernavn eller password skifter. Den gamle klient disposes ikke, så et kald der er i gang kan
+> gøre sig færdigt, og `PreAuthenticate` sparer 401-runden på hvert kald efter det første. Alle kald
+> går gennem `SendAsync`, og timeout sættes pr. kald med en linked `CancellationTokenSource` og
+> `CancelAfter`, så `TimeSpan`-overløbet er væk. Røgtestet mod MC 36 2026-11-29.
+>
+> Tre præciseringer til teksten nedenfor: Racet er mest teoretisk, fordi `SetInfoAsync` kører
+> sekventielt. `timeoutMilliSeconds` havde reelt ingen effekt for lyric-tjenesterne, fordi de bruger
+> den anonyme klient, som aldrig fik sat en timeout; 0 eller negativ betyder nu 100 sekunder,
+> `HttpClient`'s egen standard. Og `LyricServices\PostBuild.cmd` er fjernet i samme omgang, se §5.11.
+
 `SharedComponents.Utility.CreateHttpClient` bliver kaldt fra `HttpGetStringAsync` /
 `HttpGetImageAsync` **hver gang** der sendes brugernavn/password. Den `Dispose()`'r den
 eksisterende statiske `HttpClient` og laver en ny. To problemer:
@@ -312,6 +324,17 @@ i den parallelle sti propagerer som en uventet undtagelsestype. Samme mønster i
 sti (`LyricSearch.cs:102`, `task.Result` efter `await`).
 
 ### 5.7 CancellationToken når aldrig HTTP-laget (medium)
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-11-29.**</span> Token'et når nu helt ned:
+> `AbstractLyricService.HttpGetStringAsync` og `Utility.HttpGetStringAsync`/`HttpGetImageAsync` tager
+> en `CancellationToken`, og `AsyncUtility.RandomizedDelayAsync` bruger `Task.Delay(int,
+> CancellationToken)`. En annulleret søgning rapporteres ikke længere som en tjenestefejl, og de
+> berørte rækker vises som "Canceled". Dækket af hermetiske tests (`HttpCancellationTests`,
+> `AsyncUtilityTests`) og røgtestet 2026-11-29: Stop under "Search all" bider inden for få sekunder
+> og uden fejldialog. `McWsProxy` har stadig ingen token; dens kald går til den lokale Media Center.
+>
+> Præcisering: under testen 2026-11-08 viste det sig, at Stop ikke bare var langsom som beskrevet
+> nedenfor — den fejlede også før rettelsen.
 
 Token'et trædes pænt gennem hele det øverste lag og stopper så brat.
 
@@ -552,7 +575,7 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
   redirect'er `Newtonsoft.Json` til `12.0.0.0`, mens `packages.config` har 13.0.4
   (assembly-version `13.0.0.0`). Tilsvarende for `System.Buffers` (`4.0.3.0` vs. pakke 4.6.1)
   og `System.Numerics.Vectors`. Kan give `FileLoadException` ved runtime.
-* **Rettet 2026-11-08.** `LyricServices\PostBuild.cmd` får nu buildet til at fejle, når en kildefil mangler eller `xcopy` fejler. `MediaCenter.sln` er erstattet af `Visualizations.sln`.
+* **Rettet 2026-11-08.** `LyricServices\PostBuild.cmd` får nu buildet til at fejle, når en kildefil mangler eller `xcopy` fejler. `MediaCenter.sln` er erstattet af `Visualizations.sln`. **Afløst 2026-11-29:** `PostBuild.cmd` er fjernet; `LyricsFinderCore`'s post-build-event lægger nu de fælles filer i `Installation\Build\LyricServices`, så hver fil har én skriver.
 * **Ingen CI.** `.github/` indeholder kun `ISSUE_TEMPLATE` og `dependabot.yml`. Ingen workflows. Hermetiske tests
   er forudsætningen; planen står i §6.2.
 * **Versionsinkonsistens.** `SharedAssemblyInfo.cs` = 1.3.7.0; `Setup.iss` `AppVersion` og
@@ -596,7 +619,7 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
   central.
 * **Genererede filer i kildetræet.** `MessageInspection.dll/.pdb/.xml`,
   `*.GeneratedMSBuildEditorConfig.editorconfig`, `*.CodeAnalysisLog.xml` ligger side om side
-  med kildekoden i hver service-mappe (kopieret dertil af `PostBuild.cmd`). De er ikke
+  med kildekoden i hver service-mappe (kopieret dertil af `PostBuild.cmd`, som er fjernet 2026-11-29). De er ikke
   git-trackede, men støjer i mappelistningen.
 * **Undtagelsesdisciplin.** ~50 forekomster af `throw new Exception(...)` — svært at
   fange selektivt. Der findes til gengæld et gennemarbejdet
@@ -738,7 +761,8 @@ hører til dér — `Live`-kategorien forbliver udeladt.
 * .NET Framework 4.8 Developer Pack.
 * JRiver Media Center installeret — `LyricsFinderPlugin` har en `COMReference` til MC's
   type-library og kan ikke bygges uden.
-* Debug-builds sætter `RegisterForComInterop` → **kør Visual Studio som administrator**.
+* Administrator er ikke nødvendig for at bygge. Plug-in'et registreres af `Setup.exe` via `.cmd`-filerne i
+  `Installation`.
 
 ### 7.2 Restore og build
 
@@ -832,6 +856,7 @@ Slet `LyricsFinder.xml` for at nulstille til fabriksindstillinger (services gens
    genskabe klienten (§5.3). Før samtidig `CancellationToken` hele vejen ned gennem
    `HttpGetStringAsync` og `McWsProxy` (§5.7) — det er den samme ombygning, fordi
    `GetStringAsync` på net48 ikke har nogen token-overload.
+   <span style="color:#0A6E85">**&#10004; Løst 2026-11-29.**</span>
 5. **Flyt flerlinjede indstillinger ud af XML-attributter** (§5.8) og reparér de tre
    `App.config`-filer hvis linjeskift allerede er fladet ud.
    <span style="color:#0A6E85">**&#10004; Løst 2026-08-26.**</span> Begge former læses nu; Stands4 kører elementformen. Attributnormalisering er tabsgivende
@@ -917,9 +942,7 @@ stadig artist, album og titel direkte ind i query-strengen. `UrlEncoded()` finde
 | Punkt | Emne | Bemærkning |
 |---|---|---|
 | §5.2 | Tællere gemmes muligvis aldrig | Præciseret i §9.1 — ikke tabt, men gemningen pr. sang skriver aldrig |
-| §5.3 | HttpClient genskabes pr. kald | Uændret. Bør laves sammen med §5.7 |
 | §5.5 | Trådmodellen holder ved et tilfælde | Uændret |
-| §5.7 | CancellationToken når ikke HTTP-laget | Uændret |
 | §5.10 | Sikkerhed | Password og tokens ligger stadig i klartekst i datafilen |
 | §5.11 | Byggeopsætning | Testpakkerne og `MediaCenter.sln` er ryddet op 2026-11-08; resten står |
 | §5.12 | Øvrige code smells | Kun kommentaren i `Serialize.cs` er væk; resten står |
@@ -978,9 +1001,33 @@ stabile — de nulstilles når datafilen genskabes.
   Ombygningen til `SendAsync(HttpRequestMessage, cancellationToken)` som §5.3 og §5.7 alligevel
   kræver ville give adgang til både status og headere — og dermed muligheden for at melde
   "tjenesten er blokeret af en bot-beskyttelse" i stedet for et tavst "Not found".
+  *Status 2026-11-29:* ombygningen er lavet, så statuskoden findes nu i `Utility.HttpGetAsync`,
+  men den føres endnu ikke op til tjenesterne; 202 passerer stadig som succes.
 
 **Den egentlige løsning ligger uden for koden.** En JavaScript-challenge kan ikke løses fra en
 `HttpClient`, og at genbruge en browsers `aws-waf-token` er både skrøbeligt og imod hensigten. En
 betalt API-nøgle burde ikke rammes af en bot-regel beregnet på websidetrafik; det rigtige er at
 kontakte STANDS4 og bede dem undtage `services/v2/`-endpointet fra WAF-reglen. Indtil da er
 tjenesten reelt ude af drift, uanset hvad koden gør.
+
+### 9.8 Fundet og rettet under røgtesten af §5.3 og §5.7 (2026-11-29)
+
+* **Et tomt "No lyrics search filter" satte "Skip existing lyrics" ud af kraft.** `"".Split(',', ';')`
+  giver `[""]`, og enhver tekst indeholder den tomme streng, så "Search all" søgte alle sange igen
+  og overskrev eksisterende lyrics i grid'en. Fejlen var gammel, men skjult af et filter med indhold;
+  den viste sig da datafilen blev genskabt. Rettet med `Utility.SplitToTrimmedList`, og
+  `Utility.Contains` ignorerer nu tomme elementer. Listen bygges ved hver "Search all", så en ændring
+  i Options virker uden genstart, og feltets hjælpetekst er skrevet om. Dækket af nye tests i
+  `UtilityTests`.
+* **En Musixmatch-fejlstatus blev til en `RuntimeBinderException`.** API'et svarer HTTP 200 og
+  lægger den rigtige status i `message.header.status_code`; ved fejl er `body` et tomt array.
+  `MusiXmatchService` læser nu status først: 404 er "ikke fundet", 401/402/403/429 slår tjenesten fra
+  med en læsbar `LyricsQuotaExceededException`, og øvrige koder giver en `LyricServiceBaseException`.
+
+### 9.9 En fraslået tjeneste er slået til igen efter genstart (lav, ny)
+
+Når en tjeneste slår sig selv fra — AZLyrics' IP-ban-side, Stands4's kvote, Musixmatch' fejlstatus —
+sættes `IsActive = false` kun på objektet i hukommelsen. `LyricSearch` indlæser datafilen på ny i en
+lokal variabel og gemmer den, så ændringen når aldrig filen; sandsynligvis samme årsag som §9.1.
+Bekræftet i røgtesten 2026-11-29. At "Search all" stopper ved første tjenestefejl er derimod
+besluttet at beholde.

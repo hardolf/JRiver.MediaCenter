@@ -1,4 +1,4 @@
-﻿// Authors: Bent, with Claude Opus 5 (Anthropic)
+﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -12,6 +12,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -86,11 +87,14 @@ namespace MediaCenter.SharedComponents
     public static class Utility
     {
 
+        private const int _defaultHttpTimeoutMilliSeconds = 100000; // The default timeout of HttpClient
+
         // We don't dispose of these objects
-        private static HttpClientHandler _httpClientHandlerAnonymous = new HttpClientHandler();
-        private static HttpClientHandler _httpClientHandlerWithCredentials = new HttpClientHandler();
-        private static HttpClient _httpClientAnonymous = new HttpClient(_httpClientHandlerAnonymous, true);
-        private static HttpClient _httpClientWithCredentials = new HttpClient(_httpClientHandlerWithCredentials, true);
+        private static readonly HttpClient _httpClientAnonymous;
+        private static readonly object _httpClientLock = new object();
+        private static HttpClient _httpClientWithCredentials;
+        private static string _httpClientUserName;
+        private static string _httpClientPassword;
         private static readonly Dictionary<string, string> _httpHeaders = new Dictionary<string, string>
             {
                 // { "Accept-Charset", "ISO-8859-1" }, // Avoid this, obsolete
@@ -106,8 +110,7 @@ namespace MediaCenter.SharedComponents
         /// </summary>
         static Utility()
         {
-            CreateHttpClient();
-            CreateHttpClient("noname"); // Dummy creation
+            _httpClientAnonymous = CreateHttpClient();
         }
 
 
@@ -204,14 +207,43 @@ namespace MediaCenter.SharedComponents
         /// <returns>
         ///   <c>true</c> if the input string contains one or more of the strings in the specified compare list; otherwise, <c>false</c>.
         /// </returns>
-        /// <exception cref="ArgumentNullException">input</exception>
+        /// <exception cref="ArgumentNullException">input or compareList</exception>
+        /// <remarks>
+        /// The comparison is case-insensitive. Empty or blank entries in <paramref name="compareList"/> are ignored,
+        /// since every string contains the empty string and would otherwise always match.
+        /// </remarks>
         public static bool Contains(this string input, IEnumerable<string> compareList)
         {
             if (input.IsNullOrEmptyTrimmed()) throw new ArgumentNullException(nameof(input));
+            if (compareList == null) throw new ArgumentNullException(nameof(compareList));
 
             input = input.ToUpperInvariant();
 
-            var ret = compareList.Any(s => input.Contains(s.ToUpperInvariant()));
+            var ret = compareList
+                .Where(s => !s.IsNullOrEmptyTrimmed())
+                .Any(s => input.Contains(s.ToUpperInvariant()));
+
+            return ret;
+        }
+
+
+        /// <summary>
+        /// Splits the input string at the specified separators into a list of trimmed, non-empty entries.
+        /// </summary>
+        /// <param name="input">The input, e.g. a comma or semicolon separated list. May be <c>null</c> or empty.</param>
+        /// <param name="separators">The separator characters.</param>
+        /// <returns>
+        /// The trimmed, non-empty entries; an empty list if <paramref name="input"/> is <c>null</c>, empty or blank.
+        /// </returns>
+        public static List<string> SplitToTrimmedList(this string input, params char[] separators)
+        {
+            if (input.IsNullOrEmptyTrimmed()) return new List<string>();
+
+            var ret = input
+                .Split(separators, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim())
+                .Where(s => s.Length > 0)
+                .ToList();
 
             return ret;
         }
@@ -222,51 +254,37 @@ namespace MediaCenter.SharedComponents
         /// </summary>
         /// <param name="userName">Name of the user.</param>
         /// <param name="password">The password.</param>
-        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: no timeout.</param>
+        /// <returns>
+        /// The new HTTP client.
+        /// </returns>
         /// <remarks>
-        /// If <c>userName</c> is not specified, an anonymous HTTP client is created.
+        /// <para>If <c>userName</c> is not specified, an anonymous HTTP client is created.</para>
+        /// <para>The client has no timeout of its own, each request sets its own in <see cref="HttpGetAsync{T}"/>.</para>
         /// </remarks>
-        private static void CreateHttpClient(string userName = "", string password = "", int timeoutMilliSeconds = 0)
+        private static HttpClient CreateHttpClient(string userName = "", string password = "")
         {
-            if (userName.IsNullOrEmptyTrimmed())
+            var handler = new HttpClientHandler
             {
-                _httpClientAnonymous?.Dispose(); // Dispose the old HTTP client, if it was instantiated
+                AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
+            };
 
-                _httpClientHandlerAnonymous = new HttpClientHandler
-                {
-                    AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-                };
-
-                _httpClientAnonymous = new HttpClient(_httpClientHandlerAnonymous, true);
-
-                foreach (var httpHeader in _httpHeaders)
-                {
-                    _httpClientAnonymous.DefaultRequestHeaders.TryAddWithoutValidation(httpHeader.Key, httpHeader.Value);
-                }
-
-                if (timeoutMilliSeconds > 0)
-                    _httpClientAnonymous.Timeout = new TimeSpan(timeoutMilliSeconds * 10000);
-            }
-            else
+            if (!userName.IsNullOrEmptyTrimmed())
             {
-                _httpClientWithCredentials?.Dispose(); // Dispose the old HTTP client, if it was instantiated
-
-                _httpClientHandlerWithCredentials = new HttpClientHandler
-                {
-                    AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-                    Credentials = new NetworkCredential(userName, password)
-                };
-
-                _httpClientWithCredentials = new HttpClient(_httpClientHandlerWithCredentials, true);
-
-                foreach (var httpHeader in _httpHeaders)
-                {
-                    _httpClientWithCredentials.DefaultRequestHeaders.TryAddWithoutValidation(httpHeader.Key, httpHeader.Value);
-                }
-
-                if (timeoutMilliSeconds > 0)
-                    _httpClientWithCredentials.Timeout = new TimeSpan(timeoutMilliSeconds * 10000);
+                handler.Credentials = new NetworkCredential(userName, password);
+                handler.PreAuthenticate = true; // Only the first request has to go through the 401 challenge
             }
+
+            var ret = new HttpClient(handler, true)
+            {
+                Timeout = Timeout.InfiniteTimeSpan
+            };
+
+            foreach (var httpHeader in _httpHeaders)
+            {
+                ret.DefaultRequestHeaders.TryAddWithoutValidation(httpHeader.Key, httpHeader.Value);
+            }
+
+            return ret;
         }
 
 
@@ -493,44 +511,103 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Gets the HTTP client to use for the specified credentials.
+        /// </summary>
+        /// <param name="userName">Name of the user.</param>
+        /// <param name="password">The password.</param>
+        /// <returns>
+        /// The anonymous HTTP client if <c>userName</c> is not specified; else the HTTP client with these credentials.
+        /// </returns>
+        private static HttpClient GetHttpClient(string userName, string password)
+        {
+            if (userName.IsNullOrEmptyTrimmed())
+                return _httpClientAnonymous;
+
+            lock (_httpClientLock)
+            {
+                if ((_httpClientWithCredentials == null) || (userName != _httpClientUserName) || (password != _httpClientPassword))
+                {
+                    // The old HTTP client is not disposed, as a request in progress may still be using it
+                    _httpClientWithCredentials = CreateHttpClient(userName, password);
+                    _httpClientUserName = userName;
+                    _httpClientPassword = password;
+                }
+
+                return _httpClientWithCredentials;
+            }
+        }
+
+
+        /// <summary>
+        /// Sends the GET request and reads the response content.
+        /// </summary>
+        /// <typeparam name="T">The type of the content.</typeparam>
+        /// <param name="requestUrl">The request URL.</param>
+        /// <param name="userName">Name of the user.</param>
+        /// <param name="password">The password.</param>
+        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: 100 seconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <param name="readContent">The function reading the response content.</param>
+        /// <returns>
+        /// The response content.
+        /// </returns>
+        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".
+        /// or
+        /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl}\".</exception>
+        /// <exception cref="OperationCanceledException">The <c>cancellationToken</c> was canceled.</exception>
+        private static async Task<T> HttpGetAsync<T>(Uri requestUrl, string userName, string password, int timeoutMilliSeconds, CancellationToken cancellationToken, Func<HttpContent, Task<T>> readContent)
+        {
+            var client = GetHttpClient(userName, password);
+            var timeout = (timeoutMilliSeconds > 0) ? timeoutMilliSeconds : _defaultHttpTimeoutMilliSeconds;
+
+            using (var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            using (var request = new HttpRequestMessage(HttpMethod.Get, requestUrl))
+            {
+                timeoutSource.CancelAfter(timeout);
+
+                try
+                {
+                    // SendAsync buffers the whole response by default, so the token also covers reading the content
+                    using (var response = await client.SendAsync(request, timeoutSource.Token).ConfigureAwait(false))
+                    {
+                        response.EnsureSuccessStatusCode();
+
+                        return await readContent(response.Content).ConfigureAwait(false);
+                    }
+                }
+                catch (HttpRequestException ex)
+                {
+                    throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl}\".", ex);
+                }
+                catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new HttpRequestException($"\"The call to the service timed out after {timeout} ms. Request: \"{requestUrl}\".", ex);
+                }
+            }
+        }
+
+
+        /// <summary>
         /// Sends the request to the MC server and reads the response.
         /// </summary>
         /// <param name="requestUrl">The request URL.</param>
         /// <param name="userName">Name of the user.</param>
         /// <param name="password">The password.</param>
-        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: no timeout.</param>
+        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: 100 seconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>
         /// Complete REST service Web request image.
         /// </returns>
         /// <exception cref="ArgumentNullException">requestUrl</exception>
         /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".</exception>
-        public static async Task<Bitmap> HttpGetImageAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0)
+        public static async Task<Bitmap> HttpGetImageAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0, CancellationToken cancellationToken = default)
         {
             if (requestUrl is null) throw new ArgumentNullException(nameof(requestUrl));
 
-            Bitmap ret = null;
-            Stream st;
+            var bytes = await HttpGetAsync(requestUrl, userName, password, timeoutMilliSeconds, cancellationToken, content => content.ReadAsByteArrayAsync()).ConfigureAwait(false);
 
-            try
-            {
-                if (userName.IsNullOrEmptyTrimmed())
-                    st = await _httpClientAnonymous.GetStreamAsync(requestUrl).ConfigureAwait(false);
-                else
-                {
-                    CreateHttpClient(userName, password, timeoutMilliSeconds);
-
-                    st = await _httpClientWithCredentials.GetStreamAsync(requestUrl).ConfigureAwait(false);
-                }
-
-                using (st)
-                {
-                    ret = new Bitmap(st);
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl}\".", ex);
-            }
+            // The stream must stay open for the lifetime of the Bitmap, and a MemoryStream needs no disposing
+            var ret = new Bitmap(new MemoryStream(bytes));
 
             return ret;
         }
@@ -542,33 +619,18 @@ namespace MediaCenter.SharedComponents
         /// <param name="requestUrl">The request URL.</param>
         /// <param name="userName">Name of the user.</param>
         /// <param name="password">The password.</param>
-        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: no timeout.</param>
+        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: 100 seconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>
         /// Complete REST service Web request string.
         /// </returns>
         /// <exception cref="ArgumentNullException">requestUrl</exception>
         /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".</exception>
-        public static async Task<string> HttpGetStringAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0)
+        public static async Task<string> HttpGetStringAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0, CancellationToken cancellationToken = default)
         {
             if (requestUrl is null) throw new ArgumentNullException(nameof(requestUrl));
 
-            string ret;
-
-            try
-            {
-                if (userName.IsNullOrEmptyTrimmed())
-                    ret = await _httpClientAnonymous.GetStringAsync(requestUrl).ConfigureAwait(false);
-                else
-                {
-                    CreateHttpClient(userName, password, timeoutMilliSeconds);
-
-                    ret = await _httpClientWithCredentials.GetStringAsync(requestUrl).ConfigureAwait(false);
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl}\".", ex);
-            }
+            var ret = await HttpGetAsync(requestUrl, userName, password, timeoutMilliSeconds, cancellationToken, content => content.ReadAsStringAsync()).ConfigureAwait(false);
 
             return ret;
         }

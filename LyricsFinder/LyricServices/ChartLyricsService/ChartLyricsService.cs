@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.Configuration;
 using System.Globalization;
@@ -145,7 +146,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     msg = "SearchLyric";
 
                     // We need to do the following delay and search code here because the service request is done with SOAP and not through HttpGetStringAsync
-                    await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches).ConfigureAwait(false);
+                    await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches, cancellationToken).ConfigureAwait(false);
 
                     var rsp1 = Array.Empty<SearchLyricResult>();
 
@@ -165,7 +166,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                             if (rspLyricResult == null) continue;
                             if (rspLyricResult.LyricId == 0) continue;
 
-                            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches).ConfigureAwait(false);
+                            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches, cancellationToken).ConfigureAwait(false);
 
                             msg = "GetLyric";
                             var rsp2 = client.GetLyric(rspLyricResult.LyricId, rspLyricResult.LyricChecksum);
@@ -187,6 +188,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     }
                     else
                         throw;
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw; // A canceled search is not a service failure
                 }
                 catch (HttpRequestException ex)
                 {

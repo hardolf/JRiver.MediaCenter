@@ -48,6 +48,10 @@
     <Prefer32Bit>false</Prefer32Bit>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Not used by this project's code. It is here so the package lands in the output, from where the post-build event publishes it for the lyric services. -->
+    <Reference Include="HtmlAgilityPack, Version=1.13.1.0, Culture=neutral, PublicKeyToken=bd319b19eaf3b43a, processorArchitecture=MSIL">
+      <HintPath>..\..\packages\HtmlAgilityPack.1.13.1\lib\Net45\HtmlAgilityPack.dll</HintPath>
+    </Reference>
     <Reference Include="log4net, Version=3.5.0.0, Culture=neutral, PublicKeyToken=669e0ddf0bb1aa2a, processorArchitecture=MSIL">
       <HintPath>..\..\packages\log4net.3.5.0\lib\net462\log4net.dll</HintPath>
     </Reference>
@@ -274,6 +278,11 @@
   <PropertyGroup>
     <PostBuildEvent>set _tdir=..\..\..\Installation\Build\LyricServices
 del /q "%25_tdir%25\*.*"
+
+for %25%25f in (Utility MessageInspection Newtonsoft.Json HtmlAgilityPack) do (
+    if not exist %25%25f.dll (echo Post-build: %25%25f.dll not found in the output folder.&amp; exit 1)
+    xcopy /i /v /y %25%25f.* "%25_tdir%25\" || exit 1
+)
 
 del /q App*.config
 </PostBuildEvent>

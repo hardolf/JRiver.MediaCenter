@@ -1,6 +1,7 @@
-﻿// Authors: Bent, with Claude Opus 5 (Anthropic)
+﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Threading.Tasks;
 
 using MediaCenter.SharedComponents;
@@ -208,6 +209,76 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
 
             Assert.ThrowsExactly<ArgumentNullException>(() => { _ = ((IEnumerable<Task<int>>)null).CollectExceptions(new List<Exception>()); });
             Assert.ThrowsExactly<ArgumentNullException>(() => { _ = tasks.CollectExceptions(null); });
+        }
+
+
+        [TestMethod]
+        public async Task RetryOnSharingViolationAsync_WhenTheFileIsReleased_Succeeds()
+        {
+            var path = Path.GetTempFileName();
+            var attempts = 0;
+
+            try
+            {
+                var blocker = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+                await AsyncUtility.RetryOnSharingViolationAsync(() =>
+                {
+                    attempts++;
+
+                    if (attempts == 3)
+                        blocker.Dispose();
+
+                    File.Create(path).Dispose();
+                }, 5, 1);
+
+                Assert.AreEqual(3, attempts);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+
+        [TestMethod]
+        public async Task RetryOnSharingViolationAsync_WhenTheFileStaysLocked_ThrowsAfterTheLastAttempt()
+        {
+            var path = Path.GetTempFileName();
+            var attempts = 0;
+
+            try
+            {
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                {
+                    await Assert.ThrowsExactlyAsync<IOException>(() => AsyncUtility.RetryOnSharingViolationAsync(() =>
+                    {
+                        attempts++;
+                        File.Create(path).Dispose();
+                    }, 3, 1));
+                }
+
+                Assert.AreEqual(3, attempts);
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+
+
+        [TestMethod]
+        public async Task RetryOnSharingViolationAsync_WithAnotherIOException_ThrowsAtOnce()
+        {
+            var attempts = 0;
+
+            await Assert.ThrowsExactlyAsync<IOException>(() => AsyncUtility.RetryOnSharingViolationAsync(() =>
+            {
+                attempts++;
+                throw new IOException("Disk full");
+            }, 5, 1));
+
+            Assert.AreEqual(1, attempts);
         }
 
     }

@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -104,7 +105,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (uri == null) throw new ArgumentNullException(nameof(uri));
 
             var ret = await base.ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
-            var xmlText = await HttpGetStringAsync(uri).ConfigureAwait(false);
+            var xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
             // Deserialize the returned XML
             var loadOptions = LoadOptions.PreserveWhitespace;
@@ -166,7 +167,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // First we search for the artist and track title
                 ub = new UriBuilder($"{uriText}/LyricSearchList.php?artist={mcItem.Artist}&title={itemName}");
 
-                xmlText = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned XML
                 var lyricIds = ExtractAllLyricIds(xmlText);
@@ -176,7 +177,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 {
                     ub = new UriBuilder($"{uriText}/LyricSearchList.php?title={itemName}");
 
-                    xmlText = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                    xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                     // Deserialize the returned XML
                     lyricIds = ExtractAllLyricIds(xmlText);
@@ -189,6 +190,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 }
 
                 await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw; // A canceled search is not a service failure
             }
             catch (Exception ex)
             {

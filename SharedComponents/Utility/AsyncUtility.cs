@@ -1,8 +1,11 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -11,6 +14,8 @@ namespace MediaCenter.SharedComponents
 
     public static class AsyncUtility
     {
+
+        private const int _sharingViolationHResult = unchecked((int)0x80070020); // ERROR_SHARING_VIOLATION
 
         // These delegates enables asynchronous calls for setting
         // the control properties.
@@ -188,15 +193,48 @@ namespace MediaCenter.SharedComponents
         /// Waits for a randomized number of milliseconds, based on the standard delay.
         /// </summary>
         /// <param name="standardDelay">The standard delay in milliseconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         /// <remarks>
         /// Half of the standard delay is randomized, e.g. if standard delay is 4000 ms, the final delay may be somewhere between 2000 and 5999 ms.
         /// </remarks>
-        public static async Task RandomizedDelayAsync(int standardDelay)
+        public static async Task RandomizedDelayAsync(int standardDelay, CancellationToken cancellationToken = default)
         {
             var rand = new Random();
             var delay = rand.Next(standardDelay / 2, (int)(standardDelay * 1.5));
 
-            await Task.Delay(delay).ConfigureAwait(false);
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+
+
+        /// <summary>
+        /// Runs a file action, retrying as long as another process has the file open.
+        /// </summary>
+        /// <param name="fileAction">The file action.</param>
+        /// <param name="maxAttempts">The maximum number of attempts.</param>
+        /// <param name="delayMilliSeconds">The delay between the attempts in milliseconds.</param>
+        /// <exception cref="ArgumentNullException">fileAction</exception>
+        /// <exception cref="IOException">The file is still in use after the last attempt, or the action failed for another reason.</exception>
+        /// <remarks>
+        /// Background readers, such as a virus scanner or the Windows search indexer, may hold a file open for a moment.
+        /// Only the sharing violation is retried, other failures are thrown at once.
+        /// </remarks>
+        public static async Task RetryOnSharingViolationAsync(Action fileAction, int maxAttempts = 5, int delayMilliSeconds = 200)
+        {
+            if (fileAction is null) throw new ArgumentNullException(nameof(fileAction));
+
+            for (var attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    fileAction();
+
+                    return;
+                }
+                catch (IOException ex) when ((ex.HResult == _sharingViolationHResult) && (attempt < maxAttempts))
+                {
+                    await Task.Delay(delayMilliSeconds).ConfigureAwait(false);
+                }
+            }
         }
 
 

@@ -1,4 +1,4 @@
-﻿// Authors: Bent, with Claude Opus 5 (Anthropic)
+﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -254,7 +254,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// The timeout milli seconds.
         /// </value>
         [XmlElement]
-        public virtual int TimeoutMilliSeconds { get; set; } = 0; // Default: no timeout
+        public virtual int TimeoutMilliSeconds { get; set; } = 0; // Default: 100 seconds
 
 
         /************************/
@@ -361,7 +361,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             DisplayProperties.Add(nameof(Comment), Comment,
                 "Service comment", "Special comments for the lyric service", true);
             DisplayProperties.Add(nameof(TimeoutMilliSeconds), TimeoutMilliSeconds.ToString(Constants.IntegerFormat, CultureInfo.CurrentCulture),
-                "Timeout", "Lyric service call timeout in milliseconds, 0 or negative: no timeout", true);
+                "Timeout", "Lyric service call timeout in milliseconds, 0 or negative: 100 seconds", true);
             DisplayProperties.Add(nameof(RequestCountToday), RequestCountToday.ToString(Constants.IntegerFormat, CultureInfo.CurrentCulture),
                 "Requests, today", "Number of requests to the lyric service since midnight (local client time)", false);
             DisplayProperties.Add(nameof(HitCountToday), HitCountToday.ToString(Constants.IntegerFormat, CultureInfo.CurrentCulture),
@@ -452,20 +452,21 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// Get string asynchronous from HTTP request to the lyric service.
         /// </summary>
         /// <param name="requestUri">The request URI.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Response text from lyric service.</returns>
         /// <remarks>We use a central routine here, so that the request counters may be properly updated.</remarks>
-        protected virtual async Task<string> HttpGetStringAsync(Uri requestUri)
+        protected virtual async Task<string> HttpGetStringAsync(Uri requestUri, CancellationToken cancellationToken)
         {
             if (IsActive && await IsQuotaExceededAsync())
                 QuotaError();
 
             var ret = string.Empty;
 
-            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches);
+            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches, cancellationToken);
 
             try
             {
-                ret = await SharedComponents.Utility.HttpGetStringAsync(requestUri, timeoutMilliSeconds: TimeoutMilliSeconds).ConfigureAwait(false);
+                ret = await SharedComponents.Utility.HttpGetStringAsync(requestUri, timeoutMilliSeconds: TimeoutMilliSeconds, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
             finally
             {

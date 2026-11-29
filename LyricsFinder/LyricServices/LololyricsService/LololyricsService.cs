@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -83,7 +84,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (uri == null) throw new ArgumentNullException(nameof(uri));
 
             var ret = await base.ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
-            var html = await HttpGetStringAsync(uri).ConfigureAwait(false);
+            var html = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
             var doc = new HtmlDocument();
 
             doc.LoadHtml(html);
@@ -162,7 +163,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 else
                     ub = new UriBuilder($"{uriText}?artist={mcItem.Artist}&track={itemName}");
 
-                xmlText = await HttpGetStringAsync(ub.Uri).ConfigureAwait(false);
+                xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned XML
                 var loadOptions = LoadOptions.PreserveWhitespace;
@@ -190,6 +191,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                     await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw; // A canceled search is not a service failure
             }
             catch (HttpRequestException ex)
             {
