@@ -180,6 +180,39 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             Assert.AreEqual(string.Empty, ((Uri)null).RedactQuery());
         }
 
+
+        [TestMethod]
+        [DataRow("  a \t b\r\n\r\nc  ", "a b c")]
+        [DataRow("abc", "abc")]
+        [DataRow("   ", "")]
+        public void CollapseWhitespace_CollapsesRunsAndTrims(string input, string expected)
+        {
+            Assert.AreEqual(expected, input.CollapseWhitespace());
+        }
+
+
+        [TestMethod]
+        [DataRow("Lyrics by {0}. Visit {1}", "Lyrics by {0}.\r\nVisit {1}", DisplayName = "One break, one space")]
+        [DataRow("Lyrics by {0}.  Visit {1}", "Lyrics by {0}. \r\nVisit {1}", DisplayName = "Stray space before the break")]
+        [DataRow("Lyrics by {0}. Visit {1}", "Lyrics by {0}.\nVisit {1}", DisplayName = "LF only")]
+        public void IsLineBreakFlattenedOf_WithTheFlattenedOriginal_ReturnsTrue(string flattened, string original)
+        {
+            Assert.IsTrue(flattened.IsLineBreakFlattenedOf(original));
+        }
+
+
+        [TestMethod]
+        [DataRow("Lyrics from {0}. Visit {1}", "Lyrics by {0}.\r\nVisit {1}", DisplayName = "Edited by the user")]
+        [DataRow("Lyrics by {0}.\r\nVisit {1}", "Lyrics by {0}.\r\nVisit {1}", DisplayName = "Still has its line breaks")]
+        [DataRow("Lyrics by {0}. Visit {1}", "Lyrics by {0}. Visit {1}", DisplayName = "Original is single-line")]
+        [DataRow("", "Lyrics by {0}.\r\nVisit {1}", DisplayName = "Empty")]
+        [DataRow(null, "Lyrics by {0}.\r\nVisit {1}", DisplayName = "Null text")]
+        [DataRow("Lyrics by {0}. Visit {1}", null, DisplayName = "Null original")]
+        public void IsLineBreakFlattenedOf_OtherwiseReturnsFalse(string flattened, string original)
+        {
+            Assert.IsFalse(flattened.IsLineBreakFlattenedOf(original));
+        }
+
     }
 
 }

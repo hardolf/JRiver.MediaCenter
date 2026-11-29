@@ -41,7 +41,6 @@
             // 
             // ErrorPanel
             // 
-            this.ErrorPanel.AutoSize = true;
             this.ErrorPanel.Controls.Add(this.ErrorLayoutPanel);
             this.ErrorPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.ErrorPanel.Location = new System.Drawing.Point(0, 0);
@@ -51,7 +50,6 @@
             // 
             // ErrorLayoutPanel
             // 
-            this.ErrorLayoutPanel.AutoSize = true;
             this.ErrorLayoutPanel.ColumnCount = 2;
             this.ErrorLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
             this.ErrorLayoutPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
@@ -110,7 +108,6 @@
             this.AcceptButton = this.CloseButton;
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
-            this.AutoSize = true;
             this.CancelButton = this.CloseButton;
             this.ClientSize = new System.Drawing.Size(384, 211);
             this.Controls.Add(this.ErrorPanel);

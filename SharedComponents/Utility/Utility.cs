@@ -816,6 +816,65 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Collapses every run of whitespace - spaces, tabs, line breaks - to a single space and trims the ends.
+        /// </summary>
+        /// <param name="input">The input.</param>
+        /// <returns>The collapsed string.</returns>
+        /// <exception cref="ArgumentNullException">input</exception>
+        public static string CollapseWhitespace(this string input)
+        {
+            if (input is null) throw new ArgumentNullException(nameof(input));
+
+            var ret = new StringBuilder(input.Length);
+            var isInWhitespace = false;
+
+            foreach (var c in input.Trim())
+            {
+                if (char.IsWhiteSpace(c))
+                {
+                    if (!isInWhitespace)
+                        ret.Append(' ');
+
+                    isInWhitespace = true;
+                }
+                else
+                {
+                    ret.Append(c);
+                    isInWhitespace = false;
+                }
+            }
+
+            return ret.ToString();
+        }
+
+
+        /// <summary>
+        /// Determines whether a text is a multi-line original whose line breaks have been flattened to spaces.
+        /// </summary>
+        /// <param name="flattened">The text that may have lost its line breaks.</param>
+        /// <param name="original">The multi-line original.</param>
+        /// <returns>
+        ///   <c>true</c> if <paramref name="original"/> has line breaks, <paramref name="flattened"/> has none, and the two
+        ///   are otherwise the same text; otherwise, <c>false</c>.
+        /// </returns>
+        /// <remarks>
+        /// XML attribute-value normalization turns every literal line break into a space, see section 5.8 of the
+        /// architecture report. Whitespace is compared collapsed, because a stray space next to a line break
+        /// becomes a double space. Any other difference - a text the user has edited - returns <c>false</c>.
+        /// </remarks>
+        public static bool IsLineBreakFlattenedOf(this string flattened, string original)
+        {
+            var lineBreakChars = new[] { '\r', '\n' };
+
+            if (flattened.IsNullOrEmptyTrimmed() || original.IsNullOrEmptyTrimmed()) return false;
+            if (original.IndexOfAny(lineBreakChars) < 0) return false;
+            if (flattened.IndexOfAny(lineBreakChars) >= 0) return false;
+
+            return string.Equals(flattened.CollapseWhitespace(), original.CollapseWhitespace(), StringComparison.Ordinal);
+        }
+
+
+        /// <summary>
         /// Determines the minimum of the parameters.
         /// </summary>
         /// <param name="integers">The integers.</param>

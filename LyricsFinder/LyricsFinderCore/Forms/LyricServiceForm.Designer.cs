@@ -145,7 +145,7 @@
             this.LyricServiceListDataGridView.ShowEditingIcon = false;
             this.LyricServiceListDataGridView.Size = new System.Drawing.Size(634, 154);
             this.LyricServiceListDataGridView.TabIndex = 0;
-            this.LyricServiceListDataGridView.CellClick += new System.Windows.Forms.DataGridViewCellEventHandler(this.LyricServiceListDataGridView_CellClickAsync);
+            this.LyricServiceListDataGridView.CellMouseDown += new System.Windows.Forms.DataGridViewCellMouseEventHandler(this.LyricServiceListDataGridView_CellMouseDownAsync);
             this.LyricServiceListDataGridView.RowValidating += new System.Windows.Forms.DataGridViewCellCancelEventHandler(this.LyricServiceListDataGridView_RowValidatingAsync);
             this.LyricServiceListDataGridView.SelectionChanged += new System.EventHandler(this.LyricServiceListDataGridView_SelectionChangedAsync);
             // 

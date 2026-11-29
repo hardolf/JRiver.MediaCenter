@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -33,6 +34,91 @@ namespace MediaCenter.LyricsFinder.Forms
             InitializeComponent();
 
             AllowTransparency = false;
+            ErrorTextBox.SizeChanged += (sender, e) => UpdateScrollBars();
+        }
+
+
+        /// <summary>
+        /// The flags used to measure the text the way the text box draws it.
+        /// </summary>
+        private const TextFormatFlags TextMeasureFlags = TextFormatFlags.NoPrefix | TextFormatFlags.TextBoxControl;
+
+        /// <summary>
+        /// Room for the text box's own left and right margins and the caret, which <see cref="TextRenderer"/> does not count.
+        /// </summary>
+        private static readonly Size TextSlack = new Size(8, 2);
+
+
+        /// <summary>
+        /// Gets the space the whole message needs inside the text box, without scroll bars.
+        /// </summary>
+        private Size TextSize
+        {
+            get
+            {
+                var size = TextRenderer.MeasureText(ErrorTextBox.Text, ErrorTextBox.Font, new Size(int.MaxValue, int.MaxValue), TextMeasureFlags);
+
+                return size + TextSlack;
+            }
+        }
+
+
+        /// <summary>
+        /// Sizes the form to show the whole message, but not larger than the specified size or the screen.
+        /// </summary>
+        /// <param name="maxWindowSize">The largest initial window size. An empty size means the screen's working area.</param>
+        /// <remarks>
+        /// This only sets the initial size; the user may resize the form freely afterwards, down to its
+        /// <see cref="Form.MinimumSize"/>. A dimension that has to be cut short gets room for its scroll bar in the
+        /// other dimension.
+        /// </remarks>
+        private void SizeToText(Size maxWindowSize)
+        {
+            var workingArea = Screen.FromPoint(Cursor.Position).WorkingArea.Size;
+            var maxWidth = ((maxWindowSize.Width > 0) && (maxWindowSize.Width < workingArea.Width)) ? maxWindowSize.Width : workingArea.Width;
+            var maxHeight = ((maxWindowSize.Height > 0) && (maxWindowSize.Height < workingArea.Height)) ? maxWindowSize.Height : workingArea.Height;
+
+            // Everything in the client area that is not the text box: margins and the button row
+            var overhead = ClientSize - ErrorTextBox.Size;
+            var size = SizeFromClientSize(TextSize + overhead);
+
+            if (size.Width > maxWidth)
+                size.Height += SystemInformation.HorizontalScrollBarHeight;
+
+            if (size.Height > maxHeight)
+                size.Width += SystemInformation.VerticalScrollBarWidth;
+
+            Size = new Size(Math.Min(size.Width, maxWidth), Math.Min(size.Height, maxHeight));
+        }
+
+
+        /// <summary>
+        /// Shows each scroll bar only when the message does not fit in that direction.
+        /// </summary>
+        /// <remarks>
+        /// Called on every resize of the text box, so the bars come and go as the user resizes the form.
+        /// A bar in one direction takes room from the other, which may in turn make that bar necessary too.
+        /// </remarks>
+        private void UpdateScrollBars()
+        {
+            var textSize = TextSize;
+            var area = ErrorTextBox.Size; // No border, so the size is the area the text and scroll bars share
+            var isHorizontal = textSize.Width > area.Width;
+            var isVertical = textSize.Height > area.Height;
+
+            if (isHorizontal && !isVertical)
+                isVertical = textSize.Height > area.Height - SystemInformation.HorizontalScrollBarHeight;
+
+            if (isVertical && !isHorizontal)
+                isHorizontal = textSize.Width > area.Width - SystemInformation.VerticalScrollBarWidth;
+
+            var scrollBars = (isHorizontal && isVertical) ? ScrollBars.Both
+                : isHorizontal ? ScrollBars.Horizontal
+                : isVertical ? ScrollBars.Vertical
+                : ScrollBars.None;
+
+            if (ErrorTextBox.ScrollBars != scrollBars)
+                ErrorTextBox.ScrollBars = scrollBars;
         }
 
 
@@ -115,41 +201,9 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
-                var isAutoSize = false;
-                Size textSize;
-
-                // Get the size of a temporary text box
-                using (var txt = new TextBox())
-                {
-                    txt.Text = message;
-                    textSize = txt.GetControlTextSize();
-                };
-
                 using (var frm = new ErrorForm())
                 {
                     frm.StartPosition = FormStartPosition.CenterParent;
-                    frm.MaximumSize = maxWindowSize;
-
-                    if ((textSize.Height > maxWindowSize.Height)
-                        && (textSize.Width > maxWindowSize.Width))
-                    {
-                        frm.Size = maxWindowSize;
-                        frm.ErrorTextBox.ScrollBars = ScrollBars.Both;
-                    }
-                    else if (textSize.Height > maxWindowSize.Height)
-                    {
-                        frm.ErrorTextBox.ScrollBars = ScrollBars.Vertical;
-                        frm.ErrorTextBox.Height = maxWindowSize.Height - (2 * 20);
-                        frm.ErrorTextBox.Width = textSize.Width;
-                    }
-                    else if (textSize.Width > maxWindowSize.Width)
-                    {
-                        frm.ErrorTextBox.ScrollBars = ScrollBars.Horizontal;
-                        frm.ErrorTextBox.Height = textSize.Height;
-                        frm.ErrorTextBox.Width = maxWindowSize.Width - (2 * 15);
-                    }
-                    else
-                        isAutoSize = true;
 
                     if (!title.IsNullOrEmptyTrimmed())
                         frm.Text = title;
@@ -157,8 +211,8 @@ namespace MediaCenter.LyricsFinder.Forms
                     frm.ErrorTextBox.Text = message;
                     frm.ErrorTextBox.Select(0, 0);
 
-                    if (isAutoSize)
-                        frm.ErrorTextBox.AutoSizeTextBox();
+                    frm.SizeToText(maxWindowSize);
+                    frm.UpdateScrollBars();
 
                     frm.ShowDialog(owner);
                 }

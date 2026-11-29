@@ -656,6 +656,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     ServiceUrl = new UriBuilder(ServiceSettingsValue("ServiceUrl")).Uri,
                 };
             }
+            else
+                await RestoreFlattenedLineBreaksAsync(assy);
 
             Credit.CreditDate = DateTime.Now;
             DelayMilliSecondsBetweenSearches = LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches;
@@ -667,6 +669,57 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             if (IsActive && await IsQuotaExceededAsync())
                 QuotaError();
+        }
+
+
+        /// <summary>
+        /// Restores the line breaks that older versions flattened to spaces in <see cref="Comment"/> and
+        /// <see cref="CreditType.CreditTextFormat"/>.
+        /// </summary>
+        /// <param name="assembly">The lyric service assembly, whose configuration file holds the multi-line originals.</param>
+        /// <remarks>
+        /// <para>Before section 5.8 of the architecture report was fixed, the configuration file lost every line
+        /// break in these two settings, and a data file created then still holds the flattened text. The data file
+        /// is preferred over the configuration file once it has a credit section, so the flattened text would
+        /// otherwise stay forever.</para>
+        /// <para>A value is only replaced if it is exactly the configured text with its line breaks flattened - see
+        /// <see cref="SharedComponents.Utility.IsLineBreakFlattenedOf(string, string)"/> - so a text the user has
+        /// edited is left alone. Nothing is changed unless
+        /// <see cref="LyricsFinderDataType.EnsureMigrationBackupAsync"/> has a backup in place first. An unreadable
+        /// configuration file only skips the migration; it is reported elsewhere, where it is needed.</para>
+        /// </remarks>
+        private async Task RestoreFlattenedLineBreaksAsync(Assembly assembly)
+        {
+            Dictionary<string, string> settings;
+
+            try
+            {
+                settings = ReadServiceSettings(assembly);
+            }
+            catch (Exception ex) when ((ex is IOException) || (ex is UnauthorizedAccessException) || (ex is XmlException))
+            {
+                return;
+            }
+
+            settings.TryGetValue("Comment", out var comment);
+            settings.TryGetValue("CreditTextFormat", out var creditTextFormat);
+
+            var isCommentFlattened = Comment.IsLineBreakFlattenedOf(comment);
+            var isCreditTextFormatFlattened = Credit.CreditTextFormat.IsLineBreakFlattenedOf(creditTextFormat);
+
+            if (!isCommentFlattened && !isCreditTextFormatFlattened)
+                return;
+
+            if ((LyricsFinderData == null) || !await LyricsFinderData.EnsureMigrationBackupAsync())
+                return;
+
+            if (isCommentFlattened)
+                Comment = comment;
+
+            if (isCreditTextFormatFlattened)
+                Credit.CreditTextFormat = creditTextFormat;
+
+            await Logging.LogAsync(0, $"Restored the line breaks in the {Credit.ServiceName} settings that an older version had flattened.");
         }
 
 

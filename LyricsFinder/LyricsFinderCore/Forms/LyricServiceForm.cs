@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -32,6 +33,11 @@ namespace MediaCenter.LyricsFinder.Forms
         /***********************************/
 
         private bool _isListReady = false;
+
+        /// <summary>
+        /// The row whose check box was clicked while the row was not yet selected, or -1.
+        /// </summary>
+        private int _pendingToggleRowIndex = -1;
 
         private string _initialText = string.Empty;
 
@@ -245,6 +251,7 @@ namespace MediaCenter.LyricsFinder.Forms
                 Height = height;
 
                 ShowDetails();
+                CenterFormInParent();
             }
             catch (Exception ex)
             {
@@ -262,6 +269,9 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
+                // A keyboard selection change must not complete a pending check box click
+                _pendingToggleRowIndex = -1;
+
                 if (ActiveControl is TextBox)
                 {
                     e.Handled = false;
@@ -363,24 +373,33 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
-        /// Handles the CellClick event of the LyricServiceListDataGridView control.
+        /// Handles the CellMouseDown event of the LyricServiceListDataGridView control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="DataGridViewCellEventArgs"/> instance containing the event data.</param>
-        private async void LyricServiceListDataGridView_CellClickAsync(object sender, DataGridViewCellEventArgs e)
+        /// <param name="e">The <see cref="DataGridViewCellMouseEventArgs"/> instance containing the event data.</param>
+        /// <remarks>
+        /// A click on the check box of a row that is not yet selected must both select the row and toggle the box.
+        /// <c>CellClick</c> cannot do that: selecting the row rebuilds the details panel, moves the focus and may
+        /// move the form, so the mouse-up never completes a click on the cell. Instead, the mouse-down toggles at
+        /// once if the row is already the current one, and otherwise leaves the toggle pending for
+        /// <see cref="LyricServiceListDataGridView_SelectionChangedAsync"/>. If the selection is refused - Cancel
+        /// in the "Values are changed" question - no selection change follows, and the box is left alone.
+        /// </remarks>
+        private async void LyricServiceListDataGridView_CellMouseDownAsync(object sender, DataGridViewCellMouseEventArgs e)
         {
             try
             {
+                _pendingToggleRowIndex = -1;
+
                 if (!_isListReady) return;
+                if (e.Button != MouseButtons.Left) return;
                 if (e.ColumnIndex != 0) return; // We only look at the checkbox column here
                 if (e.RowIndex < 0) return; // Ignore the header row
 
-                var row = LyricServiceListDataGridView.Rows[e.RowIndex];
-                var isChecked = (row.Cells[0].Value == null) || !((bool)row.Cells[0].Value);
-
-                ShowDetails(isChecked);
-
-                row.Cells[0].Value = isChecked;
+                if (LyricServiceListDataGridView.CurrentRow?.Index == e.RowIndex)
+                    ToggleActive(e.RowIndex);
+                else
+                    _pendingToggleRowIndex = e.RowIndex;
             }
             catch (Exception ex)
             {
@@ -419,8 +438,15 @@ namespace MediaCenter.LyricsFinder.Forms
                 if (!_isListReady) return;
 
                 var row = LyricServiceListDataGridView.CurrentRow;
+                var pendingToggleRowIndex = _pendingToggleRowIndex;
 
-                ShowDetails((bool?)row.Cells[0].Value);
+                _pendingToggleRowIndex = -1;
+
+                // A check box click that selected this row also toggles it, see LyricServiceListDataGridView_CellMouseDownAsync
+                if (row.Index == pendingToggleRowIndex)
+                    ToggleActive(row.Index);
+                else
+                    ShowDetails((bool?)row.Cells[0].Value);
             }
             catch (Exception ex)
             {
@@ -455,6 +481,28 @@ namespace MediaCenter.LyricsFinder.Forms
                 location.Y = wa.Bottom - Height;
 
             Location = location;
+        }
+
+
+        /// <summary>
+        /// Moves the form just enough to keep it inside the working area of its screen, and not at all if it fits.
+        /// </summary>
+        private void KeepFormOnScreen()
+        {
+            var wa = Screen.FromControl(this).WorkingArea;
+            var location = Location;
+
+            if (location.X + Width > wa.Right)
+                location.X = wa.Right - Width;
+            if (location.Y + Height > wa.Bottom)
+                location.Y = wa.Bottom - Height;
+            if (location.X < wa.Left)
+                location.X = wa.Left;
+            if (location.Y < wa.Top)
+                location.Y = wa.Top;
+
+            if (location != Location)
+                Location = location;
         }
 
 
@@ -656,6 +704,20 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Toggles the Active check box of the specified row and shows the details with the new state.
+        /// </summary>
+        /// <param name="rowIndex">The row index.</param>
+        private void ToggleActive(int rowIndex)
+        {
+            var row = LyricServiceListDataGridView.Rows[rowIndex];
+            var isChecked = (row.Cells[0].Value == null) || !((bool)row.Cells[0].Value);
+
+            row.Cells[0].Value = isChecked;
+            ShowDetails(isChecked);
+        }
+
+
+        /// <summary>
         /// Shows the details.
         /// </summary>
         private void ShowDetails(bool? isChecked = null)
@@ -743,12 +805,15 @@ namespace MediaCenter.LyricsFinder.Forms
             finally
             {
                 tlp.ResumeLayout(true);
+
+                // Also on the early return, otherwise every later list event would be ignored
+                _isListReady = true;
             }
 
             _initialText = tlp.GetAllControlText();
-            _isListReady = true;
 
-            CenterFormInParent();
+            // Centered once on load; after that the form stays put unless the new height pushes it off screen
+            KeepFormOnScreen();
         }
 
     }

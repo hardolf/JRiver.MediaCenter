@@ -412,6 +412,9 @@ namespace MediaCenter.LyricsFinder
                     // Load previously saved services along with the main data
                     LyricsFinderData = LyricsFinderDataType.Load(dataFile);
                     LyricsFinderData.IsSaveOk = true;
+
+                    // Before the save at the end of this method can overwrite it
+                    await LyricsFinderData.BackupAsync();
                 }
                 catch (FileNotFoundException ex)
                 {
@@ -435,8 +438,23 @@ namespace MediaCenter.LyricsFinder
 
                     if (result == DialogResult.Yes)
                     {
-                        LyricsFinderData.IsSaveOk = true;
-                        await LyricsFinderData.SaveAsync();
+                        // Keep the unreadable file, so it can still be rescued by hand
+                        var unreadablePath = await LyricsFinderData.SetAsideUnreadableFileAsync();
+
+                        if (unreadablePath == null)
+                        {
+                            LyricsFinderData.IsSaveOk = false;
+
+                            await ErrorHandling.ShowErrorHandlerAsync(this, $"The unreadable data file \"{dataFile}\" could not be renamed, "
+                                + "so no new data file is saved over it. See the log for details.");
+                        }
+                        else
+                        {
+                            await Logging.LogAsync(_progressPercentage, $"The unreadable data file was renamed to \"{unreadablePath}\".");
+
+                            LyricsFinderData.IsSaveOk = true;
+                            await LyricsFinderData.SaveAsync();
+                        }
                     }
                     else
                         LyricsFinderData.IsSaveOk = false;

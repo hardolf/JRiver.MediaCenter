@@ -297,6 +297,117 @@ namespace MediaCenter.LyricsFinder.Model
 
 
         /// <summary>
+        /// Gets the path of the backup taken at every start, see <see cref="BackupAsync"/>.
+        /// </summary>
+        [XmlIgnore]
+        public string BackupFilePath => DataFilePath + ".bak";
+
+        /// <summary>
+        /// Gets the path of the backup taken before the first data migration, see <see cref="EnsureMigrationBackupAsync"/>.
+        /// </summary>
+        [XmlIgnore]
+        public string MigrationBackupFilePath => Path.Combine(
+            Path.GetDirectoryName(DataFilePath),
+            Path.GetFileNameWithoutExtension(DataFilePath) + ".pre-migration" + Path.GetExtension(DataFilePath));
+
+        /// <summary>
+        /// Whether the migration backup is in place: <c>null</c> until <see cref="EnsureMigrationBackupAsync"/> is first called.
+        /// </summary>
+        private bool? _isMigrationBackupOk;
+
+
+        /// <summary>
+        /// Copies the data file to <see cref="BackupFilePath"/>, replacing the previous backup.
+        /// </summary>
+        /// <returns><c>true</c> if the backup was written; otherwise, <c>false</c>.</returns>
+        /// <remarks>
+        /// Called once at start, right after a successful <see cref="Load"/> and before anything can save over the
+        /// file, so the backup is always the last file that could be read. A file that fails to load is never
+        /// backed up, so it cannot replace a good backup. A failure is logged and does not stop the start.
+        /// </remarks>
+        public async Task<bool> BackupAsync()
+        {
+            try
+            {
+                File.Copy(DataFilePath, BackupFilePath, true);
+
+                return true;
+            }
+            catch (Exception ex) when ((ex is IOException) || (ex is UnauthorizedAccessException))
+            {
+                await ErrorHandling.ErrorLogAsync($"Could not back up the LyricsFinder data file to \"{BackupFilePath}\".", ex);
+
+                return false;
+            }
+        }
+
+
+        /// <summary>
+        /// Renames a data file that could not be loaded, so that a new data file can be saved without losing it.
+        /// </summary>
+        /// <returns>The new path of the unreadable file, or <c>null</c> if it could not be renamed.</returns>
+        /// <remarks>
+        /// <see cref="BackupAsync"/> deliberately never copies a file that fails to load, so without this the new
+        /// data file would overwrite the unreadable one with no copy left. The name carries the date and time, so
+        /// an earlier unreadable file is never overwritten either. A failure is logged; the caller must then not
+        /// save over the file.
+        /// </remarks>
+        public async Task<string> SetAsideUnreadableFileAsync()
+        {
+            var unreadablePath = Path.Combine(
+                Path.GetDirectoryName(DataFilePath),
+                $"{Path.GetFileNameWithoutExtension(DataFilePath)}.unreadable.{DateTime.Now:yyyy-MM-dd_HHmmss}{Path.GetExtension(DataFilePath)}");
+
+            try
+            {
+                File.Move(DataFilePath, unreadablePath);
+
+                return unreadablePath;
+            }
+            catch (Exception ex) when ((ex is IOException) || (ex is UnauthorizedAccessException))
+            {
+                await ErrorHandling.ErrorLogAsync($"Could not rename the unreadable LyricsFinder data file to \"{unreadablePath}\".", ex);
+
+                return null;
+            }
+        }
+
+
+        /// <summary>
+        /// Makes sure the data file as it was before any migration is kept in <see cref="MigrationBackupFilePath"/>.
+        /// </summary>
+        /// <returns><c>true</c> if the migration backup exists, so a migration may change the data; otherwise, <c>false</c>.</returns>
+        /// <remarks>
+        /// <para>Call it right before a migration changes the first value. Only the first call does any work. The
+        /// backup is never overwritten: if it exists already, an earlier migration took it from the older file.</para>
+        /// <para>A migration must be skipped when this returns <c>false</c>, so the data is never changed without a
+        /// backup. The data file itself is not saved before the start-up refresh of the lyric services is over, so
+        /// it is still the file as loaded when this runs.</para>
+        /// </remarks>
+        public async Task<bool> EnsureMigrationBackupAsync()
+        {
+            if (_isMigrationBackupOk.HasValue)
+                return _isMigrationBackupOk.Value;
+
+            try
+            {
+                if (!File.Exists(MigrationBackupFilePath))
+                    File.Copy(DataFilePath, MigrationBackupFilePath, false);
+
+                _isMigrationBackupOk = true;
+            }
+            catch (Exception ex) when ((ex is IOException) || (ex is UnauthorizedAccessException) || (ex is ArgumentException))
+            {
+                _isMigrationBackupOk = false;
+
+                await ErrorHandling.ErrorLogAsync($"Could not back up the LyricsFinder data file to \"{MigrationBackupFilePath}\"; the data migration is skipped.", ex);
+            }
+
+            return _isMigrationBackupOk.Value;
+        }
+
+
+        /// <summary>
         /// Saves this instance.
         /// </summary>
         public virtual async Task SaveAsync()
