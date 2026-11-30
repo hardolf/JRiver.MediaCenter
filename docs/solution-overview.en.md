@@ -7,6 +7,57 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
 
 ---
 
+## Contents
+
+- [1. What is this?](#1-what-is-this)
+  - [1.1 Solutions](#11-solutions)
+- [2. Projects and dependencies](#2-projects-and-dependencies)
+  - [2.1 Non-code projects](#21-non-code-projects)
+  - [2.2 Key architectural detail: lyric services are loaded dynamically](#22-key-architectural-detail-lyric-services-are-loaded-dynamically)
+- [3. Target frameworks, packages and central configuration](#3-target-frameworks-packages-and-central-configuration)
+  - [3.1 Runtime packages](#31-runtime-packages)
+  - [3.2 Central configuration](#32-central-configuration)
+- [4. Architecture and data flow](#4-architecture-and-data-flow)
+  - [4.1 Startup](#41-startup)
+  - [4.2 Connecting to Media Center](#42-connecting-to-media-center)
+  - [4.3 The search flow](#43-the-search-flow)
+  - [4.4 Persistence](#44-persistence)
+- [5. Technical risks, code smells and security](#5-technical-risks-code-smells-and-security)
+  - [5.1 `XmlSerializer` with `knownTypes` → assembly leak (high)](#51-xmlserializer-with-knowntypes--assembly-leak-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
+  - [5.2 Counters may never be saved (high)](#52-counters-may-never-be-saved-high)
+  - [5.3 HttpClient is recreated on every authenticated call (high)](#53-httpclient-is-recreated-on-every-authenticated-call-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
+  - [5.4 No URL encoding in MCWS calls (high)](#54-no-url-encoding-in-mcws-calls-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
+  - [5.5 The threading model holds only by accident (medium-high)](#55-the-threading-model-holds-only-by-accident-medium-high)
+  - [5.6 `WhenAny(predicate)` does not swallow exceptions as intended (medium)](#56-whenanypredicate-does-not-swallow-exceptions-as-intended-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-28**</span>
+  - [5.7 CancellationToken never reaches the HTTP layer (medium)](#57-cancellationtoken-never-reaches-the-http-layer-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
+  - [5.8 CR+LF does not survive the configuration file (medium)](#58-crlf-does-not-survive-the-configuration-file-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
+  - [5.9 Two divergent serialization paths (medium, needs verifying)](#59-two-divergent-serialization-paths-medium-needs-verifying) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
+  - [5.10 Security](#510-security)
+  - [5.11 Build setup](#511-build-setup)
+  - [5.12 Other code smells](#512-other-code-smells)
+- [6. Test gaps](#6-test-gaps)
+  - [6.1 Entirely untested](#61-entirely-untested)
+  - [6.2 An expanded test regime](#62-an-expanded-test-regime)
+- [7. Build, test and run commands](#7-build-test-and-run-commands)
+  - [7.1 Prerequisites](#71-prerequisites)
+  - [7.2 Restore and build](#72-restore-and-build)
+  - [7.3 Tests](#73-tests)
+  - [7.4 Running](#74-running)
+  - [7.5 Logs and data](#75-logs-and-data)
+- [8. If I had to prioritize](#8-if-i-had-to-prioritize)
+- [9. Outstanding](#9-outstanding)
+  - [9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)](#91-counters-are-maintained-incorrectly-in-lyricsearch-medium-new)
+  - [9.2 Three independent daily-reset rules (low, new)](#92-three-independent-daily-reset-rules-low-new)
+  - [9.3 `DailyQuota` is never seeded from `App.config` (low, new)](#93-dailyquota-is-never-seeded-from-appconfig-low-new)
+  - [9.4 `IsConfigurationFileUsed` is `static` (low, new)](#94-isconfigurationfileused-is-static-low-new)
+  - [9.5 Raw interpolation still lives in the lyric services (medium)](#95-raw-interpolation-still-lives-in-the-lyric-services-medium)
+  - [9.6 Still open from sections 5 and 6](#96-still-open-from-sections-5-and-6)
+  - [9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)](#97-stands4-sits-behind-an-aws-waf-challenge--the-app-gets-202-and-an-empty-body-high-new)
+  - [9.8 Found and fixed during the smoke test of §5.3 and §5.7 (2026-11-29)](#98-found-and-fixed-during-the-smoke-test-of-53-and-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
+  - [9.9 A disabled service is enabled again after a restart (low, new)](#99-a-disabled-service-is-enabled-again-after-a-restart-low-new)
+
+---
+
 ## 1. What is this?
 
 The repo holds extensions for **JRiver Media Center** (MC). The bulk of it is

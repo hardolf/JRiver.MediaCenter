@@ -7,6 +7,57 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-2
 
 ---
 
+## Indholdsfortegnelse
+
+- [1. Hvad er det her?](#1-hvad-er-det-her)
+  - [1.1 Solutions](#11-solutions)
+- [2. Projekter og afhængigheder](#2-projekter-og-afhængigheder)
+  - [2.1 Ikke-kode-projekter](#21-ikke-kode-projekter)
+  - [2.2 Vigtig arkitekturdetalje: lyric-services indlæses dynamisk](#22-vigtig-arkitekturdetalje-lyric-services-indlæses-dynamisk)
+- [3. Target frameworks, pakker og central konfiguration](#3-target-frameworks-pakker-og-central-konfiguration)
+  - [3.1 Runtime-pakker](#31-runtime-pakker)
+  - [3.2 Central konfiguration](#32-central-konfiguration)
+- [4. Arkitektur og dataflow](#4-arkitektur-og-dataflow)
+  - [4.1 Opstart](#41-opstart)
+  - [4.2 Forbindelse til Media Center](#42-forbindelse-til-media-center)
+  - [4.3 Søgeforløbet](#43-søgeforløbet)
+  - [4.4 Persistering](#44-persistering)
+- [5. Tekniske risici, code smells og sikkerhed](#5-tekniske-risici-code-smells-og-sikkerhed)
+  - [5.1 `XmlSerializer` med `knownTypes` → assembly-læk (høj)](#51-xmlserializer-med-knowntypes--assembly-læk-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
+  - [5.2 Tællere gemmes muligvis aldrig (høj)](#52-tællere-gemmes-muligvis-aldrig-høj)
+  - [5.3 HttpClient genskabes ved hvert autentificeret kald (høj)](#53-httpclient-genskabes-ved-hvert-autentificeret-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
+  - [5.4 Ingen URL-encoding i MCWS-kald (høj)](#54-ingen-url-encoding-i-mcws-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
+  - [5.5 Trådmodellen holder kun ved et tilfælde (medium-høj)](#55-trådmodellen-holder-kun-ved-et-tilfælde-medium-høj)
+  - [5.6 `WhenAny(predicate)` sluger ikke undtagelser som forventet (medium)](#56-whenanypredicate-sluger-ikke-undtagelser-som-forventet-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-08-28**</span>
+  - [5.7 CancellationToken når aldrig HTTP-laget (medium)](#57-cancellationtoken-når-aldrig-http-laget-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
+  - [5.8 CR+LF overlever ikke konfigurationsfilen (medium)](#58-crlf-overlever-ikke-konfigurationsfilen-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
+  - [5.9 To uens serialiseringsstier (medium, bør verificeres)](#59-to-uens-serialiseringsstier-medium-bør-verificeres) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
+  - [5.10 Sikkerhed](#510-sikkerhed)
+  - [5.11 Byggeopsætning](#511-byggeopsætning)
+  - [5.12 Øvrige code smells](#512-øvrige-code-smells)
+- [6. Testhuller](#6-testhuller)
+  - [6.1 Helt utestet](#61-helt-utestet)
+  - [6.2 Et udbygget test-regime](#62-et-udbygget-test-regime)
+- [7. Build-, test- og køre-kommandoer](#7-build--test--og-køre-kommandoer)
+  - [7.1 Forudsætninger](#71-forudsætninger)
+  - [7.2 Restore og build](#72-restore-og-build)
+  - [7.3 Tests](#73-tests)
+  - [7.4 Kørsel](#74-kørsel)
+  - [7.5 Logs og data](#75-logs-og-data)
+- [8. Hvis jeg skulle prioritere](#8-hvis-jeg-skulle-prioritere)
+- [9. Udestående](#9-udestående)
+  - [9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)](#91-tællerne-vedligeholdes-skævt-i-lyricsearch-medium-ny)
+  - [9.2 Tre uafhængige regler for daglig nulstilling (lav, ny)](#92-tre-uafhængige-regler-for-daglig-nulstilling-lav-ny)
+  - [9.3 `DailyQuota` seedes aldrig fra `App.config` (lav, ny)](#93-dailyquota-seedes-aldrig-fra-appconfig-lav-ny)
+  - [9.4 `IsConfigurationFileUsed` er `static` (lav, ny)](#94-isconfigurationfileused-er-static-lav-ny)
+  - [9.5 Rå interpolation lever stadig i lyric-tjenesterne (medium)](#95-rå-interpolation-lever-stadig-i-lyric-tjenesterne-medium)
+  - [9.6 Stadig åbne fra afsnit 5 og 6](#96-stadig-åbne-fra-afsnit-5-og-6)
+  - [9.7 STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body (høj, ny)](#97-stands4-ligger-bag-en-aws-waf-challenge--appen-får-202-og-tom-body-høj-ny)
+  - [9.8 Fundet og rettet under røgtesten af §5.3 og §5.7 (2026-11-29)](#98-fundet-og-rettet-under-røgtesten-af-53-og-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
+  - [9.9 En fraslået tjeneste er slået til igen efter genstart (lav, ny)](#99-en-fraslået-tjeneste-er-slået-til-igen-efter-genstart-lav-ny)
+
+---
+
 ## 1. Hvad er det her?
 
 Repoet indeholder udvidelser til **JRiver Media Center** (MC). Langt hovedparten er

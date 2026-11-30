@@ -247,6 +247,51 @@ code, kbd, samp { font-family: var(--f-mono); font-size: .855em; }
   padding-top: .18em;
 }
 .rail a:hover { color: var(--ink); }
+.rail a.rail-tldr::before { content: "\00B7"; counter-increment: none; }
+
+/* ---------- table of contents ---------- */
+
+.toc {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 1.1rem 1.25rem 1.2rem;
+  font-family: var(--f-display);
+}
+.toc h2 {
+  font-family: var(--f-mono);
+  font-size: .68rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 0 0 .85rem;
+  padding-bottom: .6rem;
+  border-bottom: 1px solid var(--rule);
+}
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc > ol { columns: 2 22rem; column-gap: 2.5rem; }
+.toc > ol > li { break-inside: avoid; padding: .35rem 0 .45rem; }
+.toc > ol > li > a { font-weight: 600; color: var(--ink); }
+.toc li ol { margin-top: .15rem; }
+.toc a {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr;
+  gap: .3rem;
+  padding: .12rem 0;
+  font-size: .9rem;
+  line-height: 1.3;
+  color: var(--muted);
+  text-decoration: none;
+}
+.toc a:hover { color: var(--accent-ink); }
+.toc .chip { margin-left: .3rem; font-size: .6rem; vertical-align: .1em; }
+.toc-num {
+  font-family: var(--f-mono);
+  font-size: .72rem;
+  color: var(--accent);
+  padding-top: .18em;
+}
 
 /* ---------- sections ---------- */
 
@@ -575,6 +620,7 @@ figcaption {
   <nav class="rail" aria-label="Sections">
     <h2>Contents</h2>
     <ol>
+      <li><a href="#board-h" class="rail-tldr">In short</a></li>
       <li><a href="#s1">What is this?</a></li>
       <li><a href="#s2">Projects and dependencies</a></li>
       <li><a href="#s3">Frameworks and configuration</a></li>
@@ -588,6 +634,84 @@ figcaption {
   </nav>
 
   <main class="body-col">
+
+    <!-- ============ TABLE OF CONTENTS ============ -->
+    <nav class="toc" aria-labelledby="toc-h">
+      <h2 id="toc-h">Contents</h2>
+      <ol>
+        <li><a href="#board-h"><span class="toc-num">&middot;</span>In short</a></li>
+        <li><a href="#s1"><span class="toc-num">1</span>What is this?</a>
+          <ol>
+            <li><a href="#s1-1"><span class="toc-num">1.1</span>Solutions</a></li>
+          </ol>
+        </li>
+        <li><a href="#s2"><span class="toc-num">2</span>Projects and dependencies</a>
+          <ol>
+            <li><a href="#s2-1"><span class="toc-num">2.1</span>Non-code projects</a></li>
+            <li><a href="#s2-2"><span class="toc-num">2.2</span>Key architectural detail: lyric services are loaded dynamically</a></li>
+          </ol>
+        </li>
+        <li><a href="#s3"><span class="toc-num">3</span>Frameworks, packages and configuration</a>
+          <ol>
+            <li><a href="#s3-1"><span class="toc-num">3.1</span>Runtime packages</a></li>
+            <li><a href="#s3-2"><span class="toc-num">3.2</span>Central configuration</a></li>
+          </ol>
+        </li>
+        <li><a href="#s4"><span class="toc-num">4</span>Architecture and data flow</a>
+          <ol>
+            <li><a href="#s4-1"><span class="toc-num">4.1</span>Startup</a></li>
+            <li><a href="#s4-2"><span class="toc-num">4.2</span>Connecting to Media Center</a></li>
+            <li><a href="#s4-3"><span class="toc-num">4.3</span>The search flow</a></li>
+            <li><a href="#s4-4"><span class="toc-num">4.4</span>Persistence</a></li>
+          </ol>
+        </li>
+        <li><a href="#s5"><span class="toc-num">5</span>Risks, code smells and security</a>
+          <ol>
+            <li><a href="#s5-1"><span class="toc-num">5.1</span><span>XmlSerializer with knownTypes → assembly leak <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
+            <li><a href="#s5-2"><span class="toc-num">5.2</span>Counters may never be saved</a></li>
+            <li><a href="#s5-3"><span class="toc-num">5.3</span><span>HttpClient recreated on every authenticated call <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
+            <li><a href="#s5-4"><span class="toc-num">5.4</span><span>No URL encoding in MCWS calls <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
+            <li><a href="#s5-5"><span class="toc-num">5.5</span>The threading model holds only by accident</a></li>
+            <li><a href="#s5-6"><span class="toc-num">5.6</span><span>WhenAny(predicate) does not swallow exceptions as intended <span class="chip chip--done">Fixed 2026-08-28</span></span></a></li>
+            <li><a href="#s5-7"><span class="toc-num">5.7</span><span>CancellationToken never reaches the HTTP layer <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
+            <li><a href="#s5-8"><span class="toc-num">5.8</span><span>CR+LF does not survive the configuration file <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
+            <li><a href="#s5-9"><span class="toc-num">5.9</span><span>Two divergent serialization paths <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
+            <li><a href="#s5-10"><span class="toc-num">5.10</span>Security</a></li>
+            <li><a href="#s5-11"><span class="toc-num">5.11</span>Build setup</a></li>
+            <li><a href="#s5-12"><span class="toc-num">5.12</span>Other code smells</a></li>
+          </ol>
+        </li>
+        <li><a href="#s6"><span class="toc-num">6</span>Test gaps</a>
+          <ol>
+            <li><a href="#s6-1"><span class="toc-num">6.1</span>Entirely untested</a></li>
+            <li><a href="#s6-2"><span class="toc-num">6.2</span>An expanded test regime</a></li>
+          </ol>
+        </li>
+        <li><a href="#s7"><span class="toc-num">7</span>Build, test and run</a>
+          <ol>
+            <li><a href="#s7-1"><span class="toc-num">7.1</span>Prerequisites</a></li>
+            <li><a href="#s7-2"><span class="toc-num">7.2</span>Restore and build</a></li>
+            <li><a href="#s7-3"><span class="toc-num">7.3</span>Tests</a></li>
+            <li><a href="#s7-4"><span class="toc-num">7.4</span>Running</a></li>
+            <li><a href="#s7-5"><span class="toc-num">7.5</span>Logs and data</a></li>
+          </ol>
+        </li>
+        <li><a href="#s8"><span class="toc-num">8</span>If I had to prioritize</a></li>
+        <li><a href="#s9"><span class="toc-num">9</span>Outstanding</a>
+          <ol>
+            <li><a href="#s9-1"><span class="toc-num">9.1</span>Counters are maintained incorrectly in LyricSearch</a></li>
+            <li><a href="#s9-2"><span class="toc-num">9.2</span>Three independent daily-reset rules</a></li>
+            <li><a href="#s9-3"><span class="toc-num">9.3</span>DailyQuota is never seeded from App.config</a></li>
+            <li><a href="#s9-4"><span class="toc-num">9.4</span>IsConfigurationFileUsed is static</a></li>
+            <li><a href="#s9-5"><span class="toc-num">9.5</span>Raw interpolation still lives in the lyric services</a></li>
+            <li><a href="#s9-6"><span class="toc-num">9.6</span>Still open from sections 5 and 6</a></li>
+            <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body</a></li>
+            <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Found and fixed during the smoke test of &sect;5.3 and &sect;5.7 <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
+            <li><a href="#s9-9"><span class="toc-num">9.9</span>A disabled service is enabled again after a restart</a></li>
+          </ol>
+        </li>
+      </ol>
+    </nav>
 
     <!-- ============ FINDINGS BOARD ============ -->
     <section aria-labelledby="board-h">
