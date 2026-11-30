@@ -196,10 +196,21 @@ namespace MediaCenter.LyricsFinder.Forms
                     var cellName = row.Cells[1];
                     var isChecked = (cellChk.Value == null) || (bool)cellChk.Value;
                     var serviceName = (cellName.Value == null) ? string.Empty : (string)cellName.Value;
+                    var service = _lyricsFinderData.LyricServices.First(s => s.Credit.ServiceName
+                        .Equals(serviceName, StringComparison.InvariantCultureIgnoreCase));
 
-                    _lyricsFinderData.LyricServices.First(service => service.Credit.ServiceName
-                        .Equals(serviceName, StringComparison.InvariantCultureIgnoreCase))
-                        .IsActive = isChecked;
+                    if (service.IsSuspended)
+                    {
+                        // A suspended service is shown unchecked. Ticking it resumes the service, while an untouched row
+                        // leaves both the suspension and the saved IsActive as they are.
+                        if (isChecked)
+                        {
+                            service.SuspendedReason = null;
+                            service.IsActive = true;
+                        }
+                    }
+                    else
+                        service.IsActive = isChecked;
                 }
 
                 _callback(this);
@@ -233,8 +244,10 @@ namespace MediaCenter.LyricsFinder.Forms
 
                     if (service.IsImplemented)
                     {
-                        dgv.Rows.Add(service.IsActive, service.Credit.ServiceName, dailyQuota, service.RequestCountToday, service.RequestCountTotal, service.HitCountToday, service.HitCountTotal, quotaResetTimeString);
-                        dgv.Rows[dgv.Rows.Count - 1].Cells[1].ToolTipText = service.Comment;
+                        var isChecked = service.IsActive && !service.IsSuspended;
+
+                        dgv.Rows.Add(isChecked, service.Credit.ServiceName, dailyQuota, service.RequestCountToday, service.RequestCountTotal, service.HitCountToday, service.HitCountTotal, quotaResetTimeString);
+                        ShowSuspension(dgv.Rows[dgv.Rows.Count - 1], service);
                     }
                 }
 
@@ -330,10 +343,7 @@ namespace MediaCenter.LyricsFinder.Forms
                             return;
                         else
                         {
-                            var isChecked = (row.Cells[0].Value == null) || !((bool)row.Cells[0].Value);
-
-                            row.Cells[0].Value = isChecked;
-                            ShowDetails(isChecked);
+                            ToggleActive(row.Index);
                         }
                         break;
 
@@ -713,7 +723,44 @@ namespace MediaCenter.LyricsFinder.Forms
             var isChecked = (row.Cells[0].Value == null) || !((bool)row.Cells[0].Value);
 
             row.Cells[0].Value = isChecked;
+            ShowSuspension(row);
             ShowDetails(isChecked);
+        }
+
+
+        /// <summary>
+        /// Shows whether the service of the specified row is suspended for this session: a grey row with the reason
+        /// as tooltip, as long as its check box is not ticked. Otherwise a normal row with the service comment.
+        /// </summary>
+        /// <param name="row">The service list row.</param>
+        /// <param name="service">The service in the row; looked up by the service name in the row if <c>null</c>.</param>
+        private void ShowSuspension(DataGridViewRow row, AbstractLyricService service = null)
+        {
+            var serviceName = row.Cells[1].Value as string ?? string.Empty;
+
+            service ??= _lyricsFinderData.LyricServices.FirstOrDefault(s => s.Credit.ServiceName
+                .Equals(serviceName, StringComparison.InvariantCultureIgnoreCase));
+
+            if (service == null)
+                return;
+
+            var isChecked = (row.Cells[0].Value == null) || (bool)row.Cells[0].Value;
+            var isSuspendedShown = service.IsSuspended && !isChecked;
+            var status = isSuspendedShown
+                ? $"Suspended for this session: {service.SuspendedReason}{Constants.DoubleNewLine}"
+                    + "Tick the check box to resume the service now. Otherwise it is active again when LyricsFinder restarts."
+                : string.Empty;
+
+            row.DefaultCellStyle.ForeColor = isSuspendedShown ? SystemColors.GrayText : Color.Empty;
+
+            foreach (DataGridViewCell cell in row.Cells)
+            {
+                cell.ToolTipText = status;
+            }
+
+            row.Cells[1].ToolTipText = service.Comment.IsNullOrEmptyTrimmed()
+                ? status
+                : (isSuspendedShown ? status + Constants.DoubleNewLine : string.Empty) + service.Comment;
         }
 
 

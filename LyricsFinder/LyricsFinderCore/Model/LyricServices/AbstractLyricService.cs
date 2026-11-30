@@ -144,6 +144,20 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         public virtual bool IsImplemented { get; set; }
 
         /// <summary>
+        /// Gets a value indicating whether this service is suspended for the rest of this session.
+        /// </summary>
+        /// <value>
+        ///   <c>true</c> if suspended; otherwise, <c>false</c>.
+        /// </value>
+        /// <remarks>
+        /// A suspended service is left out of the search, see <see cref="LyricsFinderDataType.ActiveLyricServices"/>.
+        /// Unlike <see cref="IsActive"/>, which is the user's own choice and is saved, a suspension is never saved,
+        /// so the service is active again after a restart. See <see cref="SuspendedReason"/>.
+        /// </remarks>
+        [XmlIgnore]
+        public virtual bool IsSuspended => SuspendedReason != null;
+
+        /// <summary>
         /// Gets or sets the last request.
         /// </summary>
         /// <value>
@@ -246,6 +260,20 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// </remarks>
         [XmlIgnore]
         protected virtual IReadOnlyDictionary<string, string> ServiceSettings { get; private set; }
+
+        /// <summary>
+        /// Gets or sets the reason this service is suspended for the rest of this session.
+        /// </summary>
+        /// <value>
+        /// The reason, normally the message of the error that made the service disable itself;
+        /// <c>null</c> if the service is not suspended.
+        /// </value>
+        /// <remarks>
+        /// Set by <see cref="LyricSearch"/> when a service disables itself during a search, e.g. on a quota or an IP ban
+        /// error. Setting it to <c>null</c> resumes the service. Never saved, see <see cref="IsSuspended"/>.
+        /// </remarks>
+        [XmlIgnore]
+        public virtual string SuspendedReason { get; set; }
 
         /// <summary>
         /// Gets or sets the timeout in milliseconds.

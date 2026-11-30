@@ -668,7 +668,7 @@ figcaption {
         <li><a href="#s5"><span class="toc-num">5</span>Risici, code smells og sikkerhed</a>
           <ol>
             <li><a href="#s5-1"><span class="toc-num">5.1</span><span>XmlSerializer med knownTypes → assembly-læk <span class="chip chip--done">Løst 2026-08-26</span></span></a></li>
-            <li><a href="#s5-2"><span class="toc-num">5.2</span>Tællere gemmes muligvis aldrig</a></li>
+            <li><a href="#s5-2"><span class="toc-num">5.2</span><span>Tællere gemmes muligvis aldrig <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
             <li><a href="#s5-3"><span class="toc-num">5.3</span><span>HttpClient genskabes ved hvert autentificeret kald <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
             <li><a href="#s5-4"><span class="toc-num">5.4</span><span>Ingen URL-encoding i MCWS-kald <span class="chip chip--done">Løst 2026-08-26</span></span></a></li>
             <li><a href="#s5-5"><span class="toc-num">5.5</span>Trådmodellen holder kun ved et tilfælde</a></li>
@@ -699,7 +699,7 @@ figcaption {
         <li><a href="#s8"><span class="toc-num">8</span>Hvis jeg skulle prioritere</a></li>
         <li><a href="#s9"><span class="toc-num">9</span>Udestående</a>
           <ol>
-            <li><a href="#s9-1"><span class="toc-num">9.1</span>Tællerne vedligeholdes skævt i LyricSearch</a></li>
+            <li><a href="#s9-1"><span class="toc-num">9.1</span><span>Tællerne vedligeholdes skævt i LyricSearch <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
             <li><a href="#s9-2"><span class="toc-num">9.2</span>Tre uafhængige regler for daglig nulstilling</a></li>
             <li><a href="#s9-3"><span class="toc-num">9.3</span>DailyQuota seedes aldrig fra App.config</a></li>
             <li><a href="#s9-4"><span class="toc-num">9.4</span>IsConfigurationFileUsed er static</a></li>
@@ -707,7 +707,7 @@ figcaption {
             <li><a href="#s9-6"><span class="toc-num">9.6</span>Stadig åbne fra afsnit 5 og 6</a></li>
             <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body</a></li>
             <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Fundet og rettet under røgtesten af &sect;5.3 og &sect;5.7 <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
-            <li><a href="#s9-9"><span class="toc-num">9.9</span>En fraslået tjeneste er slået til igen efter genstart</a></li>
+            <li><a href="#s9-9"><span class="toc-num">9.9</span><span>En fraslået tjeneste er slået til igen efter genstart <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
           </ol>
         </li>
       </ol>
@@ -730,7 +730,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--hi">Høj</span></div>
+          <div class="finding__top"><span class="chip chip--hi">Høj</span><span class="chip chip--done">Løst 2026-11-30</span></div>
           <h3>Tællere gemmes muligvis aldrig</h3>
           <p>Parameteren overskrives med et frisk objekt fra disk; tællerne lægges tilbage på den gamle instans, men <code>SaveAsync()</code> kaldes på den nye.</p>
           <p class="where"><a href="#s5-2">&sect;5.2</a> &middot; LyricSearch.cs:128–150</p>
@@ -1051,12 +1051,12 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         stigende langsommelighed jo længere en “Search all” kører.</p>
         <div class="note note--done">
           <p><strong>Løst 2026-08-26.</strong> Alle fire konstruktionssteder i <code>SharedComponents/Utility/Serialize.cs</code> går nu gennem en privat <code>GetSerializer(Type, Type[])</code> med en statisk <code>ConcurrentDictionary&lt;string, XmlSerializer&gt;</code>, nøglet på <code>AssemblyQualifiedName</code> for roden og hver kendt type. Fordi den cachede instans er delt, til- og afmelder <code>XmlDeserializeFromString</code> nu <code>UnknownElement</code> under <code>lock (serializer)</code> med en <code>finally</code>. Den forældede kommentar “Not used in this solution version” øverst i filen er fjernet.</p>
-          <p><strong>Præcisering til teksten ovenfor:</strong> lækket ramte også <code>Stands4Service</code>. Fordi <code>knownTypes</code> er <code>params</code>, rammer selv et <em>tomt</em> array den ikke-cachende overload, så et kald helt uden kendte typer lækkede lige så meget. Rettelsen ruter derfor en tom liste til <code>XmlSerializer(Type)</code>. Det per-sang <code>Load</code> + <code>SaveAsync</code> i <code>LyricSearch</code>’s <code>finally</code> står stadig — se <a href="#s9-1">&sect;9.1</a>.</p>
+          <p><strong>Præcisering til teksten ovenfor:</strong> lækket ramte også <code>Stands4Service</code>. Fordi <code>knownTypes</code> er <code>params</code>, rammer selv et <em>tomt</em> array den ikke-cachende overload, så et kald helt uden kendte typer lækkede lige så meget. Rettelsen ruter derfor en tom liste til <code>XmlSerializer(Type)</code>. Det per-sang <code>Load</code> i <code>LyricSearch</code>’s <code>finally</code> er fjernet 2026-11-30 — se <a href="#s9-1">&sect;9.1</a>.</p>
         </div>
       </div>
 
       <div class="risk risk--hi">
-        <h3 id="s5-2"><span class="hnum">5.2</span>Tællere gemmes muligvis aldrig <span class="chip chip--hi">Høj</span></h3>
+        <h3 id="s5-2"><span class="hnum">5.2</span>Tællere gemmes muligvis aldrig <span class="chip chip--hi">Høj</span> <span class="chip chip--done">Løst 2026-11-30</span></h3>
         <p>I <code>LyricSearch.SearchAsync</code> (<code>LyricSearch.cs:128</code>)
         <strong>overskrives parameteren</strong> <code>lyricsFinderData</code> med et frisk objekt fra
         disk. Derefter lægges klonernes tællere tilbage på <code>service</code>-objekterne, som
@@ -1064,6 +1064,10 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         <code>SaveAsync()</code> kaldes på den <em>nyindlæste</em>. Forøgelserne af
         <code>RequestCountTotal</code> og <code>HitCountTotal</code> skrives altså til objekter der
         ikke gemmes. Dette bør verificeres mod faktisk observeret adfærd, men koden læser som en fejl.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-11-30.</strong> Rettet sammen med <a href="#s9-1">&sect;9.1</a>: <code>LyricSearch</code> indlæser ikke længere datafilen pr. sang, men lægger klonernes tællere på Core’ens levende tjenester og gemmer den levende model. Røgtestet 2026-11-30.</p>
+          <p>Præcisering: tællerne gik ikke tabt — de blev siddende i den levende model og blev skrevet af andre gemninger. Det var gemningen pr. sang der aldrig skrev noget, se <a href="#s9-1">&sect;9.1</a>.</p>
+        </div>
       </div>
 
       <div class="risk risk--hi">
@@ -1721,13 +1725,13 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
     <!-- ============ 9 ============ -->
     <section id="s9">
       <div class="sec-head"><span class="num">09</span><h2>Udestående</h2></div>
-      <p class="lead">Status pr. 29. november 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-3">&sect;5.3</a>,
+      <p class="lead">Status pr. 30. november 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-2">&sect;5.2</a>, <a href="#s5-3">&sect;5.3</a>,
       <a href="#s5-4">&sect;5.4</a>, <a href="#s5-7">&sect;5.7</a>, <a href="#s5-8">&sect;5.8</a> og <a href="#s5-9">&sect;5.9</a>
-      er rettet og testet mod en kørende Media Center, og <a href="#s5-6">&sect;5.6</a> er rettet og dækket af enhedstests. Herunder står det der er tilbage, inklusive
+      er rettet og testet mod en kørende Media Center, og <a href="#s5-6">&sect;5.6</a> er rettet og dækket af enhedstests. <a href="#s9-1">&sect;9.1</a>, <a href="#s9-8">&sect;9.8</a> og <a href="#s9-9">&sect;9.9</a> er også løst. Herunder står det der er tilbage, inklusive
       de forhold der først dukkede op under rettearbejdet.</p>
 
       <div class="risk risk--md">
-        <h3 id="s9-1"><span class="hnum">9.1</span>Tællerne vedligeholdes skævt i LyricSearch <span class="chip chip--md">Medium · ny</span></h3>
+        <h3 id="s9-1"><span class="hnum">9.1</span>Tællerne vedligeholdes skævt i LyricSearch <span class="chip chip--md">Medium · ny</span> <span class="chip chip--done">Løst 2026-11-30</span></h3>
         <p>Tre selvstændige problemer i det samme stykke kode, alle omkring
         <code>RequestCountToday</code> / <code>RequestCountTotal</code>:</p>
         <ul>
@@ -1755,6 +1759,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
             ignoreres derefter. Det virker, fordi kun totalerne læses tilbage, men det gør koden
             svær at læse rigtigt.</li>
         </ul>
+        <div class="note note--done">
+          <p><strong>Løst 2026-11-30.</strong> Alle tre punkter. <code>Load</code> pr. sang er fjernet, og <code>SaveAsync()</code> kaldes nu på den levende model, som er den tællerne lægges på; datafilen er ca. 10 KB, så en gemning pr. sang koster intet. Klonens totaler nulstilles før <code>ProcessAsyncWrapper</code> startes, så kapløbet er væk. Røgtestet 2026-11-30.</p>
+          <p>Præcisering til tredje punkt: klonens <code>...Today</code>-værdier ignoreres <em>ikke</em> — Stands4’s kvotetjek regner på <code>RequestCountToday</code> i klonen (<code>Stands4Service.cs:310</code>). De bevares derfor med vilje, og en kommentar i koden siger det nu.</p>
+        </div>
       </div>
 
       <div class="risk risk--lo">
@@ -1820,7 +1828,6 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <table>
           <thead><tr><th>Punkt</th><th>Emne</th><th>Bemærkning</th></tr></thead>
           <tbody>
-            <tr><td class="mono"><a href="#s5-2">&sect;5.2</a></td><td>Tællere gemmes muligvis aldrig</td><td>Præciseret i <a href="#s9-1">&sect;9.1</a> — ikke tabt, men gemningen pr. sang skriver aldrig</td></tr>
             <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Uændret</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Password og tokens ligger stadig i klartekst i datafilen</td></tr>
             <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> er ryddet op 2026-11-08; resten står</td></tr>
@@ -1921,18 +1928,24 @@ Content-Type: text/html; charset=UTF-8</code></pre>
       </div>
 
       <div class="risk risk--lo">
-        <h3 id="s9-9"><span class="hnum">9.9</span>En fraslået tjeneste er slået til igen efter genstart <span class="chip chip--lo">Lav · ny</span></h3>
+        <h3 id="s9-9"><span class="hnum">9.9</span>En fraslået tjeneste er slået til igen efter genstart <span class="chip chip--lo">Lav · ny</span> <span class="chip chip--done">Løst 2026-11-30</span></h3>
         <p>Når en tjeneste slår sig selv fra — AZLyrics’ IP-ban-side, Stands4’s kvote, Musixmatch’
         fejlstatus — sættes <code>IsActive = false</code> kun på objektet i hukommelsen.
         <code>LyricSearch</code> indlæser datafilen på ny i en lokal variabel og gemmer den, så
         ændringen når aldrig filen; sandsynligvis samme årsag som <a href="#s9-1">&sect;9.1</a>.
         Bekræftet i røgtesten 2026-11-29. At “Search all” stopper ved første tjenestefejl er derimod
         besluttet at beholde.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-11-30.</strong> <strong>Opførslen er besluttet som ønsket for alle lyric-tjenester:</strong> en tjeneste der slår sig selv fra, er kun fra i resten af sessionen og er aktiv igen efter genstart.</p>
+          <p>Præcisering: opførslen holdt kun ved et tilfælde. <code>LyricSearch</code> satte <code>IsActive = false</code> på Core’ens levende tjeneste, og enhver senere gemning af den levende model — Save, lukning af LyricForm, service-formularen, ændret kolonnebredde — skrev den til filen. Nu sættes i stedet den nye <code>[XmlIgnore] SuspendedReason</code> (<code>IsSuspended</code> er afledt af den), og <code>ActiveLyricServices</code> udelukker suspenderede tjenester; <code>IsActive</code> er alene brugerens eget valg. Datafilens skema er uændret.</p>
+          <p>Service-formularen viser en suspenderet tjeneste uden flueben og med grå tekst, med årsagen som tooltip; et flueben genoptager den med det samme. Røgtestet 2026-11-30.</p>
+          <p>Tilbage står to småting: tjenesternes egne fejlbeskeder siger stadig “disabled”, og en kvoteoverskridelse ved opstart (<code>RefreshServiceSettingsAsync</code>) slår stadig <code>IsActive</code> permanent fra — i dag uden praktisk betydning, fordi Stands4’s kvoteberegning er slået fra.</p>
+        </div>
       </div>
 
       <p class="colophon">
         Gennemgang af <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25. august 2026<br>
-        Statusopdateret 29. november 2026 — &sect;5.1, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet. Tekstversion: <code>docs/solution-overview.da.md</code><br>
+        Statusopdateret 30. november 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet, og &sect;9.1, &sect;9.8 og &sect;9.9 er løst. Tekstversion: <code>docs/solution-overview.da.md</code><br>
         English version: <a href="https://claude.ai/code/artifact/71d2a395-d46f-4d90-adfc-6c866dfe501f">solution-overview.en</a>
       </p>
     </section>

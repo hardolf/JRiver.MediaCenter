@@ -24,7 +24,7 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
   - [4.4 Persistence](#44-persistence)
 - [5. Technical risks, code smells and security](#5-technical-risks-code-smells-and-security)
   - [5.1 `XmlSerializer` with `knownTypes` → assembly leak (high)](#51-xmlserializer-with-knowntypes--assembly-leak-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
-  - [5.2 Counters may never be saved (high)](#52-counters-may-never-be-saved-high)
+  - [5.2 Counters may never be saved (high)](#52-counters-may-never-be-saved-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30**</span>
   - [5.3 HttpClient is recreated on every authenticated call (high)](#53-httpclient-is-recreated-on-every-authenticated-call-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
   - [5.4 No URL encoding in MCWS calls (high)](#54-no-url-encoding-in-mcws-calls-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
   - [5.5 The threading model holds only by accident (medium-high)](#55-the-threading-model-holds-only-by-accident-medium-high)
@@ -46,7 +46,7 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
   - [7.5 Logs and data](#75-logs-and-data)
 - [8. If I had to prioritize](#8-if-i-had-to-prioritize)
 - [9. Outstanding](#9-outstanding)
-  - [9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)](#91-counters-are-maintained-incorrectly-in-lyricsearch-medium-new)
+  - [9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)](#91-counters-are-maintained-incorrectly-in-lyricsearch-medium-new) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30**</span>
   - [9.2 Three independent daily-reset rules (low, new)](#92-three-independent-daily-reset-rules-low-new)
   - [9.3 `DailyQuota` is never seeded from `App.config` (low, new)](#93-dailyquota-is-never-seeded-from-appconfig-low-new)
   - [9.4 `IsConfigurationFileUsed` is `static` (low, new)](#94-isconfigurationfileused-is-static-low-new)
@@ -54,7 +54,7 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
   - [9.6 Still open from sections 5 and 6](#96-still-open-from-sections-5-and-6)
   - [9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)](#97-stands4-sits-behind-an-aws-waf-challenge--the-app-gets-202-and-an-empty-body-high-new)
   - [9.8 Found and fixed during the smoke test of §5.3 and §5.7 (2026-11-29)](#98-found-and-fixed-during-the-smoke-test-of-53-and-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
-  - [9.9 A disabled service is enabled again after a restart (low, new)](#99-a-disabled-service-is-enabled-again-after-a-restart-low-new)
+  - [9.9 A disabled service is enabled again after a restart (low, new)](#99-a-disabled-service-is-enabled-again-after-a-restart-low-new) <span style="color:#0A6E85">**&#10004; Resolved 2026-11-30**</span>
 
 ---
 
@@ -270,8 +270,8 @@ Ordered by how much they matter in practice.
 >
 > Correction: the leak hit `Stands4Service` too. Because `knownTypes` is `params`, even an
 > *empty* array reaches the non-caching overload — the fix therefore routes an empty list to
-> `XmlSerializer(Type)`. The per-song `Load` + `SaveAsync` in `LyricSearch`'s `finally` is still
-> there; see §9.1.
+> `XmlSerializer(Type)`. The per-song `Load` in `LyricSearch`'s `finally` was removed on
+> 2026-11-30; see §9.1.
 
 `Serialize.ToXmlWithNewlines` and `XmlDeserializeFromString` call
 `new XmlSerializer(type, knownTypes)`. **Only** the `XmlSerializer(Type)` and
@@ -286,6 +286,10 @@ file. Expected symptom: growing memory use and increasing sluggishness the longe
 "Search all" runs.
 
 ### 5.2 Counters may never be saved (high)
+
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30.**</span> Fixed together with §9.1: `LyricSearch` no longer reloads the data file per song, but adds the clones' counters to the Core's live services and saves the live model. Smoke-tested 2026-11-30.
+>
+> Correction: the counters were not lost — they stayed in the live model and were written by other saves. It was the per-song save that never wrote anything, see §9.1.
 
 In `LyricSearch.SearchAsync` (`LyricSearch.cs:128`) the **parameter** `lyricsFinderData` is
 **overwritten** with a fresh object read from disk. The clones' counters are then folded back
@@ -907,8 +911,9 @@ Delete `LyricsFinder.xml` to reset to factory settings — the services are recr
    <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26.**</span>
 2. **Cache the `XmlSerializer` instances** (§5.1) and drop the per-song `Load` + `Save` from
    `LyricSearch`'s `finally` — that is both the leak and the biggest performance problem.
-   <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26.**</span> The cache is in place; the per-song `Load` + `Save` still stands, see §9.1.
+   <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26.**</span> The cache is in place, and the per-song `Load` was removed on 2026-11-30, see §9.1.
 3. **Verify the counter logic** in `LyricSearch.SearchAsync` (§5.2).
+   <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30.**</span>
 4. **One static `HttpClient`** with `HttpRequestMessage`-based auth instead of recreating the
    client per call (§5.3). Thread `CancellationToken` all the way down through
    `HttpGetStringAsync` and `McWsProxy` at the same time (§5.7) — it is the same rework, because
@@ -930,10 +935,14 @@ Delete `LyricsFinder.xml` to reset to factory settings — the services are recr
 
 ## 9. Outstanding
 
-Status as of 2026-11-08. §5.1, §5.4, §5.8 and §5.9 are fixed and tested against a running Media Center, and §5.6 is fixed and covered by unit tests. What follows is what is left, including three things that only surfaced while doing the
+Status as of 2026-11-30. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 and §5.9 are fixed and tested against a running Media Center, and §5.6 is fixed and covered by unit tests. §9.1, §9.8 and §9.9 are resolved as well. What follows is what is left, including three things that only surfaced while doing the
 fixing.
 
 ### 9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)
+
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30.**</span> All three points. The per-song `Load` is gone, and `SaveAsync()` now runs on the live model, which is the one the counters are added to; the data file is about 10 KB, so a save per song costs nothing. The clone's totals are reset before `ProcessAsyncWrapper` starts, so the race is gone. Smoke-tested 2026-11-30.
+>
+> Correction to the third point: the clone's `...Today` values are *not* ignored — the Stands4 quota check counts on `RequestCountToday` in the clone (`Stands4Service.cs:310`). They are therefore kept on purpose, and a comment in the code now says so.
 
 Three separate problems in the same piece of code, all around `RequestCountToday` /
 `RequestCountTotal`:
@@ -997,7 +1006,6 @@ interpolate artist, album and title straight into the query string. `UrlEncoded(
 
 | Item | Topic | Note |
 |---|---|---|
-| §5.2 | Counters may never be saved | Refined in §9.1 — not lost, but the per-song save never writes |
 | §5.5 | Threading model holds by accident | Unchanged |
 | §5.10 | Security | Password and tokens are still cleartext in the data file |
 | §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08; the rest stands |
@@ -1082,6 +1090,14 @@ is effectively out of order, whatever the code does.
   `LyricServiceBaseException`.
 
 ### 9.9 A disabled service is enabled again after a restart (low, new)
+
+> <span style="color:#0A6E85">**&#10004; Resolved 2026-11-30.**</span> **The behaviour is decided to be the desired one for all lyric services:** a service that disables itself stays off for the rest of the session only, and is active again after a restart.
+>
+> Correction: the behaviour only held by accident. `LyricSearch` set `IsActive = false` on the Core's live service, and any later save of the live model — Save, closing the LyricForm, the service form, a changed column width — wrote it to the file. Now the new `[XmlIgnore] SuspendedReason` is set instead (`IsSuspended` is derived from it), and `ActiveLyricServices` leaves suspended services out; `IsActive` is the user's own choice alone. The data file schema is unchanged.
+>
+> The service form shows a suspended service unchecked and in grey text, with the reason as tooltip; ticking it resumes the service at once. Smoke-tested 2026-11-30.
+>
+> Two small things remain: the services' own error messages still say "disabled", and a quota overrun at startup (`RefreshServiceSettingsAsync`) still clears `IsActive` permanently — of no practical consequence today, because the Stands4 quota calculation is switched off.
 
 When a service disables itself — the AZLyrics IP-ban page, the Stands4 quota, a Musixmatch failure
 status — `IsActive = false` is only set on the object in memory. `LyricSearch` reloads the data file

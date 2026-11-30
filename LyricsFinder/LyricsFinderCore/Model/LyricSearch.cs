@@ -45,6 +45,9 @@ namespace MediaCenter.LyricsFinder.Model
         /// <remarks>
         /// <para>We clone each active service before using the clone to the search.</para>
         /// <para>This is done in order to avoid duplicate lyrics during concurrent searches with the same service.</para>
+        /// <para>Afterwards the clones' counters are added to the services in <paramref name="lyricsFinderData"/>, which is then
+        /// saved. A service that disabled itself is suspended for the rest of the session instead of being disabled, see
+        /// <see cref="AbstractLyricService.SuspendedReason"/>.</para>
         /// <para>A failing service does not stop the search and does not throw: its exceptions are added to
         /// <paramref name="exceptions"/>, the same way whether the services were called serially or in parallel.
         /// Only the tasks that have completed when the search returns are inspected, so a service that is still
@@ -67,9 +70,13 @@ namespace MediaCenter.LyricsFinder.Model
                 foreach (var service in lyricsFinderData.ActiveLyricServices)
                 {
                     var serviceClone = service.Clone() as AbstractLyricService ?? throw new Exception($"Error cloning service {service.Credit.ServiceName}.");
-                    var task = serviceClone.ProcessAsyncWrapper(mcItem, cancellationToken, isGetAll);
 
+                    // The clone's totals count this search only, and are added to the original service afterwards.
+                    // Reset before the search starts, or a fast first request could be counted and then reset away.
+                    // The ...Today counters are kept on purpose: a quota check in the clone counts on them.
                     await serviceClone.ResetTotalCountersAsync();
+
+                    var task = serviceClone.ProcessAsyncWrapper(mcItem, cancellationToken, isGetAll);
 
                     services.Add(service);
                     ret.Add(serviceClone);
@@ -127,27 +134,25 @@ namespace MediaCenter.LyricsFinder.Model
 
                 try
                 {
-                    // Reload the lyric services' data
-                    lyricsFinderData = LyricsFinderDataType.Load(lyricsFinderData.DataFilePath);
-
-                    // Add the clone service counters and IsActive flag back to the original services
+                    // Add the clone counters back to the original services, and suspend the services that disabled
+                    // themselves. A suspension is not saved, so such a service is active again after a restart.
+                    // The user's own IsActive choice is left alone; a service the user disabled meanwhile stays disabled.
                     for (int i = 0; i < services.Count; i++)
                     {
                         var service = services[i];
                         var serviceClone = ret[i];
-                        var reloadedService = lyricsFinderData.LyricServices.Find(s => s.Credit.ServiceName.Equals(service.Credit.ServiceName, StringComparison.CurrentCulture));
 
                         await service.IncrementRequestCountersAsync(serviceClone.RequestCountTotal);
                         await service.IncrementHitCountersAsync(serviceClone.HitCountTotal);
 
-                        if (reloadedService?.IsActive ?? false)
-                            service.IsActive = serviceClone.IsActive;
+                        if (!serviceClone.IsActive && service.IsActive && !service.IsSuspended)
+                            service.SuspendedReason = SuspensionReason(tasks[i]);
                     }
 
                 }
                 finally
                 {
-                    // Save the service counters etc.
+                    // Save the service counters in the live data, which is the instance the counters were added to
                     try
                     {
                         await lyricsFinderData.SaveAsync();
@@ -160,6 +165,23 @@ namespace MediaCenter.LyricsFinder.Model
             }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the reason to show for a service that disabled itself during the search.
+        /// </summary>
+        /// <param name="task">The search task of the service clone.</param>
+        /// <returns>The message of the error that made the service disable itself, or a generic text.</returns>
+        private static string SuspensionReason(Task<AbstractLyricService> task)
+        {
+            var ret = (task?.IsFaulted ?? false)
+                ? task.Exception?.InnerException?.Message?.Trim()
+                : null;
+
+            return ret.IsNullOrEmptyTrimmed()
+                ? "The service disabled itself after an error."
+                : ret;
         }
 
     }

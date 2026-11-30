@@ -24,7 +24,7 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-2
   - [4.4 Persistering](#44-persistering)
 - [5. Tekniske risici, code smells og sikkerhed](#5-tekniske-risici-code-smells-og-sikkerhed)
   - [5.1 `XmlSerializer` med `knownTypes` → assembly-læk (høj)](#51-xmlserializer-med-knowntypes--assembly-læk-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
-  - [5.2 Tællere gemmes muligvis aldrig (høj)](#52-tællere-gemmes-muligvis-aldrig-høj)
+  - [5.2 Tællere gemmes muligvis aldrig (høj)](#52-tællere-gemmes-muligvis-aldrig-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-11-30**</span>
   - [5.3 HttpClient genskabes ved hvert autentificeret kald (høj)](#53-httpclient-genskabes-ved-hvert-autentificeret-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
   - [5.4 Ingen URL-encoding i MCWS-kald (høj)](#54-ingen-url-encoding-i-mcws-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
   - [5.5 Trådmodellen holder kun ved et tilfælde (medium-høj)](#55-trådmodellen-holder-kun-ved-et-tilfælde-medium-høj)
@@ -46,7 +46,7 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-2
   - [7.5 Logs og data](#75-logs-og-data)
 - [8. Hvis jeg skulle prioritere](#8-hvis-jeg-skulle-prioritere)
 - [9. Udestående](#9-udestående)
-  - [9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)](#91-tællerne-vedligeholdes-skævt-i-lyricsearch-medium-ny)
+  - [9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)](#91-tællerne-vedligeholdes-skævt-i-lyricsearch-medium-ny) <span style="color:#0A6E85">**&#10004; Løst 2026-11-30**</span>
   - [9.2 Tre uafhængige regler for daglig nulstilling (lav, ny)](#92-tre-uafhængige-regler-for-daglig-nulstilling-lav-ny)
   - [9.3 `DailyQuota` seedes aldrig fra `App.config` (lav, ny)](#93-dailyquota-seedes-aldrig-fra-appconfig-lav-ny)
   - [9.4 `IsConfigurationFileUsed` er `static` (lav, ny)](#94-isconfigurationfileused-er-static-lav-ny)
@@ -54,7 +54,7 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-2
   - [9.6 Stadig åbne fra afsnit 5 og 6](#96-stadig-åbne-fra-afsnit-5-og-6)
   - [9.7 STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body (høj, ny)](#97-stands4-ligger-bag-en-aws-waf-challenge--appen-får-202-og-tom-body-høj-ny)
   - [9.8 Fundet og rettet under røgtesten af §5.3 og §5.7 (2026-11-29)](#98-fundet-og-rettet-under-røgtesten-af-53-og-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
-  - [9.9 En fraslået tjeneste er slået til igen efter genstart (lav, ny)](#99-en-fraslået-tjeneste-er-slået-til-igen-efter-genstart-lav-ny)
+  - [9.9 En fraslået tjeneste er slået til igen efter genstart (lav, ny)](#99-en-fraslået-tjeneste-er-slået-til-igen-efter-genstart-lav-ny) <span style="color:#0A6E85">**&#10004; Løst 2026-11-30**</span>
 
 ---
 
@@ -268,8 +268,8 @@ Sorteret efter hvor meget de betyder i praksis.
 >
 > Præcisering: lækket ramte også `Stands4Service`. Fordi `knownTypes` er `params`, rammer selv
 > et *tomt* array den ikke-cachende overload — rettelsen ruter derfor en tom liste til
-> `XmlSerializer(Type)`. Det per-sang `Load` + `SaveAsync` i `LyricSearch`'s `finally` står
-> stadig; se §9.1.
+> `XmlSerializer(Type)`. Det per-sang `Load` i `LyricSearch`'s `finally` er fjernet
+> 2026-11-30; se §9.1.
 
 `Serialize.ToXmlWithNewlines` og `XmlDeserializeFromString` kalder
 `new XmlSerializer(type, knownTypes)`. **Kun** overloads `XmlSerializer(Type)` og
@@ -284,6 +284,10 @@ læse/skrive-runder på XML-filen. Forventet symptom: voksende hukommelsesforbru
 stigende langsommelighed jo længere en "Search all" kører.
 
 ### 5.2 Tællere gemmes muligvis aldrig (høj)
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-11-30.**</span> Rettet sammen med §9.1: `LyricSearch` indlæser ikke længere datafilen pr. sang, men lægger klonernes tællere på Core'ens levende tjenester og gemmer den levende model. Røgtestet 2026-11-30.
+>
+> Præcisering: tællerne gik ikke tabt — de blev siddende i den levende model og blev skrevet af andre gemninger. Det var gemningen pr. sang der aldrig skrev noget, se §9.1.
 
 I `LyricSearch.SearchAsync` (`LyricSearch.cs:128`) **overskrives parameteren**
 `lyricsFinderData` med et frisk objekt fra disk. Derefter lægges klonernes tællere tilbage på
@@ -901,8 +905,9 @@ Slet `LyricsFinder.xml` for at nulstille til fabriksindstillinger (services gens
    <span style="color:#0A6E85">**&#10004; Løst 2026-08-26.**</span>
 2. **Cache `XmlSerializer`-instanserne** (§5.1) og fjern `Load`+`Save` pr. sang fra
    `LyricSearch`'s `finally` — det er både lækagen og det største performance-problem.
-   <span style="color:#0A6E85">**&#10004; Løst 2026-08-26.**</span> Cachen er på plads; `Load`+`Save` pr. sang står stadig, se §9.1.
+   <span style="color:#0A6E85">**&#10004; Løst 2026-08-26.**</span> Cachen er på plads, og `Load` pr. sang er fjernet 2026-11-30, se §9.1.
 3. **Verificér tællerlogikken** i `LyricSearch.SearchAsync` (§5.2).
+   <span style="color:#0A6E85">**&#10004; Løst 2026-11-30.**</span>
 4. **Én statisk `HttpClient`** med `HttpRequestMessage`-baseret auth i stedet for at
    genskabe klienten (§5.3). Før samtidig `CancellationToken` hele vejen ned gennem
    `HttpGetStringAsync` og `McWsProxy` (§5.7) — det er den samme ombygning, fordi
@@ -925,10 +930,14 @@ Slet `LyricsFinder.xml` for at nulstille til fabriksindstillinger (services gens
 
 ## 9. Udestående
 
-Status pr. 2026-11-08. §5.1, §5.4, §5.8 og §5.9 er rettet og testet mod en kørende Media Center, og §5.6 er rettet og dækket af enhedstests.
+Status pr. 2026-11-30. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 og §5.9 er rettet og testet mod en kørende Media Center, og §5.6 er rettet og dækket af enhedstests. §9.1, §9.8 og §9.9 er også løst.
 Herunder står det der er tilbage, inklusive tre forhold der først dukkede op under rettearbejdet.
 
 ### 9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-11-30.**</span> Alle tre punkter. `Load` pr. sang er fjernet, og `SaveAsync()` kaldes nu på den levende model, som er den tællerne lægges på; datafilen er ca. 10 KB, så en gemning pr. sang koster intet. Klonens totaler nulstilles før `ProcessAsyncWrapper` startes, så kapløbet er væk. Røgtestet 2026-11-30.
+>
+> Præcisering til tredje punkt: klonens `...Today`-værdier ignoreres *ikke* — Stands4's kvotetjek regner på `RequestCountToday` i klonen (`Stands4Service.cs:310`). De bevares derfor med vilje, og en kommentar i koden siger det nu.
 
 Tre selvstændige problemer i det samme stykke kode, alle omkring `RequestCountToday` /
 `RequestCountTotal`:
@@ -992,7 +1001,6 @@ stadig artist, album og titel direkte ind i query-strengen. `UrlEncoded()` finde
 
 | Punkt | Emne | Bemærkning |
 |---|---|---|
-| §5.2 | Tællere gemmes muligvis aldrig | Præciseret i §9.1 — ikke tabt, men gemningen pr. sang skriver aldrig |
 | §5.5 | Trådmodellen holder ved et tilfælde | Uændret |
 | §5.10 | Sikkerhed | Password og tokens ligger stadig i klartekst i datafilen |
 | §5.11 | Byggeopsætning | Testpakkerne og `MediaCenter.sln` er ryddet op 2026-11-08; resten står |
@@ -1076,6 +1084,14 @@ tjenesten reelt ude af drift, uanset hvad koden gør.
   med en læsbar `LyricsQuotaExceededException`, og øvrige koder giver en `LyricServiceBaseException`.
 
 ### 9.9 En fraslået tjeneste er slået til igen efter genstart (lav, ny)
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-11-30.**</span> **Opførslen er besluttet som ønsket for alle lyric-tjenester:** en tjeneste der slår sig selv fra, er kun fra i resten af sessionen og er aktiv igen efter genstart.
+>
+> Præcisering: opførslen holdt kun ved et tilfælde. `LyricSearch` satte `IsActive = false` på Core'ens levende tjeneste, og enhver senere gemning af den levende model — Save, lukning af LyricForm, service-formularen, ændret kolonnebredde — skrev den til filen. Nu sættes i stedet den nye `[XmlIgnore] SuspendedReason` (`IsSuspended` er afledt af den), og `ActiveLyricServices` udelukker suspenderede tjenester; `IsActive` er alene brugerens eget valg. Datafilens skema er uændret.
+>
+> Service-formularen viser en suspenderet tjeneste uden flueben og med grå tekst, med årsagen som tooltip; et flueben genoptager den med det samme. Røgtestet 2026-11-30.
+>
+> Tilbage står to småting: tjenesternes egne fejlbeskeder siger stadig "disabled", og en kvoteoverskridelse ved opstart (`RefreshServiceSettingsAsync`) slår stadig `IsActive` permanent fra — i dag uden praktisk betydning, fordi Stands4's kvoteberegning er slået fra.
 
 Når en tjeneste slår sig selv fra — AZLyrics' IP-ban-side, Stands4's kvote, Musixmatch' fejlstatus —
 sættes `IsActive = false` kun på objektet i hukommelsen. `LyricSearch` indlæser datafilen på ny i en

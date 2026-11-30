@@ -80,14 +80,14 @@ namespace MediaCenter.LyricsFinder.Model
         /// Gets the active services.
         /// </summary>
         /// <value>
-        /// The active services.
+        /// The services that are implemented, active and not suspended for this session.
         /// </value>
         [XmlIgnore]
         public virtual List<AbstractLyricService> ActiveLyricServices
         {
             get
             {
-                return LyricServices.Where(s => s.IsImplemented && s.IsActive).ToList();
+                return LyricServices.Where(s => s.IsImplemented && s.IsActive && !s.IsSuspended).ToList();
             }
         }
 
