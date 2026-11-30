@@ -98,6 +98,67 @@
     </ul>
 
     <div>
+        <h2>LyricsFinder version 1.4.0</h2>
+
+        <p>Not released yet. Improvement and bug fix update.</p>
+        <p>This version primarily features a more robust search, safer handling of the data file, and many bug fixes.</p>
+        <p>A complete code review was performed with Claude Code (Anthropic), and most of its findings are fixed in this version.</p>
+        <p>Changes:</p>
+        <ul>
+            <li>New: A lyric service that disables itself after an error (quota, IP ban, access denied) is now only suspended until LyricsFinder restarts.</li>
+            <li>New: A suspended service is shown greyed out in the lyric service list, with the reason as tooltip; tick its check box to resume it at once.</li>
+            <li>New: The data file LyricsFinder.xml is backed up to LyricsFinder.xml.bak at every start, see "About your data file" below.</li>
+            <li>Improved: "Search all" uses much less memory and runs faster on long lists, as the data file is no longer reloaded for every song.</li>
+            <li>Improved: Stop now aborts the lyric requests in progress, and a stopped search is no longer reported as a service error.</li>
+            <li>Improved: The Timeout setting now also applies to the lyric services; 0 means the default of 100 seconds.</li>
+            <li>Improved: API keys and tokens are masked as *** in error messages and in the error log.</li>
+            <li>Improved: Error messages show the whole chain of causes, and the error dialog is resizable, with scroll bars only when needed.</li>
+            <li>Improved: The data file is saved after the lyrics, and saving retries if the file is briefly locked, e.g. by a cloud sync client.</li>
+            <li>Improved: A change to "No lyrics search filter" in Options takes effect at the next "Search all", without a restart.</li>
+            <li>Improved: All NuGet packages updated, and unused dependencies removed from the release.</li>
+            <li>Fixed: Lyrics containing &amp;, #, + or % were saved incorrectly to Media Center, or not at all.</li>
+            <li>Fixed: Line breaks in the lyric services' comment and credit text were lost, so the credit ended up as one long line in every saved lyric.</li>
+            <li>Fixed: An empty "No lyrics search filter" made "Search all" overwrite songs that already had lyrics, despite "Skip existing lyrics".</li>
+            <li>Fixed: The hit and request counters were not reliably saved during "Search all" and single item searches.</li>
+            <li>Fixed: A lyric service that disabled itself after an error sometimes stayed disabled after a restart; it is now always active again.</li>
+            <li>Fixed: A failing lyric service was reported with the wrong error, or not at all, during a parallel search.</li>
+            <li>Fixed: Musixmatch error responses crashed with an internal error instead of a readable message; access and quota errors now suspend the service.</li>
+            <li>Fixed: An empty response from STANDS4 aborted the whole "Search all"; the song is now reported as not found.</li>
+            <li>Fixed: In the lyric service list, clicking the check box of an unselected service now both selects it and toggles it, and the form no longer moves.</li>
+            <li>Removed: Apiseeds service removed, as it seems to have been hijacked by malware.</li>
+        </ul>
+
+        <h3>About your data file</h3>
+        <p>LyricsFinder keeps its settings and lyric services in %USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml. This version adds three safety copies in the same folder:</p>
+        <ul>
+            <li>LyricsFinder.xml.bak - a copy made at every start, after the file has been read successfully. It is overwritten at each start.</li>
+            <li>LyricsFinder.pre-migration.xml - a copy made once, before the repair described below. It is never overwritten. If it cannot be written, the repair is skipped.</li>
+            <li>LyricsFinder.unreadable.&lt;date_time&gt;.xml - if the data file cannot be read and you choose to start over, the old file is renamed to this first. If the rename fails, nothing is saved over it.</li>
+        </ul>
+        <p>
+            Older versions flattened the line breaks in the lyric services' comment and credit text.
+            The first start of this version restores them, but only for texts you never edited.
+            Texts you edited keep their flattened line breaks; you can fix them by hand in the lyric service settings.
+        </p>
+
+        <h3>Known issues</h3>
+        <ul>
+            <li>STANDS4 (lyrics.com) is currently blocked by a bot protection on the provider's side, so every search with it ends as not found.</li>
+        </ul>
+
+        <p>
+            .NET Framework 4.8 is required for this version. You may get it here:<br />
+            <a href="https://dotnet.microsoft.com/download/dotnet-framework/net48" target="_blank">https://dotnet.microsoft.com/download/dotnet-framework/net48</a>
+        </p>
+
+        <p>
+            The LyricsFinder user manual and keyboard hot-keys documents can be found here:<br />
+            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window</a><br />
+            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys</a>
+        </p>
+    </div>
+
+    <div>
         <h2>LyricsFinder version 1.3.6</h2>
 
         <p>July 2022. LyricsFinder security updates.</p>
@@ -204,28 +265,6 @@
         </p>
         <p>Starting from this version, LyricsFinder MJP files are no longer released, as they don't work with .NET COM callable objects anyway.</p>
         <p>The Setup.exe is the easiest option for installing the plug-in (and/or the standalone).</p>
-    </div>
-
-    <div>
-        <h2>LyricsFinder version 1.4.0</h2>
-
-        <p>January 2026. Improvement and bug fix update.</p>
-        <p>This version primarily features improved and new lyric services.</p>
-        <p>Changes:</p>
-        <ul>
-            <li>Removed: Apiseeds service removed, as it seems to have been hijacked by malware.</li>
-        </ul>
-
-        <p>
-            .NET Framework 4.8 is required for this version. You may get it here:<br />
-            <a href="https://dotnet.microsoft.com/download/dotnet-framework/net48" target="_blank">https://dotnet.microsoft.com/download/dotnet-framework/net48</a>
-        </p>
-
-        <p>
-            The LyricsFinder user manual and keyboard hot-keys documents can be found here:<br />
-            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window</a><br />
-            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys</a>
-        </p>
     </div>
 
     <div>
