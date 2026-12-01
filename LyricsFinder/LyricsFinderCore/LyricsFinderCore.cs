@@ -1,4 +1,5 @@
-﻿/*
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+/*
 Description: Lyrics finder for JRiver Media Center
 
 Author: Hardolf
@@ -205,8 +206,8 @@ namespace MediaCenter.LyricsFinder
 
             InitializeComponent();
 
-            AppDomain.CurrentDomain.UnhandledException += new UnhandledExceptionEventHandler(CurrentDomain_UnhandledException);
-            Application.ThreadException += new ThreadExceptionEventHandler(Application_ThreadException);
+            if (!_isDesignTime)
+                RegisterGlobalExceptionHandlers();
         }
 
         /// <summary>
@@ -228,23 +229,58 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Registers the process-wide last-chance exception handlers, once per process.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The handlers are static and registered only once, as the events are process-wide: registering
+        /// them per instance would stack one set per <see cref="LyricsFinderCore"/> created, show duplicate
+        /// error dialogs and keep every earlier instance alive.
+        /// </para>
+        /// <para>
+        /// In plugin mode the handlers also see errors from other .NET components in the Media Center process.
+        /// That is accepted: without them .NET shows its generic dialog and nothing is logged.
+        /// </para>
+        /// </remarks>
+        private static void RegisterGlobalExceptionHandlers()
+        {
+            if (Interlocked.Exchange(ref _globalExceptionHandlersRegistered, 1) != 0) return;
+
+            AppDomain.CurrentDomain.UnhandledException += CurrentDomain_UnhandledException;
+            Application.ThreadException += Application_ThreadException;
+            TaskScheduler.UnobservedTaskException += TaskScheduler_UnobservedTaskException;
+        }
+
+
+        /// <summary>
         /// Handles the ThreadException event of the Application control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="ThreadExceptionEventArgs"/> instance containing the event data.</param>
         /// <remarks>
+        /// <para>
+        /// Runs on the UI thread, and WinForms continues the application afterwards. The error is therefore
+        /// awaited, not waited for: blocking here would deadlock the awaits in the error handler, which
+        /// need this very thread to continue.
+        /// </para>
+        /// <para>
         /// Source inspired by: https://stackify.com/csharp-catch-all-exceptions/
+        /// </para>
         /// </remarks>
-        private void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
+        private static async void Application_ThreadException(object sender, ThreadExceptionEventArgs e)
         {
             var ex = e.Exception;
             var msg = (ex?.Message == _zeroErrorMessage) ? $" with misleading 'OK' error message" : string.Empty;
-            var task = ErrorHandling.ShowAndLogErrorHandlerAsync($"Unexpected fatal thread error{msg}:{Constants.NewLine}", ex);
 
-            task.Wait(_exceptionLoggingWaitMilliSeconds);
-
-            task = Logging.LogAsync(0, _exceptionLoggingTerminateMessage);
-            task.Wait(_exceptionLoggingWaitMilliSeconds);
+            try
+            {
+                await ErrorHandling.ShowAndLogErrorHandlerAsync($"Unexpected thread error{msg}:{Constants.NewLine}", ex);
+            }
+            catch (Exception reportEx)
+            {
+                // Last resort; an exception escaping an async void handler would come straight back here.
+                Logging.LogError("Failed to report an unexpected thread error.", reportEx);
+            }
         }
 
 
@@ -254,18 +290,52 @@ namespace MediaCenter.LyricsFinder
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="UnhandledExceptionEventArgs"/> instance containing the event data.</param>
         /// <remarks>
+        /// <para>
+        /// The process is terminating and this may run on any thread, so everything here is synchronous:
+        /// the error is logged directly, and shown in a plain message box.
+        /// </para>
+        /// <para>
         /// Source inspired by: https://stackify.com/csharp-catch-all-exceptions/
+        /// </para>
         /// </remarks>
-        private void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
+        private static void CurrentDomain_UnhandledException(object sender, UnhandledExceptionEventArgs e)
         {
             var ex = e.ExceptionObject as Exception;
             var msg = (ex?.Message == _zeroErrorMessage) ? $" with misleading 'OK' error message" : string.Empty;
-            var task = ErrorHandling.ShowAndLogErrorHandlerAsync($"Unexpected fatal unhandled error{msg}:{Constants.NewLine}", ex);
+            var text = $"Unexpected fatal unhandled error{msg}:";
 
-            task.Wait(_exceptionLoggingWaitMilliSeconds);
+            Logging.LogError(text, ex);
 
-            task = Logging.LogAsync(0, _exceptionLoggingTerminateMessage);
-            task.Wait(_exceptionLoggingWaitMilliSeconds);
+            if (e.IsTerminating)
+                Logging.LogError(_exceptionLoggingTerminateMessage);
+
+            try
+            {
+                var details = ex?.Message ?? e.ExceptionObject?.ToString() ?? "(no details)";
+
+                MessageBox.Show($"{text}{Constants.NewLine}{Constants.NewLine}{details}{Constants.NewLine}{Constants.NewLine}"
+                    + "The details are in the LyricsFinder error log.", "LyricsFinder", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            catch (Exception)
+            {
+                // Nothing more can be done; the error is already logged.
+            }
+        }
+
+
+        /// <summary>
+        /// Handles the UnobservedTaskException event of the TaskScheduler.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="UnobservedTaskExceptionEventArgs"/> instance containing the event data.</param>
+        /// <remarks>
+        /// Raised when a faulted task that nobody awaited is garbage collected, often long after the fault,
+        /// so the error is only logged, not shown.
+        /// </remarks>
+        private static void TaskScheduler_UnobservedTaskException(object sender, UnobservedTaskExceptionEventArgs e)
+        {
+            Logging.LogError("Unobserved error in a background task:", e.Exception);
+            e.SetObserved();
         }
 
 

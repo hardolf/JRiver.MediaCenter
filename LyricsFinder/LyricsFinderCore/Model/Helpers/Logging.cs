@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -85,6 +86,27 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
             if (_log.IsErrorEnabled)
                 await Task.Run(() => _log.Error(msg, exception));
+        }
+
+
+        /// <summary>
+        /// Logs the error message synchronously.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <param name="exception">The exception, if any.</param>
+        /// <remarks>
+        /// For the last-chance exception handlers, where awaiting is impossible or could deadlock.
+        /// </remarks>
+        public static void LogError(string message, Exception exception = null)
+        {
+            if ((_log == null) || !_log.IsErrorEnabled) return;
+
+            var msg = (message ?? string.Empty).Trim();
+
+            if (exception == null)
+                _log.Error(msg);
+            else
+                _log.Error(msg, exception);
         }
 
 

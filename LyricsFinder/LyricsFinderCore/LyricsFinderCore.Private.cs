@@ -39,11 +39,12 @@ namespace MediaCenter.LyricsFinder
         private const int _maxLyricToolTipLines = 40;
         private const int _mcStatusIntervalNormal = 300; // milliseconds
         private const int _mcStatusIntervalError = 5000; // milliseconds
-        private const int _exceptionLoggingWaitMilliSeconds = 1000;
 
         private const string _menuNameDelim = "_";
         private const string _zeroErrorMessage = "The operation completed successfully";
-        private readonly string _exceptionLoggingTerminateMessage = "The application may have been terminated." + Constants.NewLine;
+        private static readonly string _exceptionLoggingTerminateMessage = "The application is being terminated." + Constants.NewLine;
+
+        private static int _globalExceptionHandlersRegistered; // 0 or 1, set once with Interlocked
 
         private bool _isConnectedToMc = false;
         private readonly bool _isDesignTime = false;
