@@ -95,8 +95,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <value>
         ///   <c>true</c> if the configuration file have been used; otherwise, <c>false</c>.
         /// </value>
+        /// <remarks>
+        /// Per service: it used to be static, shared by all services, and only worked because the services
+        /// are initialized one at a time.
+        /// </remarks>
         [XmlIgnore]
-        public static bool IsConfigurationFileUsed { get; set; } = false;
+        public bool IsConfigurationFileUsed { get; set; } = false;
 
         /// <summary>
         /// Gets a list of the found lyric texts.
