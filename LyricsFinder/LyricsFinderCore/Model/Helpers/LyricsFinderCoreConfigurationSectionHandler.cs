@@ -1,8 +1,8 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Configuration;
-using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -31,10 +31,10 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
 
         /// <summary>
-        /// Gets the Media Center MCWS service password.
+        /// Gets the local data file path, as written in the configuration file.
         /// </summary>
         /// <returns>
-        /// The Media Center MCWS service password.
+        /// The local data file path, environment variables not expanded.
         /// </returns>
         public static string LocalAppDataFile => Instance?.Settings[_localAppDataFilePropertyName]?.Value ?? string.Empty;
 
@@ -49,13 +49,6 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         {
             get
             {
-                // Get calling method name
-                var stackTrace = new StackTrace();
-                var callingMethod = stackTrace.GetFrame(1).GetMethod().Name;
-
-                if (!callingMethod.Contains(nameof(LocalAppDataFile)))
-                    IsUsed = true;
-
                 // Get the configuration section handler fom file only once
                 if (_configurationSection == null)
                 {
@@ -87,27 +80,6 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                 return _configurationSection;
             }
         }
-
-        /// <summary>
-        /// Gets or sets a value indicating whether this instance have been used.
-        /// </summary>
-        /// <value>
-        ///   <c>true</c> if this instance have been; otherwise, <c>false</c>.
-        /// </value>
-        public static bool IsUsed { get; set; } = false;
-
-
-        /// <summary>
-        /// Checks if this handler have been used and if not, delete the config file.
-        /// </summary>
-        public static void CheckUse()
-        {
-            if (!IsUsed)
-            {
-                // Delete the config file
-            }
-        }
-
 
         /// <summary>
         /// Initializes the LyricsFinder private configuration handler.
