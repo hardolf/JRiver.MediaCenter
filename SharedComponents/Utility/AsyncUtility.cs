@@ -17,6 +17,9 @@ namespace MediaCenter.SharedComponents
 
         private const int _sharingViolationHResult = unchecked((int)0x80070020); // ERROR_SHARING_VIOLATION
 
+        private static readonly Random _random = new Random();
+        private static readonly object _randomLock = new object();
+
         // These delegates enables asynchronous calls for setting
         // the control properties.
 
@@ -190,17 +193,42 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Gets a randomized number of milliseconds, based on the standard delay.
+        /// </summary>
+        /// <param name="standardDelay">The standard delay in milliseconds; zero or negative gives no delay.</param>
+        /// <returns>The randomized delay in milliseconds.</returns>
+        /// <remarks>
+        /// <para>
+        /// Half of the standard delay is randomized, e.g. if standard delay is 4000 ms, the final delay may be somewhere between 2000 and 5999 ms.
+        /// </para>
+        /// <para>
+        /// One shared <see cref="Random"/> is used: on .NET Framework a new instance is seeded from the system clock,
+        /// so parallel searches starting within the same clock tick would all get the same delay.
+        /// <see cref="Random"/> is not thread-safe, hence the lock.
+        /// </para>
+        /// </remarks>
+        public static int GetRandomizedDelay(int standardDelay)
+        {
+            var standard = Math.Max(0, standardDelay);
+
+            lock (_randomLock)
+            {
+                return _random.Next(standard / 2, (int)(standard * 1.5));
+            }
+        }
+
+
+        /// <summary>
         /// Waits for a randomized number of milliseconds, based on the standard delay.
         /// </summary>
-        /// <param name="standardDelay">The standard delay in milliseconds.</param>
+        /// <param name="standardDelay">The standard delay in milliseconds; zero or negative gives no delay.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <remarks>
-        /// Half of the standard delay is randomized, e.g. if standard delay is 4000 ms, the final delay may be somewhere between 2000 and 5999 ms.
+        /// See <see cref="GetRandomizedDelay(int)"/> for how the delay is randomized.
         /// </remarks>
         public static async Task RandomizedDelayAsync(int standardDelay, CancellationToken cancellationToken = default)
         {
-            var rand = new Random();
-            var delay = rand.Next(standardDelay / 2, (int)(standardDelay * 1.5));
+            var delay = GetRandomizedDelay(standardDelay);
 
             await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
         }

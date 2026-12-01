@@ -281,6 +281,43 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             Assert.AreEqual(1, attempts);
         }
 
+
+        [TestMethod]
+        public void GetRandomizedDelay_StaysWithinHalfToOneAndAHalfOfTheStandardDelay()
+        {
+            const int standardDelay = 4000;
+
+            for (var i = 0; i < 1000; i++)
+            {
+                var delay = AsyncUtility.GetRandomizedDelay(standardDelay);
+
+                Assert.IsTrue((delay >= standardDelay / 2) && (delay < standardDelay * 3 / 2), $"Delay {delay} is out of range.");
+            }
+        }
+
+
+        [TestMethod]
+        public void GetRandomizedDelay_WithZeroOrNegativeStandardDelay_ReturnsZero()
+        {
+            Assert.AreEqual(0, AsyncUtility.GetRandomizedDelay(0));
+            Assert.AreEqual(0, AsyncUtility.GetRandomizedDelay(-1));
+            Assert.AreEqual(0, AsyncUtility.GetRandomizedDelay(int.MinValue));
+        }
+
+
+        [TestMethod]
+        public void GetRandomizedDelay_CalledInQuickSuccession_DoesNotRepeatTheSameValue()
+        {
+            // Report section 5.12: a new Random per call was seeded from the clock, so calls within
+            // the same clock tick - as in a parallel search - all got the same delay.
+            var delays = new HashSet<int>();
+
+            for (var i = 0; i < 100; i++)
+                delays.Add(AsyncUtility.GetRandomizedDelay(4000));
+
+            Assert.IsTrue(delays.Count > 1, "All 100 delays were identical.");
+        }
+
     }
 
 }
