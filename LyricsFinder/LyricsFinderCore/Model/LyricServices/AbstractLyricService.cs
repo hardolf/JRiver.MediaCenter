@@ -611,7 +611,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             LastSearchStart = DateTime.Now;
             LastSearchStop = LastSearchStart;
 
-            var ret = await ProcessAsync(mcItem, cancellationToken, isGetAll);
+            var ret = await ProcessAsync(mcItem, cancellationToken, isGetAll)
+                ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
 
             // If failed search and still active, retry with any parenthesized text removed
             if (IsActive
@@ -620,7 +621,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             {
                 var mcItemClone = mcItem.CloneAndRemoveParenthesizedText();
 
-                ret = await ProcessAsync(mcItemClone, cancellationToken, isGetAll);
+                ret = await ProcessAsync(mcItemClone, cancellationToken, isGetAll)
+                    ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
             }
 
             LastSearchStop = DateTime.Now;
