@@ -369,7 +369,7 @@ namespace MediaCenter.LyricsFinder
                 await Logging.LogAsync(_progressPercentage, "Preparing load of local data...", true);
                 dataFile = Path.GetFullPath(Environment.ExpandEnvironmentVariables(LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile));
                 DataDirectory = Path.GetDirectoryName(dataFile);
-                tmpFile = Path.Combine(DataDirectory, dataFile + ".tmp");
+                tmpFile = dataFile + ".tmp";
 
                 // Try to create the data folder if necessary
                 await Logging.LogAsync(_progressPercentage, $"Testing if local data directory \"{DataDirectory}\" is present, else creating it...", true);
