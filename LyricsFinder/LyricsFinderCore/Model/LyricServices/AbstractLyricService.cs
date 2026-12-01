@@ -34,10 +34,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
     public abstract class AbstractLyricService : ILyricService
     {
 
-        // Instantiate a Singleton of the Semaphore with a value of 1. 
-        // This means that only 1 thread can be granted access at a time. 
-        // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-        private static readonly SemaphoreSlim _semaphoreSlim = new SemaphoreSlim(1, 1);
+        // Guards this instance's counters. Per instance, as it protects instance fields only; it used to be a
+        // static semaphore that made every service and clone wait for each other. A plain lock suffices, as no
+        // await happens while it is held.
+        private readonly object _counterLock = new object();
 
 
         /**********************/
@@ -513,22 +513,17 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// Increments the hit counters.
         /// </summary>
         /// <param name="count">The count.</param>
-        public virtual async Task IncrementHitCountersAsync(int count = 1)
+        public virtual Task IncrementHitCountersAsync(int count = 1)
         {
-            // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-            await _semaphoreSlim.WaitAsync();
-
-            try
+            lock (_counterLock)
             {
                 HitCountToday += count;
                 HitCountTotal += count;
 
                 CreateDisplayProperties();
             }
-            finally
-            {
-                _semaphoreSlim.Release();
-            }
+
+            return Task.CompletedTask;
         }
 
 
@@ -536,12 +531,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// Increments the request counters.
         /// </summary>
         /// <param name="count">The count.</param>
-        public virtual async Task IncrementRequestCountersAsync(int count = 1)
+        public virtual Task IncrementRequestCountersAsync(int count = 1)
         {
-            // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-            await _semaphoreSlim.WaitAsync();
-
-            try
+            lock (_counterLock)
             {
                 LastRequest = DateTime.Now;
                 RequestCountToday += count;
@@ -549,10 +541,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 CreateDisplayProperties();
             }
-            finally
-            {
-                _semaphoreSlim.Release();
-            }
+
+            return Task.CompletedTask;
         }
 
 
@@ -760,44 +750,34 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <summary>
         /// Resets the today counters.
         /// </summary>
-        public virtual async Task ResetTodayCountersAsync()
+        public virtual Task ResetTodayCountersAsync()
         {
-            // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-            await _semaphoreSlim.WaitAsync();
-
-            try
+            lock (_counterLock)
             {
                 HitCountToday = 0;
                 RequestCountToday = 0;
 
                 CreateDisplayProperties();
             }
-            finally
-            {
-                _semaphoreSlim.Release();
-            }
+
+            return Task.CompletedTask;
         }
 
 
         /// <summary>
         /// Resets the total counters.
         /// </summary>
-        public virtual async Task ResetTotalCountersAsync()
+        public virtual Task ResetTotalCountersAsync()
         {
-            // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
-            await _semaphoreSlim.WaitAsync();
-
-            try
+            lock (_counterLock)
             {
                 HitCountTotal = 0;
                 RequestCountTotal = 0;
 
                 CreateDisplayProperties();
             }
-            finally
-            {
-                _semaphoreSlim.Release();
-            }
+
+            return Task.CompletedTask;
         }
 
 
