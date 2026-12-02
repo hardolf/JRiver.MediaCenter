@@ -27,9 +27,10 @@ The LyricsFinder is expected to be compatible with future versions of JRiver Med
 
 Current lyrics services
 -----------------------
-Apiseeds Lyrics API          : https://apiseeds.com (Account required, no other restrictions)
 AZLyrics                     : https://www.azlyrics.com (No restrictions, but best suited to manual searches, otherwise risk of temporary IP address banning)
+CajunLyrics                  : https://www.cajunlyrics.com/ (No restrictions)
 Chart Lyrics                 : http://www.chartlyrics.com (No restrictions)
+Lololyrics                   : http://api.lololyrics.com/ (No restrictions)
 Musixmatch                   : https://www.musixmatch.com (Account required, max. 2.000 free requests per day for 30% of the lyrics text, paid plans for full lyrics)
 STANDS4 Network Lyrics.com   : https://www.lyrics.com (Account required, max. 100 free requests per day)
 

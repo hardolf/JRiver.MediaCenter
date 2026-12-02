@@ -57,6 +57,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
+    <None Include="ReadMe - Developer.txt" />
+    <None Include="ReadMe - Release.txt" />
     <None Include="GitHubDownloads.xlsm" />
     <None Include="packages.config" />
   </ItemGroup>
@@ -78,9 +80,6 @@
     <Content Include="JRiver MediaCenter\Web Service Interface - JRiverWiki_files\load_002.css" />
     <Content Include="JRiver MediaCenter\Web Service Interface - JRiverWiki_files\load_002.php" />
     <Content Include="JRiver MediaCenter\Web Service Interface - JRiverWiki_files\poweredby_mediawiki_88x31.png" />
-    <Content Include="ReadMe - Developer.txt">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
     <Content Include="ReadMe.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
@@ -104,7 +103,7 @@ md "%25_ddir%25\%25_mdir%25"
 
 xcopy /e /i /v /y "..\..\%25_mdir%25\*.*" "%25_ddir%25\%25_mdir%25\"
 copy "ReadMe.txt" "%25_tdir%25\"
-copy "ReadMe*.*" "%25_ddir%25\"
+copy "ReadMe.txt" "%25_ddir%25\"
 copy "ReleaseNotes*.*" "%25_tdir%25\"
 copy "ReleaseNotes*.*" "%25_ddir%25\"
 </PostBuildEvent>

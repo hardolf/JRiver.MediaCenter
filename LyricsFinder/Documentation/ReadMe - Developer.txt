@@ -23,7 +23,7 @@ Features
 Prerequisites
 -------------
 JRiver Media Center 23 or newer, with enabled REST Web service (MCWS).
-Microsoft .NET 4.6.1 or newer.
+Microsoft .NET Framework 4.8.
 
 
 Compatibility
@@ -34,15 +34,16 @@ The plugin should also be compatible with future versions of JRiver Media Center
 
 Development environment
 -----------------------
-Microsoft Visual Studio 2017, 2019, ..., minimum Community edition, C#
-Inno Setup Compiler 6.0.2 (only needed for changes of the setup program, e.g. if a new Media Center version is installed)
+Microsoft Visual Studio 2026 or newer, minimum Community edition, C#
+Inno Setup Compiler 6.7 or newer (needed for the release build, which compiles Setup.exe)
 
 
 Current lyrics services
 -----------------------
-Apiseeds Lyrics API          : https://apiseeds.com (Account required, no other restrictions)
 AZLyrics                     : https://www.azlyrics.com (No restrictions, but best suited to manual searches, otherwise risk of temporary IP address banning)
+CajunLyrics                  : https://www.cajunlyrics.com/ (No restrictions)
 Chart Lyrics                 : http://www.chartlyrics.com (No restrictions)
+Lololyrics                   : http://api.lololyrics.com/ (No restrictions)
 Musixmatch                   : https://www.musixmatch.com (Account required, max. 2.000 free requests per day for 30% of the lyrics text, paid plans for full lyrics)
 STANDS4 Network Lyrics.com   : https://www.lyrics.com (Account required, max. 100 free requests per day)
 
@@ -62,13 +63,18 @@ MessageInspection            : Utility module for SOAP message inspections.
 Utility                      : General utility module.
 
 
-Release and installation, development
--------------------------------------
+Installation, development
+-------------------------
 - Clone the repository (https://github.com/hardolf/JRiver.MediaCenter/) to your own work folder
 - Continue in your own work folder:
 - Rebuild the LyricsFinder solution using : ...\LyricsFinder\Installation\BuildRelease.cmd (will run elevated)
 - End user installation program           : ...\LyricsFinder\Installation\Release\Setup.zip
 - Developer installation on own PC        : ...\LyricsFinder\Installation\Output\Setup.exe (will run elevated)
+
+
+Release and Publish
+-------------------
+The steps for building, signing and publishing a release on GitHub are described in "ReadMe - Release.txt" in this folder.
 
 
 Installation notes

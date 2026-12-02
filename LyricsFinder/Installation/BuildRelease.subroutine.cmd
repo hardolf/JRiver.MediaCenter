@@ -13,20 +13,17 @@ set _my_name=%~n0
 set _exit_code=0
 set _cmd=MSBuild.exe ..\..\LyricsFinder.sln -property:Configuration=Release -t:Clean,Build
 set _out_file=BuildRelease.txt
-set _vs_versions=2017 2019 2022 2026
-set _vs_net_var_start1=D:\Program Files (x86)\Microsoft Visual Studio
-set _vs_net_var_start2=D:\Program Files\Microsoft Visual Studio
-set _vs_net_var_end=Community\Common7\Tools\VsDevCmd.bat
+set _vswhere=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
 set _vs_net_var=
 echo.
 
-:check x86
-for %%v in (%_vs_versions%) do if exist "%_vs_net_var_start1%\%%v\%_vs_net_var_end%" set _vs_net_var=%_vs_net_var_start1%\%%v\%_vs_net_var_end%
-if exist "%_vs_net_var%" goto :run
-
-:check x64
-for %%v in (%_vs_versions%) do if exist "%_vs_net_var_start2%\%%v\%_vs_net_var_end%" set _vs_net_var=%_vs_net_var_start2%\%%v\%_vs_net_var_end%
+:find_vs
+rem VS 2026 and later install to a version-number folder (e.g. "18"), so ask vswhere instead of guessing paths.
+rem Prerelease (Insiders/Preview) installations are skipped, as vswhere does without -prerelease.
+if not exist "%_vswhere%" goto :no_vs
+for /f "usebackq delims=" %%p in (`"%_vswhere%" -latest -products * -requires Microsoft.Component.MSBuild -property installationPath`) do set _vs_net_var=%%p\Common7\Tools\VsDevCmd.bat
 if not exist "%_vs_net_var%" goto :no_vs
+echo Using "%_vs_net_var%"
 
 :run
 pushd "%_my_dir%"
@@ -36,7 +33,7 @@ call :execute
 
 :end
 rem endlocal is not used
-del /q %_out_file%
+if exist %_out_file% del /q %_out_file%
 echo.
 if %_exit_code% equ 0 (
     echo %_my_name% succeeded.
@@ -68,7 +65,7 @@ rem -----------------------
 :no_vs
 rem -----------------------
 echo.
-echo Microsoft Visual Studio (%_vs_versions%) is not installed on this machine!
+echo Microsoft Visual Studio with MSBuild not found on this machine!
 set _exit_code=1
 goto :end
 rem -----------------------
