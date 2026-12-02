@@ -1,4 +1,5 @@
-﻿using MediaCenter.McWs;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using MediaCenter.McWs;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -244,6 +245,74 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             base.GetObjectData(info, context);
 
             info.AddValue(nameof(RequestUri), RequestUri);
+        }
+
+    }
+
+
+
+    /// <summary>
+    /// Exception is thrown when the lyric service is blocked by the site's bot protection, e.g. an AWS WAF or
+    /// Cloudflare challenge that LyricsFinder cannot answer.
+    /// </summary>
+    /// <seealso cref="System.Exception" />
+    [ComVisible(false)]
+    [Serializable]
+    public class LyricServiceBlockedException : LyricServiceBaseException
+    {
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LyricServiceBlockedException" /> class.
+        /// </summary>
+        public LyricServiceBlockedException()
+            : base()
+        {
+        }
+
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LyricServiceBlockedException"/> class.
+        /// </summary>
+        /// <param name="info">The <see cref="System.Runtime.Serialization.SerializationInfo" /> that holds the serialized object data about the exception being thrown.</param>
+        /// <param name="context">The <see cref="System.Runtime.Serialization.StreamingContext" /> that contains contextual information about the source or destination.</param>
+        protected LyricServiceBlockedException(SerializationInfo info, StreamingContext context)
+            : base(info, context)
+        {
+        }
+
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LyricServiceBlockedException"/> class.
+        /// </summary>
+        /// <param name="message">The message that describes the error.</param>
+        public LyricServiceBlockedException(string message)
+            : base(message)
+        {
+        }
+
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LyricServiceBlockedException"/> class.
+        /// </summary>
+        /// <param name="message">The error message that explains the reason for the exception.</param>
+        /// <param name="innerException">The exception that is the cause of the current exception, or a null reference (<see langword="Nothing" /> in Visual Basic) if no inner exception is specified.</param>
+        public LyricServiceBlockedException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="LyricServiceBlockedException" /> class.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <param name="isGetAll">if set to <c>true</c> [is get all].</param>
+        /// <param name="credit">The credit.</param>
+        /// <param name="mcItem">The mc item.</param>
+        /// <param name="innerException">The exception that is the cause of the current exception, or a null reference (<see langword="Nothing" /> in Visual Basic) if no inner exception is specified.</param>
+        public LyricServiceBlockedException(string message, bool isGetAll, CreditType credit, McMplItem mcItem, Exception innerException)
+                    : base(message, isGetAll, credit, mcItem, innerException)
+        {
         }
 
     }

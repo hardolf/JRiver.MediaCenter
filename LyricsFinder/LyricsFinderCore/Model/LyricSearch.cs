@@ -173,11 +173,19 @@ namespace MediaCenter.LyricsFinder.Model
         /// </summary>
         /// <param name="task">The search task of the service clone.</param>
         /// <returns>The message of the error that made the service disable itself, or a generic text.</returns>
+        /// <remarks>
+        /// The services wrap their errors in a "process failed for ..." exception, so the innermost lyric service
+        /// exception in the chain is used: that is the one telling why, e.g. a quota or a bot protection block.
+        /// </remarks>
         private static string SuspensionReason(Task<AbstractLyricService> task)
         {
-            var ret = (task?.IsFaulted ?? false)
-                ? task.Exception?.InnerException?.Message?.Trim()
+            var error = (task?.IsFaulted ?? false)
+                ? task.Exception?.InnerException
                 : null;
+            var cause = (error == null)
+                ? null
+                : new[] { error }.Concat(error.InnerExceptionChain()).OfType<LyricServiceBaseException>().LastOrDefault() ?? error;
+            var ret = cause?.Message?.Trim();
 
             return ret.IsNullOrEmptyTrimmed()
                 ? "The service suspended itself after an error."

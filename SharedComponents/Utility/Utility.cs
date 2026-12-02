@@ -539,6 +539,46 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Throws if the response is a bot protection challenge instead of the real response.
+        /// </summary>
+        /// <param name="response">The response.</param>
+        /// <param name="requestUrl">The request URL, shown redacted in the message.</param>
+        /// <exception cref="HttpBotChallengeException">The response is an AWS WAF or Cloudflare challenge, or an empty 202 response.</exception>
+        /// <remarks>
+        /// <para>An empty 202 is counted as a challenge, because that is how AWS WAF answers a client that does not
+        /// ask for HTML; see section 9.7 of the architecture report. A 202 with content and no challenge header
+        /// passes, as it may be a valid response.</para>
+        /// <para>The response content is buffered by SendAsync, so reading it here does not consume it.</para>
+        /// </remarks>
+        private static async Task ThrowIfBotChallengeAsync(HttpResponseMessage response, Uri requestUrl)
+        {
+            string protection = null;
+
+            if (response.Headers.Contains("x-amzn-waf-action"))
+                protection = "AWS WAF";
+            else if (response.Headers.TryGetValues("cf-mitigated", out var values)
+                && values.Any(v => v.Trim().Equals("challenge", StringComparison.OrdinalIgnoreCase)))
+                protection = "Cloudflare";
+            else if (response.StatusCode == HttpStatusCode.Accepted)
+            {
+                var body = (response.Content == null)
+                    ? Array.Empty<byte>()
+                    : await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+
+                if (body.Length == 0)
+                    protection = "unidentified";
+            }
+
+            if (protection == null) return;
+
+            throw new HttpBotChallengeException(
+                $"The service answered with a bot protection challenge ({protection}, HTTP {(int)response.StatusCode}) "
+                + $"instead of a response. Request: \"{requestUrl.RedactQuery()}\".",
+                response.StatusCode, protection);
+        }
+
+
+        /// <summary>
         /// Sends the GET request and reads the response content.
         /// </summary>
         /// <typeparam name="T">The type of the content.</typeparam>
@@ -554,6 +594,7 @@ namespace MediaCenter.SharedComponents
         /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".
         /// or
         /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl.RedactQuery()}\".</exception>
+        /// <exception cref="HttpBotChallengeException">The service answered with a bot protection challenge.</exception>
         /// <exception cref="OperationCanceledException">The <c>cancellationToken</c> was canceled.</exception>
         private static async Task<T> HttpGetAsync<T>(Uri requestUrl, string userName, string password, int timeoutMilliSeconds, CancellationToken cancellationToken, Func<HttpContent, Task<T>> readContent)
         {
@@ -570,10 +611,17 @@ namespace MediaCenter.SharedComponents
                     // SendAsync buffers the whole response by default, so the token also covers reading the content
                     using (var response = await client.SendAsync(request, timeoutSource.Token).ConfigureAwait(false))
                     {
+                        // Before the status check: a challenge may come with a success status such as 202
+                        await ThrowIfBotChallengeAsync(response, requestUrl).ConfigureAwait(false);
+
                         response.EnsureSuccessStatusCode();
 
                         return await readContent(response.Content).ConfigureAwait(false);
                     }
+                }
+                catch (HttpBotChallengeException)
+                {
+                    throw; // Already describes the failure, and the callers look for its type
                 }
                 catch (HttpRequestException ex)
                 {

@@ -108,14 +108,16 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                 if (innerEx is LyricServiceCommunicationException ex1)
                 {
                     sb.Append($"A lyric service request failed during lyrics search ");
-                    sb.Append($"for Artist \"{ex1.McItem?.Artist}\",  Album \"{ex1.McItem?.Album}\" and Song \"{ex1.McItem?.Name}\", ");
+                    if (ex1.McItem != null)
+                        sb.Append($"for Artist \"{ex1.McItem.Artist}\",  Album \"{ex1.McItem.Album}\" and Song \"{ex1.McItem.Name}\", ");
                     sb.Append($"request: \"{ex1.RequestUri.RedactQuery()}\", ");
                     sb.Append($"error: {msg}");
                 }
                 else if (innerEx is LyricServiceBaseException ex2)
                 {
                     sb.Append($"The lyric service failed during lyrics search ");
-                    sb.Append($"for Artist \"{ex2.McItem?.Artist}\",  Album \"{ex2.McItem?.Album}\" and Song \"{ex2.McItem?.Name}\", ");
+                    if (ex2.McItem != null) // Null when the error is raised below the song level, e.g. a bot protection block
+                        sb.Append($"for Artist \"{ex2.McItem.Artist}\",  Album \"{ex2.McItem.Album}\" and Song \"{ex2.McItem.Name}\", ");
                     sb.Append($"error: {msg}");
                 }
                 else

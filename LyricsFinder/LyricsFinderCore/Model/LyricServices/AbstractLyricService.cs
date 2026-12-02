@@ -499,6 +499,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// which URL-encodes every query value; never interpolate artist, album or title into a query string.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Response text from lyric service.</returns>
+        /// <exception cref="LyricServiceBlockedException">The site's bot protection answered with a challenge; the service is stopped.</exception>
         /// <remarks>We use a central routine here, so that the request counters may be properly updated.</remarks>
         protected virtual async Task<string> HttpGetStringAsync(Uri requestUri, CancellationToken cancellationToken)
         {
@@ -512,6 +513,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             try
             {
                 ret = await SharedComponents.Utility.HttpGetStringAsync(requestUri, timeoutMilliSeconds: TimeoutMilliSeconds, cancellationToken: cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpBotChallengeException ex)
+            {
+                // Every further request would meet the same challenge, so the service stops itself; on a search
+                // clone, LyricSearch turns that into a suspension for the rest of the session.
+                IsActive = false;
+
+                throw new LyricServiceBlockedException(Constants.NewLine
+                    + $"Lyric service \"{Credit.ServiceName}\" is blocked by the site's bot protection ({ex.Protection} challenge, HTTP {(int)ex.StatusCode}). " + Constants.NewLine
+                    + "LyricsFinder cannot answer such a challenge. " + Constants.NewLine
+                    + "The service is suspended for the rest of this session; it can be resumed in the lyric service form.",
+                    false, Credit, null, ex);
             }
             finally
             {

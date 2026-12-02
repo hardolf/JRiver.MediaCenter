@@ -171,14 +171,63 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         }
 
 
+        // A bot protection challenge (section 9.7 of the architecture report) must not pass as an empty, valid
+        // response. An empty 202 used to be returned as an empty string; it is now reported as a challenge.
         [TestMethod]
-        public async Task HttpGetStringAsync_202WithEmptyBody_ReturnsEmptyString()
+        public async Task HttpGetStringAsync_202WithEmptyBody_ThrowsBotChallenge()
         {
             using (var server = new LoopbackServer(_ => HttpResponse("202 Accepted")))
             {
+                var ex = await ExceptionFrom(() => server.Uri.HttpGetStringAsync());
+
+                Assert.IsInstanceOfType(ex, typeof(HttpBotChallengeException));
+                Assert.AreEqual(HttpStatusCode.Accepted, ((HttpBotChallengeException)ex).StatusCode);
+                Assert.AreEqual("unidentified", ((HttpBotChallengeException)ex).Protection);
+            }
+        }
+
+
+        [TestMethod]
+        public async Task HttpGetStringAsync_AwsWafChallenge_ThrowsBotChallenge()
+        {
+            var body = Encoding.UTF8.GetBytes("<html>In order to continue, we need to verify that you're not a robot.</html>");
+
+            using (var server = new LoopbackServer(_ => HttpResponse("202 Accepted", body, "x-amzn-waf-action: challenge\r\n")))
+            {
+                var ex = await ExceptionFrom(() => server.Uri.HttpGetStringAsync());
+
+                Assert.IsInstanceOfType(ex, typeof(HttpBotChallengeException));
+                Assert.AreEqual("AWS WAF", ((HttpBotChallengeException)ex).Protection);
+            }
+        }
+
+
+        [TestMethod]
+        public async Task HttpGetStringAsync_CloudflareChallenge_ThrowsBotChallenge()
+        {
+            // Cloudflare sends its challenge with an error status, which must not end up as a plain HTTP error
+            var body = Encoding.UTF8.GetBytes("<html>Just a moment...</html>");
+
+            using (var server = new LoopbackServer(_ => HttpResponse("403 Forbidden", body, "cf-mitigated: challenge\r\n")))
+            {
+                var ex = await ExceptionFrom(() => server.Uri.HttpGetStringAsync());
+
+                Assert.IsInstanceOfType(ex, typeof(HttpBotChallengeException));
+                Assert.AreEqual(HttpStatusCode.Forbidden, ((HttpBotChallengeException)ex).StatusCode);
+                Assert.AreEqual("Cloudflare", ((HttpBotChallengeException)ex).Protection);
+            }
+        }
+
+
+        [TestMethod]
+        public async Task HttpGetStringAsync_202WithContent_ReturnsBody()
+        {
+            // Without a challenge header, a 202 with content may be a valid response
+            using (var server = new LoopbackServer(_ => HttpResponse("202 Accepted", Encoding.UTF8.GetBytes("queued"))))
+            {
                 var ret = await server.Uri.HttpGetStringAsync();
 
-                Assert.AreEqual(string.Empty, ret);
+                Assert.AreEqual("queued", ret);
             }
         }
 
