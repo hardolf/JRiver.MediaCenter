@@ -14,7 +14,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("Hardolf")]
 [assembly: AssemblyProduct("LyricsFinder for JRiver Media Center")]
-[assembly: AssemblyCopyright("Copyright © Hardolf  2019")]
+[assembly: AssemblyCopyright("Copyright © Hardolf 2018-2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 

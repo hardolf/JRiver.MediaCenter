@@ -2,15 +2,38 @@
 ; SEE THE DOCUMENTATION FOR DETAILS ON CREATING INNO SETUP SCRIPT FILES:
 ; http://www.jrsoftware.org/isdl.php
 
+; Version and copyright come from the built LyricsFinderCore.dll, i.e. from SharedAssemblyInfo.cs.
+#define DllPath "Build\Plugin\LyricsFinderCore.dll"
+#if !FileExists(AddBackslash(SourcePath) + DllPath)
+  #error LyricsFinderCore.dll not found in Build\Plugin - build the solution first
+#endif
+#define VerMajor
+#define VerMinor
+#define VerRev
+#define VerBuild
+#expr GetVersionComponents(AddBackslash(SourcePath) + DllPath, VerMajor, VerMinor, VerRev, VerBuild)
+#define AppVer Str(VerMajor) + "." + Str(VerMinor) + "." + Str(VerRev)
+#define AppCopyrightText GetStringFileInfo(AddBackslash(SourcePath) + DllPath, "LegalCopyright")
+
+; Code signing is a manual release step (Certum SimplySign must be running), so it is off by default.
+; Release build: see "LyricsFinder\Documentation\ReadMe - Release.txt", section 3.
+; Only our own binaries are signed; third-party DLLs keep their publishers' signatures (or none).
+#ifdef Sign
+  #define SignFlag "signonce"
+#else
+  #define SignFlag ""
+#endif
+
 [Setup]
 AlwaysShowDirOnReadyPage=yes
 ;ArchitecturesInstallIn64BitMode=x64
+AppCopyright={#AppCopyrightText}
 AppName=LyricsFinder for JRiver Media Center
 AppPublisher=Hardolf
 AppPublisherURL=www.hardolf.dk
 AppSupportURL=www.hardolf.dk
 AppUpdatesURL=www.hardolf.dk
-AppVersion=1.0.0
+AppVersion={#AppVer}
 Compression=lzma2/max
 DefaultDirName={commonpf32}\MediaCenter LyricsFinder
 DefaultGroupName=MediaCenter LyricsFinder
@@ -23,17 +46,37 @@ OutputDir=Output
 ShowLanguageDialog=no
 SolidCompression=yes
 UsePreviousAppDir=no
+VersionInfoCopyright={#AppCopyrightText}
+VersionInfoVersion={#VerMajor}.{#VerMinor}.{#VerRev}.{#VerBuild}
+#ifdef Sign
+SignTool=certum
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
-Source: "Build\Plugin\*";                            DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Components: plugin
-Source: "Build\Standalone\*";                        DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Components:        standalone
-Source: "Build\LyricServices\*";                     DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Components: plugin standalone
-Source: "Build\LyricServices\MessageInspection.*";   DestDir: "{app}\..\..";           Flags: ignoreversion recursesubdirs createallsubdirs;   Components: plugin standalone
-Source: "..\Documentation\Build\*";                  DestDir: "{app}\Documentation";   Flags: ignoreversion recursesubdirs createallsubdirs;   Components: documentation
+; Our own binaries come first, one entry each so they can be signed; the wildcard entries exclude them.
+#define OwnBinaries "LyricsFinder*.dll,LyricsFinderExe.exe,McWsProxy.dll,Utility.dll,MessageInspection.dll,*Service.dll"
+Source: "Build\Plugin\LyricsFinder*.dll";              DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin
+Source: "Build\Plugin\McWsProxy.dll";                  DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin
+Source: "Build\Plugin\Utility.dll";                    DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin
+Source: "Build\Plugin\*";                              DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Excludes: "{#OwnBinaries}";   Components: plugin
+Source: "Build\Standalone\LyricsFinder*.dll";          DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components:        standalone
+Source: "Build\Standalone\LyricsFinderExe.exe";        DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components:        standalone
+Source: "Build\Standalone\McWsProxy.dll";              DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components:        standalone
+Source: "Build\Standalone\Utility.dll";                DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components:        standalone
+Source: "Build\Standalone\*";                          DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Excludes: "{#OwnBinaries}";   Components:        standalone
+Source: "Build\LyricServices\*Service.dll";            DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin standalone
+Source: "Build\LyricServices\MessageInspection.dll";   DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin standalone
+Source: "Build\LyricServices\Utility.dll";             DestDir: "{app}";                 Flags: ignoreversion {#SignFlag};   Components: plugin standalone
+Source: "Build\LyricServices\*";                       DestDir: "{app}";                 Flags: ignoreversion recursesubdirs createallsubdirs;   Excludes: "{#OwnBinaries}";   Components: plugin standalone
+; MC loads MessageInspection from its own program folder, which is {app}\..\.. only for the plug-in.
+; For a stand-alone-only install {app} is the default directory, and {app}\..\.. is the root of the drive.
+Source: "Build\LyricServices\MessageInspection.dll";   DestDir: "{app}\..\..";           Flags: ignoreversion {#SignFlag};   Components: plugin
+Source: "..\Documentation\Build\*";                    DestDir: "{app}\Documentation";   Flags: ignoreversion recursesubdirs createallsubdirs;   Components: documentation
 
 [Icons]
 Name: "{group}\Documentation";                                     Filename: "https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder";   Components: plugin standalone
@@ -44,18 +87,18 @@ Name: "{group}\{cm:UninstallProgram, Lyrics Finder}";              Filename: "{u
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder";                                                                                            Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: dword;  ValueName: "IVersion";   ValueData: "00000001";                         Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Company";    ValueData: "Hardolf";                          Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
-Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Version";    ValueData: "1.0.0";                            Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
+Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Version";    ValueData: "{#AppVer}";                        Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "URL";        ValueData: "www.hardolf.dk";                   Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
-Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Copyright";  ValueData: "Copyright (c) Hardolf 2019";       Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
+Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Copyright";  ValueData: "{#AppCopyrightText}";              Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: dword;  ValueName: "PluginMode"; ValueData: "00000001";                         Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 Root: HKLM32; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "ProdID";     ValueData: "MediaCenter.LyricsFinder.Plugin";  Flags: uninsdeletekey;   Components: plugin;  Check: IsMc32
 
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder";                                                                                            Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: dword;  ValueName: "IVersion";   ValueData: "00000001";                         Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Company";    ValueData: "Hardolf";                          Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
-Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Version";    ValueData: "1.0.0";                            Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
+Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Version";    ValueData: "{#AppVer}";                        Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "URL";        ValueData: "www.hardolf.dk";                   Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
-Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Copyright";  ValueData: "Copyright (c) Hardolf 2019";       Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
+Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "Copyright";  ValueData: "{#AppCopyrightText}";              Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: dword;  ValueName: "PluginMode"; ValueData: "00000001";                         Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 Root: HKLM64; Subkey: "SOFTWARE\J. River\Media Center {code:GetMcVersion}\Plugins\Interface\LyricsFinder"; ValueType: string; ValueName: "ProdID";     ValueData: "MediaCenter.LyricsFinder.Plugin";  Flags: uninsdeletekey;   Components: plugin;  Check: IsMc64
 
@@ -93,8 +136,11 @@ const
 var
   InstallDir: String;
   McInstDirs: TArrayOfString;
-  McInstVersions: TArrayOfString;
+  McInstVersions: TArrayOfString;  // Display text, e.g. "35 (32-bit)"
+  McInstNumbers: TArrayOfString;   // Version number only, e.g. "35"
+  McInstIs64: array of Boolean;
   McVersion: String;
+  McIs64: Boolean;
   McVersionPage: TInputOptionWizardPage;
 
 procedure FindInstalledMcVersions(Is64: Boolean);
@@ -126,10 +172,12 @@ begin
       StartPos := Pos(LowerCase(SearchKey), LowerCase(SubKeyName));
       if StartPos > 0 then begin
         Text := Copy(SubKeyName, StartPos, Length(SubKeyName) - StartPos + 1);
-        Version := Copy(SubKeyName, StartPos + SearchKeyVersionPos, Length(SubKeyName) - StartPos - SearchKeyVersionPos + 1) + ' (' + ArchitectureName + ')';
+        Version := Copy(SubKeyName, StartPos + SearchKeyVersionPos, Length(SubKeyName) - StartPos - SearchKeyVersionPos + 1);
         AIdx := GetArrayLength(McInstDirs);
         SetArrayLength(McInstDirs, AIdx + 1);
         SetArrayLength(McInstVersions, AIdx + 1);
+        SetArrayLength(McInstNumbers, AIdx + 1);
+        SetArrayLength(McInstIs64, AIdx + 1);
 
         if (Is64) then RegValueOK := RegQueryStringValue(HKLM64, MainSubKey + '\' + SubKeyName, PathValueName, Path)
         else RegValueOK := RegQueryStringValue(HKLM32, MainSubKey + '\' + SubKeyName, PathValueName, Path);
@@ -137,7 +185,9 @@ begin
         if RegValueOK then begin
           if Copy(Path, Length(Path), 1) = '\' then Delete(Path, Length(Path), 1);
           McInstDirs[AIdx] := Path;
-          McInstVersions[AIdx] := Version;
+          McInstVersions[AIdx] := Version + ' (' + ArchitectureName + ')';
+          McInstNumbers[AIdx] := Version;
+          McInstIs64[AIdx] := Is64;
         end
         else begin
           MsgBox(Format('Installed Media Center path value not found in %s registry: "%s\%s\%s"', [ArchitectureName, RootKeyName, MainSubKey + '\' + SubKeyName, PathValueName]), mbError, MB_OK);
@@ -162,7 +212,9 @@ end;
 
 function InitializeSetup(): Boolean;
 begin
-  McVersion := '24';
+  // Used when the version page is skipped (stand-alone only): register Core for the OS bitness.
+  McVersion := '';
+  McIs64 := IsWin64;
   FindAllInstalledMcVersions();
 
   if GetArrayLength(McInstDirs) < 1 then begin
@@ -197,12 +249,12 @@ end;
 
 function IsMc32(): Boolean;
 begin
-  Result := Pos('32-bit', LowerCase(McVersion)) > 0;
+  Result := not McIs64;
 end;
 
 function IsMc64(): Boolean;
 begin
-  Result := not IsMc32();
+  Result := McIs64;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -213,7 +265,8 @@ begin
   if CurPageID = McVersionPage.ID then begin
     for Idx := 0 to GetArrayLength(McInstVersions) - 1 do begin
       if McVersionPage.Values[Idx] = True then begin
-        McVersion := Copy(McInstVersions[Idx], 1, 2);
+        McVersion := McInstNumbers[Idx];
+        McIs64 := McInstIs64[Idx];
         InstallDir := Format('%s\%s', [McInstDirs[Idx], SubFolder]);
       end;
     end;
