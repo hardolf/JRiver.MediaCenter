@@ -49,8 +49,8 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
   - [9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)](#91-counters-are-maintained-incorrectly-in-lyricsearch-medium-new) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30**</span>
   - [9.2 Three independent daily-reset rules (low, new)](#92-three-independent-daily-reset-rules-low-new)
   - [9.3 `DailyQuota` is never seeded from `App.config` (low, new)](#93-dailyquota-is-never-seeded-from-appconfig-low-new)
-  - [9.4 `IsConfigurationFileUsed` is `static` (low, new)](#94-isconfigurationfileused-is-static-low-new)
-  - [9.5 Raw interpolation still lives in the lyric services (medium)](#95-raw-interpolation-still-lives-in-the-lyric-services-medium)
+  - [9.4 `IsConfigurationFileUsed` is `static` (low, new)](#94-isconfigurationfileused-is-static-low-new) <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01**</span>
+  - [9.5 Raw interpolation still lives in the lyric services (medium)](#95-raw-interpolation-still-lives-in-the-lyric-services-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02**</span>
   - [9.6 Still open from sections 5 and 6](#96-still-open-from-sections-5-and-6)
   - [9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)](#97-stands4-sits-behind-an-aws-waf-challenge--the-app-gets-202-and-an-empty-body-high-new)
   - [9.8 Found and fixed during the smoke test of §5.3 and §5.7 (2026-11-29)](#98-found-and-fixed-during-the-smoke-test-of-53-and-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
@@ -612,7 +612,7 @@ of "changes are not saved", but I have not verified which fields actually differ
 | Topic | Assessment |
 |---|---|
 | **MCWS password in cleartext** | `MainDataType.McWsPassword` is an `[XmlElement]` and is stored unencrypted in `LyricsFinder.xml` under `Documents`. The same goes for the Stands4 `Token`/`UserId` and the MusiXmatch token. Consider DPAPI (`ProtectedData`) or Windows Credential Manager. |
-| **Token in the query string** | `McWsToken` is sent as `?Token=…` on every URL. Against `localhost` the exposure is limited, but tokens end up in log files: `HttpGetStringAsync` embeds the full URL in its exception messages, which are written to `LyricsFinder.*.error.log`. |
+| **Token in the query string** | `McWsToken` is sent as `?Token=…` on every URL. Against `localhost` the exposure is limited, but tokens end up in log files: `HttpGetStringAsync` embeds the full URL in its exception messages, which are written to `LyricsFinder.*.error.log`. <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02.**</span> `Utility.RedactQuery()` replaces the value of `apikey`, `token`, `tokenid` and `uid` with `***` in every failure and timeout message from the HTTP layer (2026-11-29). The last two gaps were closed 2026-12-02: an MCWS URL that cannot be built, and an MCWS response that cannot be read as XML — it is now quoted with at most 500 characters and the token masked. The token in the URL itself is unchanged; MCWS requires it. |
 | **`Assembly.LoadFrom` on every `*.dll`** | Any DLL placed in the program folder is loaded and instantiated. The folder is `Program Files` and requires admin rights, so this is not an acute vulnerability — but there is no strong-name or signature validation of "plug-ins". |
 | **`.snk` files in the repo** | The strong-name keys are committed. Strong naming is not a security boundary, but anyone can now sign assemblies with the same identity. |
 | **XXE** | Handled correctly — `XmlResolver = null` is set consistently in `McMplResponse`, `McPlayListsResponse` and `LyricsFinderDataType`. |
@@ -633,6 +633,11 @@ of "changes are not saved", but I have not verified which fields actually differ
   redirects `Newtonsoft.Json` to `12.0.0.0`, while `packages.config` has 13.0.4 (assembly
   version `13.0.0.0`). Likewise for `System.Buffers` (`4.0.3.0` vs. package 4.6.1) and
   `System.Numerics.Vectors`. Can produce a `FileLoadException` at runtime.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> `Newtonsoft.Json` now redirects to `13.0.0.0`,
+  `System.Buffers`/`System.Numerics.Vectors` are removed in Core and Exe, and
+  `System.Collections.Immutable` is raised to `11.0.0.0` in the test project and the service configs.
+  *Correction:* "can produce a `FileLoadException`" was overstated — the redirects matched no
+  referenced assembly version and therefore had no effect.
 * **Fixed 2026-11-08.** `LyricServices\PostBuild.cmd` now fails the build when a source file is missing or `xcopy` fails. `MediaCenter.sln` has been replaced by `Visualizations.sln`. **Superseded 2026-11-29:** `PostBuild.cmd` has been removed; the `LyricsFinderCore` post-build event now puts the shared files in `Installation\Build\LyricServices`, so every file has one writer.
 * **No CI.** `.github/` contains only `ISSUE_TEMPLATE` and `dependabot.yml`. No workflows. Hermetic tests are the
   prerequisite; the plan is in §6.2.
@@ -658,19 +663,28 @@ of "changes are not saved", but I have not verified which fields actually differ
   `LyricsFinderCoreConfigurationSectionHandler.Instance` builds a `new StackTrace()` and reads
   `GetFrame(1).GetMethod().Name` on **every** access, to work out who is calling. Expensive,
   and unreliable as soon as the JIT inlines.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> Removed together with `IsUsed` and `CheckUse`:
+  the only caller is `LocalAppDataFile`, nothing read `IsUsed`, and `CheckUse` was empty.
 * **`Utility.GetLinkerTime`** reads the PE header timestamp. With deterministic builds
   (`<Deterministic>true</Deterministic>` in `McWsProxy`; the Roslyn default) that field is a
   hash, not a date — so the function yields meaningless "build times".
 * **`RandomizedDelayAsync`** creates `new Random()` per call. On .NET Framework it is seeded
   from the system clock, so concurrent calls within the same tick get an **identical** delay —
   which defeats the whole purpose of spreading requests out to avoid rate limiting.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> One shared, locked `Random` through the new
+  `AsyncUtility.GetRandomizedDelay`, covered by tests. A negative delay now means no delay.
 * **`AbstractLyricService._semaphoreSlim` is `static`.** Counters for **all** services are
   serialized through one global semaphore, even though the lock only protects instance fields.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> Each instance has its own plain `lock`; nothing
+  is awaited while it is held, and the methods keep their `Task` signatures.
 * **`AbstractLyricService.ProcessAsyncWrapper`** accesses `ret.LyricResult` without a null
   check — an override returning `null` yields an NRE.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> A guard now throws an `InvalidOperationException`
+  naming the service. No current service returns `null`.
 * **`InitLocalDataAsync`**: `Path.Combine(DataDirectory, dataFile + ".tmp")` where `dataFile`
   is already an absolute path. It works, because `Combine` ignores the first argument when the
   second is rooted, but it is unintentional and confusing.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> The file name is now built without `Path.Combine`; same file, same name.
 * **Dead code.** `LyricServices.Old/` (ApiseedsService, LyricWikiService) is in no solution.
   `McPlayControlForm.cs` (411 lines) sits in the Core folder but is **not** listed in
   `LyricsFinderCore.csproj` and is therefore never compiled. `MjpCreator` is out of service.
@@ -687,6 +701,14 @@ of "changes are not saved", but I have not verified which fields actually differ
   conventional, but `LyricsFinderExe/Program.cs` installs **neither**
   `Application.ThreadException` nor `AppDomain.UnhandledException`. An exception escaping an
   `async void` handler closes the program without a log entry.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> *Correction:* the handlers existed — they were
+  installed in the `LyricsFinderCore` constructor, not in `Program.cs`. The real problem was that they
+  were added per instance and never removed, also in the Visual Studio designer, and that
+  `ThreadException` blocked the UI thread on an error handler that itself needed that thread, so the
+  dialog only appeared after a one-second timeout. They are now registered statically once per process
+  and skipped in the designer; `ThreadException` awaits, `UnhandledException` logs synchronously and
+  shows a plain `MessageBox`, and faulted fire-and-forget tasks are logged through
+  `TaskScheduler.UnobservedTaskException`.
 
 ---
 
@@ -935,7 +957,7 @@ Delete `LyricsFinder.xml` to reset to factory settings — the services are recr
 
 ## 9. Outstanding
 
-Status as of 2026-11-30. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 and §5.9 are fixed and tested against a running Media Center, and §5.6 is fixed and covered by unit tests. §9.1, §9.8 and §9.9 are resolved as well. What follows is what is left, including three things that only surfaced while doing the
+Status as of 2026-12-02. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 and §5.9 are fixed and tested against a running Media Center, and §5.6 is fixed and covered by unit tests. §9.1, §9.4, §9.5, §9.8 and §9.9 are resolved as well, the code part of §9.7 is in place, and several items in §5.10–§5.12 are fixed, see §9.6. What follows is what is left, including three things that only surfaced while doing the
 fixing.
 
 ### 9.1 Counters are maintained incorrectly in `LyricSearch` (medium, new)
@@ -989,6 +1011,8 @@ in the service form displays the value.
 
 ### 9.4 `IsConfigurationFileUsed` is `static` (low, new)
 
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-12-01.**</span> The flag is now an instance property, so every service has its own. It is still `[XmlIgnore]`, so the data file is unchanged.
+
 `AbstractLyricService.cs:98` declares it `public static bool`, yet it is assigned per instance in
 `RefreshServiceSettingsAsync` (`:632`) and read as instance state at `:639` and in
 `Stands4Service.cs:417` after the `base` call. Every service therefore shares one flag. It works
@@ -996,6 +1020,10 @@ only because `InitLyricServicesAsync` (`LyricsFinderCore.Private.cs:452-457`) wa
 sequentially and each override reads the flag immediately afterwards.
 
 ### 9.5 Raw interpolation still lives in the lyric services (medium)
+
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02.**</span> The new `Utility.BuildRequestUri(baseUrl, (name, value)…)` builds the whole request URL and URL-encodes every name and value; values are formatted with `InvariantCulture`, and a `null` value is left out. All five services that build their own URLs use it, and the doc comment on `AbstractLyricService.HttpGetStringAsync` points new services to it. Covered by tests in `UtilityTests`.
+>
+> Correction: it was five services, not four. `AZLyricsService` set `ub.Query = $"q={…}"`, and `UriBuilder.Query` escapes neither `&` nor `#` — "Simon & Garfunkel" was searched as "Simon ".
 
 §5.4 fixed `McRestService.CreateRequestUrl`, but the four services that build their own URLs —
 `CajunLyricsService`, `LololyricsService`, `MusiXmatchService` and `Stands4Service` — still
@@ -1007,12 +1035,18 @@ interpolate artist, album and title straight into the query string. `UrlEncoded(
 | Item | Topic | Note |
 |---|---|---|
 | §5.5 | Threading model holds by accident | Unchanged |
-| §5.10 | Security | Password and tokens are still cleartext in the data file |
-| §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08; the rest stands |
-| §5.12 | Other code smells | Only the `Serialize.cs` comment is gone; the rest stands |
+| §5.10 | Security | Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file |
+| §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08, binding redirects fixed 2026-12-01. The `Setup.iss` items go into 1.4.0; the rest stands |
+| §5.12 | Other code smells | Fixed 2026-12-01: the `StackTrace` getter, `Random` per call, the static semaphore, the null check in `ProcessAsyncWrapper`, `Path.Combine` and the exception handlers. Splitting the Core, `GetLinkerTime`, dead code, generated files and exception discipline stand |
 | §6 | Test gaps | `LyricsFinder.Tests` now covers parts of `Utility` and `AsyncUtility`. `Serialize` and `CreateRequestUrl` still have no safety net. The plan is consolidated in §6.2 |
 
 ### 9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)
+
+> <span style="color:#0A6E85">**&#10004; Code part fixed 2026-12-02.**</span> `Utility.HttpGetAsync` now recognises a bot challenge before the status check — the `x-amzn-waf-action` header (AWS WAF), `cf-mitigated: challenge` (Cloudflare) or an empty 202 response — and throws the new `HttpBotChallengeException`. `AbstractLyricService.HttpGetStringAsync` turns it into a `LyricServiceBlockedException` with a readable message and stops the clone, so the search suspends the service for the rest of the session. This covers every service without code of its own. Covered by tests in `HttpCancellationTests`.
+>
+> A suspension's reason is now also the innermost lyric service error in the chain rather than the services' "process failed for …" wrapper — quota errors included.
+>
+> The block itself is unchanged: only STANDS4 can lift it. The request has been sent, and the answer is pending.
 
 Found 2026-08-27 while smoke testing §5.6, on "Enya — Shepherd Moons — Angeles". The symptom was
 `ArgumentNullException: Value cannot be null. Parameter name: xml` from `Serialize.cs:232` by way of
@@ -1098,6 +1132,8 @@ is effectively out of order, whatever the code does.
 > The service form shows a suspended service unchecked and in grey text, with the reason as tooltip; ticking it resumes the service at once. Smoke-tested 2026-11-30.
 >
 > Two small things remain: the services' own error messages still say "disabled", and a quota overrun at startup (`RefreshServiceSettingsAsync`) still clears `IsActive` permanently — of no practical consequence today, because the Stands4 quota calculation is switched off.
+>
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02.**</span> Both small things. The messages now say the service is suspended for the rest of the session and can be resumed in the service form. The startup quota check is removed: it also threw an exception that aborted loading the services after it. The quota is already checked before every request, so an exhausted quota is reported at the first search and suspends the service there.
 
 When a service disables itself — the AZLyrics IP-ban page, the Stands4 quota, a Musixmatch failure
 status — `IsActive = false` is only set on the object in memory. `LyricSearch` reloads the data file

@@ -702,8 +702,8 @@ figcaption {
             <li><a href="#s9-1"><span class="toc-num">9.1</span><span>Tællerne vedligeholdes skævt i LyricSearch <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
             <li><a href="#s9-2"><span class="toc-num">9.2</span>Tre uafhængige regler for daglig nulstilling</a></li>
             <li><a href="#s9-3"><span class="toc-num">9.3</span>DailyQuota seedes aldrig fra App.config</a></li>
-            <li><a href="#s9-4"><span class="toc-num">9.4</span>IsConfigurationFileUsed er static</a></li>
-            <li><a href="#s9-5"><span class="toc-num">9.5</span>Rå interpolation lever stadig i lyric-tjenesterne</a></li>
+            <li><a href="#s9-4"><span class="toc-num">9.4</span><span>IsConfigurationFileUsed er static <span class="chip chip--done">Løst 2026-12-01</span></span></a></li>
+            <li><a href="#s9-5"><span class="toc-num">9.5</span><span>Rå interpolation lever stadig i lyric-tjenesterne <span class="chip chip--done">Løst 2026-12-02</span></span></a></li>
             <li><a href="#s9-6"><span class="toc-num">9.6</span>Stadig åbne fra afsnit 5 og 6</a></li>
             <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body</a></li>
             <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Fundet og rettet under røgtesten af &sect;5.3 og &sect;5.7 <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
@@ -1382,7 +1382,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
             </tr>
             <tr>
               <td><strong>Token i query-streng</strong></td>
-              <td><code>McWsToken</code> sendes som <code>?Token=…</code> i hver URL. Mod localhost er eksponeringen begrænset, men tokens havner i logfiler: <code>HttpGetStringAsync</code> indlejrer den fulde URL i sine exception-beskeder, som skrives til <code>LyricsFinder.*.error.log</code>.</td>
+              <td><code>McWsToken</code> sendes som <code>?Token=…</code> i hver URL. Mod localhost er eksponeringen begrænset, men tokens havner i logfiler: <code>HttpGetStringAsync</code> indlejrer den fulde URL i sine exception-beskeder, som skrives til <code>LyricsFinder.*.error.log</code>. <span class="chip chip--done">Løst 2026-12-02</span> <code>Utility.RedactQuery()</code> erstatter værdien af <code>apikey</code>, <code>token</code>, <code>tokenid</code> og <code>uid</code> med <code>***</code> i alle fejl- og timeout-beskeder fra HTTP-laget (2026-11-29). De sidste to huller lukket 2026-12-02: en MCWS-URL der ikke kan bygges, og et MCWS-svar der ikke kan læses som XML — det citeres nu med højst 500 tegn og maskeret token. Selve token’et i URL’en er uændret, det kræver MCWS.</td>
             </tr>
             <tr>
               <td><strong><code>Assembly.LoadFrom</code> på alle <code>*.dll</code></strong></td>
@@ -1418,7 +1418,12 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>LyricsFinderCore/App.config</code> redirect'er <code>Newtonsoft.Json</code> til
           <code>12.0.0.0</code>, mens <code>packages.config</code> har 13.0.4 (assembly-version
           <code>13.0.0.0</code>). Tilsvarende for <code>System.Buffers</code> og
-          <code>System.Numerics.Vectors</code>. Kan give <code>FileLoadException</code> ved runtime.</li>
+          <code>System.Numerics.Vectors</code>. Kan give <code>FileLoadException</code> ved runtime.
+          <span class="chip chip--done">Rettet 2026-12-01</span> <code>Newtonsoft.Json</code> redirect’er nu til <code>13.0.0.0</code>,
+          <code>System.Buffers</code>/<code>System.Numerics.Vectors</code> er fjernet i Core og Exe, og
+          <code>System.Collections.Immutable</code> er hævet til <code>11.0.0.0</code> i testprojektet og
+          service-konfigurationerne. <em>Præcisering:</em> “kan give <code>FileLoadException</code>” var
+          overdrevet — redirects matchede ingen refereret assembly-version og havde derfor ingen virkning.</li>
         <li><strong>Rettet 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> får nu buildet til at fejle, når en kildefil mangler eller <code>xcopy</code> fejler. <code>MediaCenter.sln</code> er erstattet af <code>Visualizations.sln</code>. <strong>Afløst 2026-11-29:</strong> <code>PostBuild.cmd</code> er fjernet; <code>LyricsFinderCore</code>’s post-build-event lægger nu de fælles filer i <code>Installation\Build\LyricServices</code>, så hver fil har én skriver.</li>
         <li><strong>Ingen CI.</strong> <code>.github/</code> indeholder kun <code>ISSUE_TEMPLATE</code> og <code>dependabot.yml</code>.
           Hermetiske tests er forudsætningen; planen står i <a href="#s6-2">&sect;6.2</a>.</li>
@@ -1446,7 +1451,10 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong><code>StackTrace</code> i en property-getter.</strong>
           <code>LyricsFinderCoreConfigurationSectionHandler.Instance</code> laver
           <code>new StackTrace()</code> og <code>GetFrame(1).GetMethod().Name</code> ved <em>hvert</em>
-          opslag for at udlede hvem der kalder. Dyrt, og fejlbehæftet så snart JIT'en inliner.</li>
+          opslag for at udlede hvem der kalder. Dyrt, og fejlbehæftet så snart JIT'en inliner.
+          <span class="chip chip--done">Rettet 2026-12-01</span> Fjernet sammen med <code>IsUsed</code> og
+          <code>CheckUse</code>: den eneste kalder er <code>LocalAppDataFile</code>, intet læste
+          <code>IsUsed</code>, og <code>CheckUse</code> var tom.</li>
         <li><strong><code>Utility.GetLinkerTime</code></strong> læser PE-headerens tidsstempel. Med
           deterministiske builds (<code>&lt;Deterministic&gt;true&lt;/Deterministic&gt;</code> i
           <code>McWsProxy</code>; Roslyn-default) er feltet en hash, ikke en dato — funktionen giver
@@ -1454,16 +1462,25 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong><code>RandomizedDelayAsync</code></strong> laver <code>new Random()</code> pr. kald.
           På .NET Framework seedes den fra systemuret, så samtidige kald inden for samme tick får
           <em>identisk</em> forsinkelse — hvilket ophæver formålet: at sprede requests ud for ikke at
-          blive rate-limited.</li>
+          blive rate-limited. <span class="chip chip--done">Rettet 2026-12-01</span> Én delt, låst
+          <code>Random</code> via den nye <code>AsyncUtility.GetRandomizedDelay</code>, dækket af tests. En
+          negativ forsinkelse betyder nu ingen forsinkelse.</li>
         <li><strong><code>AbstractLyricService._semaphoreSlim</code> er <code>static</code>.</strong>
           Alle tællere for <em>alle</em> services serialiseres gennem én global semafor, selvom låsen
-          kun beskytter instans-felter.</li>
+          kun beskytter instans-felter. <span class="chip chip--done">Rettet 2026-12-01</span> Hver instans
+          har sin egen almindelige <code>lock</code>; der awaites ikke mens den holdes, og metoderne beholder
+          deres <code>Task</code>-signaturer.</li>
         <li><strong><code>ProcessAsyncWrapper</code></strong> tilgår <code>ret.LyricResult</code> uden
-          null-tjek — en override der returnerer <code>null</code> giver NRE.</li>
+          null-tjek — en override der returnerer <code>null</code> giver NRE.
+          <span class="chip chip--done">Rettet 2026-12-01</span> En vagt kaster nu en
+          <code>InvalidOperationException</code> der navngiver tjenesten. Ingen nuværende tjeneste returnerer
+          <code>null</code>.</li>
         <li><strong><code>InitLocalDataAsync</code></strong>:
           <code>Path.Combine(DataDirectory, dataFile + ".tmp")</code> hvor <code>dataFile</code>
           allerede er en absolut sti. Det virker, fordi <code>Combine</code> ignorerer første argument
-          når det andet er rooted, men det er utilsigtet og forvirrende.</li>
+          når det andet er rooted, men det er utilsigtet og forvirrende.
+          <span class="chip chip--done">Rettet 2026-12-01</span> Filnavnet bygges nu uden
+          <code>Path.Combine</code>; samme fil, samme navn.</li>
         <li><strong>Dødt kode.</strong> <code>LyricServices.Old/</code> er ikke i nogen solution.
           <code>McPlayControlForm.cs</code> (411 linjer) ligger i Core-mappen men står <em>ikke</em> i
           <code>LyricsFinderCore.csproj</code> og kompileres derfor ikke. <code>MjpCreator</code> er sat
@@ -1480,7 +1497,15 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           og dermed konventionelle, men <code>LyricsFinderExe/Program.cs</code> installerer
           <em>hverken</em> <code>Application.ThreadException</code> eller
           <code>AppDomain.UnhandledException</code>. En undtagelse der slipper ud af en
-          <code>async void</code>-handler lukker programmet uden log.</li>
+          <code>async void</code>-handler lukker programmet uden log.
+          <span class="chip chip--done">Rettet 2026-12-01</span> <em>Præcisering:</em> handlerne fandtes — de
+          blev installeret i <code>LyricsFinderCore</code>’s konstruktør, ikke i <code>Program.cs</code>. Det
+          egentlige problem var at de blev tilføjet pr. instans og aldrig fjernet, også i Visual
+          Studio-designeren, og at <code>ThreadException</code> blokerede UI-tråden på en fejlhandler der selv
+          skulle bruge den, så dialogen først kom efter et sekunds timeout. Nu registreres de statisk én gang
+          pr. proces og springes over i designeren; <code>ThreadException</code> awaiter,
+          <code>UnhandledException</code> logger synkront og viser en enkel <code>MessageBox</code>, og fejlede
+          fire-and-forget-tasks logges via <code>TaskScheduler.UnobservedTaskException</code>.</li>
       </ul>
     </section>
 
@@ -1725,9 +1750,9 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
     <!-- ============ 9 ============ -->
     <section id="s9">
       <div class="sec-head"><span class="num">09</span><h2>Udestående</h2></div>
-      <p class="lead">Status pr. 30. november 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-2">&sect;5.2</a>, <a href="#s5-3">&sect;5.3</a>,
+      <p class="lead">Status pr. 2. december 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-2">&sect;5.2</a>, <a href="#s5-3">&sect;5.3</a>,
       <a href="#s5-4">&sect;5.4</a>, <a href="#s5-7">&sect;5.7</a>, <a href="#s5-8">&sect;5.8</a> og <a href="#s5-9">&sect;5.9</a>
-      er rettet og testet mod en kørende Media Center, og <a href="#s5-6">&sect;5.6</a> er rettet og dækket af enhedstests. <a href="#s9-1">&sect;9.1</a>, <a href="#s9-8">&sect;9.8</a> og <a href="#s9-9">&sect;9.9</a> er også løst. Herunder står det der er tilbage, inklusive
+      er rettet og testet mod en kørende Media Center, og <a href="#s5-6">&sect;5.6</a> er rettet og dækket af enhedstests. <a href="#s9-1">&sect;9.1</a>, <a href="#s9-4">&sect;9.4</a>, <a href="#s9-5">&sect;9.5</a>, <a href="#s9-8">&sect;9.8</a> og <a href="#s9-9">&sect;9.9</a> er også løst, kodedelen af <a href="#s9-7">&sect;9.7</a> er på plads, og flere punkter i <a href="#s5-10">&sect;5.10</a>–<a href="#s5-12">&sect;5.12</a> er rettet, se <a href="#s9-6">&sect;9.6</a>. Herunder står det der er tilbage, inklusive
       de forhold der først dukkede op under rettearbejdet.</p>
 
       <div class="risk risk--md">
@@ -1801,7 +1826,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
       </div>
 
       <div class="risk risk--lo">
-        <h3 id="s9-4"><span class="hnum">9.4</span>IsConfigurationFileUsed er static <span class="chip chip--lo">Lav · ny</span></h3>
+        <h3 id="s9-4"><span class="hnum">9.4</span>IsConfigurationFileUsed er static <span class="chip chip--lo">Lav · ny</span> <span class="chip chip--done">Løst 2026-12-01</span></h3>
         <p><code>AbstractLyricService.cs:98</code> erklærer den <code>public static bool</code>, men
         den tildeles pr. instans i <code>RefreshServiceSettingsAsync</code>
         (<code>:632</code>) og læses som instanstilstand på <code>:639</code> og i
@@ -1810,10 +1835,13 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         (<code>LyricsFinderCore.Private.cs:452-457</code>) gennemløber dem sekventielt og hver
         override læser flaget umiddelbart efter. Den læser som en instans-property der er blevet
         <code>static</code> ved et uheld.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-12-01.</strong> Flaget er nu en instans-property, så hver tjeneste har sit eget. Det er stadig <code>[XmlIgnore]</code>, så datafilen er uændret.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s9-5"><span class="hnum">9.5</span>Rå interpolation lever stadig i lyric-tjenesterne <span class="chip chip--md">Medium</span></h3>
+        <h3 id="s9-5"><span class="hnum">9.5</span>Rå interpolation lever stadig i lyric-tjenesterne <span class="chip chip--md">Medium</span> <span class="chip chip--done">Løst 2026-12-02</span></h3>
         <p><a href="#s5-4">&sect;5.4</a> rettede <code>McRestService.CreateRequestUrl</code>, men de
         fire tjenester der selv bygger URL’er — <code>CajunLyricsService</code>,
         <code>LololyricsService</code>, <code>MusiXmatchService</code> og
@@ -1821,6 +1849,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         query-strengen. En sangtitel med <code>&amp;</code> eller <code>#</code> giver et forkert
         opslag. <code>UrlEncoded()</code> findes nu i
         <code>SharedComponents/Utility/Utility.cs</code> og kan bruges direkte.</p>
+        <div class="note note--done">
+          <p><strong>Løst 2026-12-02.</strong> Den nye <code>Utility.BuildRequestUri(baseUrl, (navn, værdi)…)</code> bygger hele request-URL’en og URL-encoder hvert navn og hver værdi; værdier formateres med <code>InvariantCulture</code>, og en <code>null</code>-værdi udelades. Alle fem tjenester der selv bygger URL’er bruger den, og doc-kommentaren på <code>AbstractLyricService.HttpGetStringAsync</code> peger nye tjenester derhen. Dækket af tests i <code>UtilityTests</code>.</p>
+          <p><strong>Præcisering:</strong> det var fem tjenester, ikke fire. <code>AZLyricsService</code> satte <code>ub.Query = $"q={…}"</code>, og <code>UriBuilder.Query</code> escaper hverken <code>&amp;</code> eller <code>#</code> — “Simon &amp; Garfunkel” blev søgt som “Simon ”.</p>
+        </div>
       </div>
 
       <h3 id="s9-6"><span class="hnum">9.6</span>Stadig åbne fra afsnit 5 og 6</h3>
@@ -1829,9 +1861,9 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
           <thead><tr><th>Punkt</th><th>Emne</th><th>Bemærkning</th></tr></thead>
           <tbody>
             <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Uændret</td></tr>
-            <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Password og tokens ligger stadig i klartekst i datafilen</td></tr>
-            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> er ryddet op 2026-11-08; resten står</td></tr>
-            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Kun kommentaren i <code>Serialize.cs</code> er væk; resten står</td></tr>
+            <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Tokens i logfiler er løst 2026-12-02. Password og tokens ligger stadig i klartekst i datafilen</td></tr>
+            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> ryddet op 2026-11-08, binding redirects rettet 2026-12-01. <code>Setup.iss</code>-punkterne tages med i 1.4.0; resten står</td></tr>
+            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Rettet 2026-12-01: <code>StackTrace</code>-getteren, <code>Random</code> pr. kald, den statiske semafor, null-tjekket i <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> og exception-handlerne. Opdeling af Core, <code>GetLinkerTime</code>, dødt kode, genererede filer og undtagelsesdisciplin står</td></tr>
             <tr><td class="mono"><a href="#s6">&sect;6</a></td><td>Testhuller</td><td><code>LyricsFinder.Tests</code> dækker nu dele af <code>Utility</code> og <code>AsyncUtility</code>. <code>Serialize</code> og <code>CreateRequestUrl</code> har stadig intet sikkerhedsnet. Planen er samlet i <a href="#s6-2">&sect;6.2</a></td></tr>
           </tbody>
         </table>
@@ -1905,6 +1937,11 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           og bede dem undtage <code>services/v2/</code>-endpointet fra WAF-reglen. Indtil da er
           tjenesten reelt ude af drift, uanset hvad koden gør.</p>
         </div>
+        <div class="note note--done">
+          <p><strong>Kodedelen løst 2026-12-02.</strong> <code>Utility.HttpGetAsync</code> genkender nu en bot-challenge før statustjekket — headeren <code>x-amzn-waf-action</code> (AWS WAF), <code>cf-mitigated: challenge</code> (Cloudflare) eller et tomt 202-svar — og kaster den nye <code>HttpBotChallengeException</code>. <code>AbstractLyricService.HttpGetStringAsync</code> gør den til en <code>LyricServiceBlockedException</code> med en læsbar besked og slår klonen fra, så søgningen suspenderer tjenesten for resten af sessionen. Det gælder alle tjenester uden egen kode. Dækket af tests i <code>HttpCancellationTests</code>.</p>
+          <p>Suspensionens årsag er samtidig blevet den inderste lyric-service-fejl i kæden i stedet for tjenesternes “process failed for …”-indpakning — det gælder også kvotefejl.</p>
+          <p>Selve blokeringen er uændret: den kan kun STANDS4 fjerne. Henvendelsen er sendt, og svaret afventes.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1940,12 +1977,13 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           <p>Præcisering: opførslen holdt kun ved et tilfælde. <code>LyricSearch</code> satte <code>IsActive = false</code> på Core’ens levende tjeneste, og enhver senere gemning af den levende model — Save, lukning af LyricForm, service-formularen, ændret kolonnebredde — skrev den til filen. Nu sættes i stedet den nye <code>[XmlIgnore] SuspendedReason</code> (<code>IsSuspended</code> er afledt af den), og <code>ActiveLyricServices</code> udelukker suspenderede tjenester; <code>IsActive</code> er alene brugerens eget valg. Datafilens skema er uændret.</p>
           <p>Service-formularen viser en suspenderet tjeneste uden flueben og med grå tekst, med årsagen som tooltip; et flueben genoptager den med det samme. Røgtestet 2026-11-30.</p>
           <p>Tilbage står to småting: tjenesternes egne fejlbeskeder siger stadig “disabled”, og en kvoteoverskridelse ved opstart (<code>RefreshServiceSettingsAsync</code>) slår stadig <code>IsActive</code> permanent fra — i dag uden praktisk betydning, fordi Stands4’s kvoteberegning er slået fra.</p>
+          <p><strong>Rettet 2026-12-02.</strong> Begge småting. Beskederne siger nu at tjenesten er suspenderet for resten af sessionen og kan genoptages i service-formularen. Kvotetjekket ved opstart er fjernet: det kastede også en undtagelse, der afbrød indlæsningen af de efterfølgende tjenester. Kvoten tjekkes allerede før hver request, så en opbrugt kvote meldes ved første søgning og suspenderer tjenesten dér.</p>
         </div>
       </div>
 
       <p class="colophon">
         Gennemgang af <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25. august 2026<br>
-        Statusopdateret 30. november 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet, og &sect;9.1, &sect;9.8 og &sect;9.9 er løst. Tekstversion: <code>docs/solution-overview.da.md</code><br>
+        Statusopdateret 2. december 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet, og &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 og &sect;9.9 er løst. Tekstversion: <code>docs/solution-overview.da.md</code><br>
         English version: <a href="https://claude.ai/code/artifact/71d2a395-d46f-4d90-adfc-6c866dfe501f">solution-overview.en</a>
       </p>
     </section>

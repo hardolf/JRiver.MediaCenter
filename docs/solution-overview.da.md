@@ -49,8 +49,8 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-11-2
   - [9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)](#91-tællerne-vedligeholdes-skævt-i-lyricsearch-medium-ny) <span style="color:#0A6E85">**&#10004; Løst 2026-11-30**</span>
   - [9.2 Tre uafhængige regler for daglig nulstilling (lav, ny)](#92-tre-uafhængige-regler-for-daglig-nulstilling-lav-ny)
   - [9.3 `DailyQuota` seedes aldrig fra `App.config` (lav, ny)](#93-dailyquota-seedes-aldrig-fra-appconfig-lav-ny)
-  - [9.4 `IsConfigurationFileUsed` er `static` (lav, ny)](#94-isconfigurationfileused-er-static-lav-ny)
-  - [9.5 Rå interpolation lever stadig i lyric-tjenesterne (medium)](#95-rå-interpolation-lever-stadig-i-lyric-tjenesterne-medium)
+  - [9.4 `IsConfigurationFileUsed` er `static` (lav, ny)](#94-isconfigurationfileused-er-static-lav-ny) <span style="color:#0A6E85">**&#10004; Løst 2026-12-01**</span>
+  - [9.5 Rå interpolation lever stadig i lyric-tjenesterne (medium)](#95-rå-interpolation-lever-stadig-i-lyric-tjenesterne-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-12-02**</span>
   - [9.6 Stadig åbne fra afsnit 5 og 6](#96-stadig-åbne-fra-afsnit-5-og-6)
   - [9.7 STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body (høj, ny)](#97-stands4-ligger-bag-en-aws-waf-challenge--appen-får-202-og-tom-body-høj-ny)
   - [9.8 Fundet og rettet under røgtesten af §5.3 og §5.7 (2026-11-29)](#98-fundet-og-rettet-under-røgtesten-af-53-og-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
@@ -609,7 +609,7 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
 | Emne | Vurdering |
 |---|---|
 | **MCWS-password i klartekst** | `MainDataType.McWsPassword` er `[XmlElement]` og gemmes ukrypteret i `LyricsFinder.xml` under `Documents`. Samme gælder Stands4-`Token`/`UserId` og MusiXmatch-token. Overvej DPAPI (`ProtectedData`) eller Windows Credential Manager. |
-| **Token i query-streng** | `McWsToken` sendes som `?Token=…` i hver URL. Mod `localhost` er eksponeringen begrænset, men tokens havner i logfiler: `HttpGetStringAsync` indlejrer den fulde URL i sine exception-beskeder, som skrives til `LyricsFinder.*.error.log`. |
+| **Token i query-streng** | `McWsToken` sendes som `?Token=…` i hver URL. Mod `localhost` er eksponeringen begrænset, men tokens havner i logfiler: `HttpGetStringAsync` indlejrer den fulde URL i sine exception-beskeder, som skrives til `LyricsFinder.*.error.log`. <span style="color:#0A6E85">**&#10004; Løst 2026-12-02.**</span> `Utility.RedactQuery()` erstatter værdien af `apikey`, `token`, `tokenid` og `uid` med `***` i alle fejl- og timeout-beskeder fra HTTP-laget (2026-11-29). De sidste to huller lukket 2026-12-02: en MCWS-URL der ikke kan bygges, og et MCWS-svar der ikke kan læses som XML — det citeres nu med højst 500 tegn og maskeret token. Selve token'et i URL'en er uændret, det kræver MCWS. |
 | **`Assembly.LoadFrom` på alle `*.dll`** | Enhver DLL lagt i programmappen bliver indlæst og instantieret. Mappen er `Program Files` (adminrettigheder krævet), så det er ikke en akut sårbarhed, men der er ingen strong-name- eller signaturvalidering af "plugins". |
 | **`.snk`-filer i repoet** | Strong-name-nøglerne er committet. Strong naming er ikke en sikkerhedsgrænse, men enhver kan nu signere assemblies med samme identitet. |
 | **XXE** | Håndteret korrekt — `XmlResolver = null` er sat konsekvent i `McMplResponse`, `McPlayListsResponse` og `LyricsFinderDataType`. |
@@ -630,6 +630,11 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
   redirect'er `Newtonsoft.Json` til `12.0.0.0`, mens `packages.config` har 13.0.4
   (assembly-version `13.0.0.0`). Tilsvarende for `System.Buffers` (`4.0.3.0` vs. pakke 4.6.1)
   og `System.Numerics.Vectors`. Kan give `FileLoadException` ved runtime.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> `Newtonsoft.Json` redirect'er nu til `13.0.0.0`,
+  `System.Buffers`/`System.Numerics.Vectors` er fjernet i Core og Exe, og `System.Collections.Immutable`
+  er hævet til `11.0.0.0` i testprojektet og service-konfigurationerne. *Præcisering:* "kan give
+  `FileLoadException`" var overdrevet — redirects matchede ingen refereret assembly-version og havde
+  derfor ingen virkning.
 * **Rettet 2026-11-08.** `LyricServices\PostBuild.cmd` får nu buildet til at fejle, når en kildefil mangler eller `xcopy` fejler. `MediaCenter.sln` er erstattet af `Visualizations.sln`. **Afløst 2026-11-29:** `PostBuild.cmd` er fjernet; `LyricsFinderCore`'s post-build-event lægger nu de fælles filer i `Installation\Build\LyricServices`, så hver fil har én skriver.
 * **Ingen CI.** `.github/` indeholder kun `ISSUE_TEMPLATE` og `dependabot.yml`. Ingen workflows. Hermetiske tests
   er forudsætningen; planen står i §6.2.
@@ -654,19 +659,28 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
 * **`StackTrace` i en property-getter.** `LyricsFinderCoreConfigurationSectionHandler.Instance`
   laver `new StackTrace()` og `GetFrame(1).GetMethod().Name` ved **hvert** opslag, for at
   udlede hvem der kalder. Dyrt, og fejlbehæftet så snart JIT'en inliner.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> Fjernet sammen med `IsUsed` og `CheckUse`:
+  den eneste kalder er `LocalAppDataFile`, intet læste `IsUsed`, og `CheckUse` var tom.
 * **`Utility.GetLinkerTime`** læser PE-headerens tidsstempel. Med deterministiske builds
   (`<Deterministic>true</Deterministic>` i `McWsProxy`; Roslyn-default) er feltet en hash,
   ikke en dato — funktionen giver meningsløse "build-tidspunkter".
 * **`RandomizedDelayAsync`** laver `new Random()` pr. kald. På .NET Framework seedes den fra
   systemuret, så samtidige kald inden for samme tick får **identisk** forsinkelse — hvilket
   ophæver formålet (at sprede requests ud for ikke at blive rate-limited).
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> Én delt, låst `Random` via den nye
+  `AsyncUtility.GetRandomizedDelay`, dækket af tests. En negativ forsinkelse betyder nu ingen forsinkelse.
 * **`AbstractLyricService._semaphoreSlim` er `static`.** Alle tællere for **alle** services
   serialiseres gennem én global semafor, selvom låsen kun beskytter instans-felter.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> Hver instans har sin egen almindelige `lock`;
+  der awaites ikke mens den holdes, og metoderne beholder deres `Task`-signaturer.
 * **`AbstractLyricService.ProcessAsyncWrapper`** kalder `ret.LyricResult` uden null-tjek —
   en override der returnerer `null` giver NRE.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> En vagt kaster nu en `InvalidOperationException`
+  der navngiver tjenesten. Ingen nuværende tjeneste returnerer `null`.
 * **`InitLocalDataAsync`**: `Path.Combine(DataDirectory, dataFile + ".tmp")` hvor `dataFile`
   allerede er en absolut sti. Det virker (Combine ignorerer første argument når det andet er
   rooted), men det er utilsigtet og forvirrende.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> Filnavnet bygges nu uden `Path.Combine`; samme fil, samme navn.
 * **Dødt kode.** `LyricServices.Old/` (ApiseedsService, LyricWikiService) er ikke i nogen
   solution. `McPlayControlForm.cs` (411 linjer) ligger i Core-mappen men står **ikke** i
   `LyricsFinderCore.csproj` og kompileres derfor ikke. `MjpCreator` er sat ud af drift.
@@ -683,6 +697,13 @@ ikke gemt", men jeg har ikke verificeret hvilke felter der reelt afviger.
   `LyricsFinderExe/Program.cs` installerer **hverken** `Application.ThreadException` eller
   `AppDomain.UnhandledException`. En undtagelse der slipper ud af en `async void`-handler
   lukker programmet uden log.
+  <span style="color:#0A6E85">**&#10004; Rettet 2026-12-01.**</span> *Præcisering:* handlerne fandtes — de blev
+  installeret i `LyricsFinderCore`'s konstruktør, ikke i `Program.cs`. Det egentlige problem var at de
+  blev tilføjet pr. instans og aldrig fjernet, også i Visual Studio-designeren, og at `ThreadException`
+  blokerede UI-tråden på en fejlhandler der selv skulle bruge den, så dialogen først kom efter et
+  sekunds timeout. Nu registreres de statisk én gang pr. proces og springes over i designeren;
+  `ThreadException` awaiter, `UnhandledException` logger synkront og viser en enkel `MessageBox`, og
+  fejlede fire-and-forget-tasks logges via `TaskScheduler.UnobservedTaskException`.
 
 ---
 
@@ -930,7 +951,7 @@ Slet `LyricsFinder.xml` for at nulstille til fabriksindstillinger (services gens
 
 ## 9. Udestående
 
-Status pr. 2026-11-30. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 og §5.9 er rettet og testet mod en kørende Media Center, og §5.6 er rettet og dækket af enhedstests. §9.1, §9.8 og §9.9 er også løst.
+Status pr. 2026-12-02. §5.1, §5.2, §5.3, §5.4, §5.7, §5.8 og §5.9 er rettet og testet mod en kørende Media Center, og §5.6 er rettet og dækket af enhedstests. §9.1, §9.4, §9.5, §9.8 og §9.9 er også løst, kodedelen af §9.7 er på plads, og flere punkter i §5.10–§5.12 er rettet, se §9.6.
 Herunder står det der er tilbage, inklusive tre forhold der først dukkede op under rettearbejdet.
 
 ### 9.1 Tællerne vedligeholdes skævt i `LyricSearch` (medium, ny)
@@ -984,6 +1005,8 @@ kvoteberegningen er slået fra med vilje (`ret = false;` med kommentar i `Stands
 
 ### 9.4 `IsConfigurationFileUsed` er `static` (lav, ny)
 
+> <span style="color:#0A6E85">**&#10004; Løst 2026-12-01.**</span> Flaget er nu en instans-property, så hver tjeneste har sit eget. Det er stadig `[XmlIgnore]`, så datafilen er uændret.
+
 `AbstractLyricService.cs:98` erklærer den `public static bool`, men den tildeles pr. instans i
 `RefreshServiceSettingsAsync` (`:632`) og læses som instanstilstand på `:639` og i
 `Stands4Service.cs:417` efter `base`-kaldet. Alle tjenester deler altså ét flag. Det virker kun
@@ -991,6 +1014,10 @@ fordi `InitLyricServicesAsync` (`LyricsFinderCore.Private.cs:452-457`) gennemlø
 og hver override læser flaget umiddelbart efter.
 
 ### 9.5 Rå interpolation lever stadig i lyric-tjenesterne (medium)
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-12-02.**</span> Den nye `Utility.BuildRequestUri(baseUrl, (navn, værdi)…)` bygger hele request-URL'en og URL-encoder hvert navn og hver værdi; værdier formateres med `InvariantCulture`, og en `null`-værdi udelades. Alle fem tjenester der selv bygger URL'er bruger den, og doc-kommentaren på `AbstractLyricService.HttpGetStringAsync` peger nye tjenester derhen. Dækket af tests i `UtilityTests`.
+>
+> Præcisering: det var fem tjenester, ikke fire. `AZLyricsService` satte `ub.Query = $"q={…}"`, og `UriBuilder.Query` escaper hverken `&` eller `#` — "Simon & Garfunkel" blev søgt som "Simon ".
 
 §5.4 rettede `McRestService.CreateRequestUrl`, men de fire tjenester der selv bygger URL'er —
 `CajunLyricsService`, `LololyricsService`, `MusiXmatchService` og `Stands4Service` — interpolerer
@@ -1002,12 +1029,18 @@ stadig artist, album og titel direkte ind i query-strengen. `UrlEncoded()` finde
 | Punkt | Emne | Bemærkning |
 |---|---|---|
 | §5.5 | Trådmodellen holder ved et tilfælde | Uændret |
-| §5.10 | Sikkerhed | Password og tokens ligger stadig i klartekst i datafilen |
-| §5.11 | Byggeopsætning | Testpakkerne og `MediaCenter.sln` er ryddet op 2026-11-08; resten står |
-| §5.12 | Øvrige code smells | Kun kommentaren i `Serialize.cs` er væk; resten står |
+| §5.10 | Sikkerhed | Tokens i logfiler er løst 2026-12-02. Password og tokens ligger stadig i klartekst i datafilen |
+| §5.11 | Byggeopsætning | Testpakkerne og `MediaCenter.sln` ryddet op 2026-11-08, binding redirects rettet 2026-12-01. `Setup.iss`-punkterne tages med i 1.4.0; resten står |
+| §5.12 | Øvrige code smells | Rettet 2026-12-01: `StackTrace`-getteren, `Random` pr. kald, den statiske semafor, null-tjekket i `ProcessAsyncWrapper`, `Path.Combine` og exception-handlerne. Opdeling af Core, `GetLinkerTime`, dødt kode, genererede filer og undtagelsesdisciplin står |
 | §6 | Testhuller | `LyricsFinder.Tests` dækker nu dele af `Utility` og `AsyncUtility`. `Serialize` og `CreateRequestUrl` har stadig intet sikkerhedsnet. Planen er samlet i §6.2 |
 
 ### 9.7 STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body (høj, ny)
+
+> <span style="color:#0A6E85">**&#10004; Kodedelen løst 2026-12-02.**</span> `Utility.HttpGetAsync` genkender nu en bot-challenge før statustjekket — headeren `x-amzn-waf-action` (AWS WAF), `cf-mitigated: challenge` (Cloudflare) eller et tomt 202-svar — og kaster den nye `HttpBotChallengeException`. `AbstractLyricService.HttpGetStringAsync` gør den til en `LyricServiceBlockedException` med en læsbar besked og slår klonen fra, så søgningen suspenderer tjenesten for resten af sessionen. Det gælder alle tjenester uden egen kode. Dækket af tests i `HttpCancellationTests`.
+>
+> Suspensionens årsag er samtidig blevet den inderste lyric-service-fejl i kæden i stedet for tjenesternes "process failed for …"-indpakning — det gælder også kvotefejl.
+>
+> Selve blokeringen er uændret: den kan kun STANDS4 fjerne. Henvendelsen er sendt, og svaret afventes.
 
 Fundet 2026-08-27 under røgtesten af §5.6, på "Enya — Shepherd Moons — Angeles". Symptomet var
 `ArgumentNullException: Value cannot be null. Parameter name: xml` fra `Serialize.cs:232` via
@@ -1092,6 +1125,8 @@ tjenesten reelt ude af drift, uanset hvad koden gør.
 > Service-formularen viser en suspenderet tjeneste uden flueben og med grå tekst, med årsagen som tooltip; et flueben genoptager den med det samme. Røgtestet 2026-11-30.
 >
 > Tilbage står to småting: tjenesternes egne fejlbeskeder siger stadig "disabled", og en kvoteoverskridelse ved opstart (`RefreshServiceSettingsAsync`) slår stadig `IsActive` permanent fra — i dag uden praktisk betydning, fordi Stands4's kvoteberegning er slået fra.
+>
+> <span style="color:#0A6E85">**&#10004; Rettet 2026-12-02.**</span> Begge småting. Beskederne siger nu at tjenesten er suspenderet for resten af sessionen og kan genoptages i service-formularen. Kvotetjekket ved opstart er fjernet: det kastede også en undtagelse, der afbrød indlæsningen af de efterfølgende tjenester. Kvoten tjekkes allerede før hver request, så en opbrugt kvote meldes ved første søgning og suspenderer tjenesten dér.
 
 Når en tjeneste slår sig selv fra — AZLyrics' IP-ban-side, Stands4's kvote, Musixmatch' fejlstatus —
 sættes `IsActive = false` kun på objektet i hukommelsen. `LyricSearch` indlæser datafilen på ny i en

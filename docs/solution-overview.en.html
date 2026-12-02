@@ -702,8 +702,8 @@ figcaption {
             <li><a href="#s9-1"><span class="toc-num">9.1</span><span>Counters are maintained incorrectly in LyricSearch <span class="chip chip--done">Fixed 2026-11-30</span></span></a></li>
             <li><a href="#s9-2"><span class="toc-num">9.2</span>Three independent daily-reset rules</a></li>
             <li><a href="#s9-3"><span class="toc-num">9.3</span>DailyQuota is never seeded from App.config</a></li>
-            <li><a href="#s9-4"><span class="toc-num">9.4</span>IsConfigurationFileUsed is static</a></li>
-            <li><a href="#s9-5"><span class="toc-num">9.5</span>Raw interpolation still lives in the lyric services</a></li>
+            <li><a href="#s9-4"><span class="toc-num">9.4</span><span>IsConfigurationFileUsed is static <span class="chip chip--done">Fixed 2026-12-01</span></span></a></li>
+            <li><a href="#s9-5"><span class="toc-num">9.5</span><span>Raw interpolation still lives in the lyric services <span class="chip chip--done">Fixed 2026-12-02</span></span></a></li>
             <li><a href="#s9-6"><span class="toc-num">9.6</span>Still open from sections 5 and 6</a></li>
             <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body</a></li>
             <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Found and fixed during the smoke test of &sect;5.3 and &sect;5.7 <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
@@ -1391,7 +1391,7 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
             </tr>
             <tr>
               <td><strong>Token in the query string</strong></td>
-              <td><code>McWsToken</code> is sent as <code>?Token=…</code> on every URL. Against localhost the exposure is limited, but tokens end up in log files: <code>HttpGetStringAsync</code> embeds the full URL in its exception messages, which are written to <code>LyricsFinder.*.error.log</code>.</td>
+              <td><code>McWsToken</code> is sent as <code>?Token=…</code> on every URL. Against localhost the exposure is limited, but tokens end up in log files: <code>HttpGetStringAsync</code> embeds the full URL in its exception messages, which are written to <code>LyricsFinder.*.error.log</code>. <span class="chip chip--done">Fixed 2026-12-02</span> <code>Utility.RedactQuery()</code> replaces the value of <code>apikey</code>, <code>token</code>, <code>tokenid</code> and <code>uid</code> with <code>***</code> in every failure and timeout message from the HTTP layer (2026-11-29). The last two gaps were closed 2026-12-02: an MCWS URL that cannot be built, and an MCWS response that cannot be read as XML — it is now quoted with at most 500 characters and the token masked. The token in the URL itself is unchanged; MCWS requires it.</td>
             </tr>
             <tr>
               <td><strong><code>Assembly.LoadFrom</code> on every <code>*.dll</code></strong></td>
@@ -1431,7 +1431,12 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>12.0.0.0</code>, while <code>packages.config</code> has 13.0.4 (assembly version
           <code>13.0.0.0</code>). Likewise for <code>System.Buffers</code> and
           <code>System.Numerics.Vectors</code>. Can produce a <code>FileLoadException</code> at
-          runtime.</li>
+          runtime. <span class="chip chip--done">Fixed 2026-12-01</span> <code>Newtonsoft.Json</code> now
+          redirects to <code>13.0.0.0</code>, <code>System.Buffers</code>/<code>System.Numerics.Vectors</code>
+          are removed in Core and Exe, and <code>System.Collections.Immutable</code> is raised to
+          <code>11.0.0.0</code> in the test project and the service configs. <em>Correction:</em> “can produce
+          a <code>FileLoadException</code>” was overstated — the redirects matched no referenced assembly
+          version and therefore had no effect.</li>
         <li><strong>Fixed 2026-11-08.</strong> <code>LyricServices\PostBuild.cmd</code> now fails the build when a source file is missing or <code>xcopy</code> fails. <code>MediaCenter.sln</code> has been replaced by <code>Visualizations.sln</code>. <strong>Superseded 2026-11-29:</strong> <code>PostBuild.cmd</code> has been removed; the <code>LyricsFinderCore</code> post-build event now puts the shared files in <code>Installation\Build\LyricServices</code>, so every file has one writer.</li>
         <li><strong>No CI.</strong> <code>.github/</code> contains only <code>ISSUE_TEMPLATE</code> and <code>dependabot.yml</code>. Hermetic tests are the prerequisite; the plan is in
           <a href="#s6-2">&sect;6.2</a>.</li>
@@ -1463,7 +1468,9 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           <code>LyricsFinderCoreConfigurationSectionHandler.Instance</code> builds a
           <code>new StackTrace()</code> and reads <code>GetFrame(1).GetMethod().Name</code> on
           <em>every</em> access, to work out who is calling. Expensive, and unreliable as soon as
-          the JIT inlines.</li>
+          the JIT inlines. <span class="chip chip--done">Fixed 2026-12-01</span> Removed together with
+          <code>IsUsed</code> and <code>CheckUse</code>: the only caller is <code>LocalAppDataFile</code>,
+          nothing read <code>IsUsed</code>, and <code>CheckUse</code> was empty.</li>
         <li><strong><code>Utility.GetLinkerTime</code></strong> reads the PE header timestamp. With
           deterministic builds (<code>&lt;Deterministic&gt;true&lt;/Deterministic&gt;</code> in
           <code>McWsProxy</code>; the Roslyn default) that field is a hash, not a date — so the
@@ -1471,16 +1478,25 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong><code>RandomizedDelayAsync</code></strong> creates <code>new Random()</code> per
           call. On .NET Framework it is seeded from the system clock, so concurrent calls within the
           same tick get an <em>identical</em> delay — which defeats the whole purpose of spreading
-          requests out to avoid rate limiting.</li>
+          requests out to avoid rate limiting. <span class="chip chip--done">Fixed 2026-12-01</span> One
+          shared, locked <code>Random</code> through the new <code>AsyncUtility.GetRandomizedDelay</code>,
+          covered by tests. A negative delay now means no delay.</li>
         <li><strong><code>AbstractLyricService._semaphoreSlim</code> is <code>static</code>.</strong>
           Counters for <em>all</em> services are serialized through one global semaphore, even
-          though the lock only protects instance fields.</li>
+          though the lock only protects instance fields. <span class="chip chip--done">Fixed 2026-12-01</span>
+          Each instance has its own plain <code>lock</code>; nothing is awaited while it is held, and the
+          methods keep their <code>Task</code> signatures.</li>
         <li><strong><code>ProcessAsyncWrapper</code></strong> accesses <code>ret.LyricResult</code>
-          without a null check — an override returning <code>null</code> yields an NRE.</li>
+          without a null check — an override returning <code>null</code> yields an NRE.
+          <span class="chip chip--done">Fixed 2026-12-01</span> A guard now throws an
+          <code>InvalidOperationException</code> naming the service. No current service returns
+          <code>null</code>.</li>
         <li><strong><code>InitLocalDataAsync</code></strong>:
           <code>Path.Combine(DataDirectory, dataFile + ".tmp")</code> where <code>dataFile</code> is
           already an absolute path. It works, because <code>Combine</code> ignores the first
-          argument when the second is rooted, but it is unintentional and confusing.</li>
+          argument when the second is rooted, but it is unintentional and confusing.
+          <span class="chip chip--done">Fixed 2026-12-01</span> The file name is now built without
+          <code>Path.Combine</code>; same file, same name.</li>
         <li><strong>Dead code.</strong> <code>LyricServices.Old/</code> is in no solution.
           <code>McPlayControlForm.cs</code> (411 lines) sits in the Core folder but is <em>not</em>
           listed in <code>LyricsFinderCore.csproj</code> and is therefore never compiled.
@@ -1500,7 +1516,16 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           handlers and therefore conventional, but <code>LyricsFinderExe/Program.cs</code> installs
           <em>neither</em> <code>Application.ThreadException</code> nor
           <code>AppDomain.UnhandledException</code>. An exception escaping an
-          <code>async void</code> handler closes the program without a log entry.</li>
+          <code>async void</code> handler closes the program without a log entry.
+          <span class="chip chip--done">Fixed 2026-12-01</span> <em>Correction:</em> the handlers existed —
+          they were installed in the <code>LyricsFinderCore</code> constructor, not in
+          <code>Program.cs</code>. The real problem was that they were added per instance and never removed,
+          also in the Visual Studio designer, and that <code>ThreadException</code> blocked the UI thread on
+          an error handler that itself needed that thread, so the dialog only appeared after a one-second
+          timeout. They are now registered statically once per process and skipped in the designer;
+          <code>ThreadException</code> awaits, <code>UnhandledException</code> logs synchronously and shows a
+          plain <code>MessageBox</code>, and faulted fire-and-forget tasks are logged through
+          <code>TaskScheduler.UnobservedTaskException</code>.</li>
       </ul>
     </section>
 
@@ -1751,9 +1776,9 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
     <!-- ============ 9 ============ -->
     <section id="s9">
       <div class="sec-head"><span class="num">09</span><h2>Outstanding</h2></div>
-      <p class="lead">Status as of 30 November 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-2">&sect;5.2</a>, <a href="#s5-3">&sect;5.3</a>,
+      <p class="lead">Status as of 2 December 2026. <a href="#s5-1">&sect;5.1</a>, <a href="#s5-2">&sect;5.2</a>, <a href="#s5-3">&sect;5.3</a>,
       <a href="#s5-4">&sect;5.4</a>, <a href="#s5-7">&sect;5.7</a>, <a href="#s5-8">&sect;5.8</a> and <a href="#s5-9">&sect;5.9</a>
-      are fixed and tested against a running Media Center, and <a href="#s5-6">&sect;5.6</a> is fixed and covered by unit tests. <a href="#s9-1">&sect;9.1</a>, <a href="#s9-8">&sect;9.8</a> and <a href="#s9-9">&sect;9.9</a> are resolved as well. What follows is what is left, including
+      are fixed and tested against a running Media Center, and <a href="#s5-6">&sect;5.6</a> is fixed and covered by unit tests. <a href="#s9-1">&sect;9.1</a>, <a href="#s9-4">&sect;9.4</a>, <a href="#s9-5">&sect;9.5</a>, <a href="#s9-8">&sect;9.8</a> and <a href="#s9-9">&sect;9.9</a> are resolved as well, the code part of <a href="#s9-7">&sect;9.7</a> is in place, and several items in <a href="#s5-10">&sect;5.10</a>–<a href="#s5-12">&sect;5.12</a> are fixed, see <a href="#s9-6">&sect;9.6</a>. What follows is what is left, including
       the things that only surfaced while doing the fixing.</p>
 
       <div class="risk risk--md">
@@ -1827,7 +1852,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
       </div>
 
       <div class="risk risk--lo">
-        <h3 id="s9-4"><span class="hnum">9.4</span>IsConfigurationFileUsed is static <span class="chip chip--lo">Low · new</span></h3>
+        <h3 id="s9-4"><span class="hnum">9.4</span>IsConfigurationFileUsed is static <span class="chip chip--lo">Low · new</span> <span class="chip chip--done">Fixed 2026-12-01</span></h3>
         <p><code>AbstractLyricService.cs:98</code> declares it <code>public static bool</code>, yet it
         is assigned per instance in <code>RefreshServiceSettingsAsync</code> (<code>:632</code>) and
         read as instance state at <code>:639</code> and in <code>Stands4Service.cs:417</code> after
@@ -1835,10 +1860,13 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <code>InitLyricServicesAsync</code> (<code>LyricsFinderCore.Private.cs:452-457</code>) walks
         them sequentially and each override reads the flag immediately afterwards. It reads as an
         instance property that became <code>static</code> by accident.</p>
+        <div class="note note--done">
+          <p><strong>Fixed 2026-12-01.</strong> The flag is now an instance property, so every service has its own. It is still <code>[XmlIgnore]</code>, so the data file is unchanged.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s9-5"><span class="hnum">9.5</span>Raw interpolation still lives in the lyric services <span class="chip chip--md">Medium</span></h3>
+        <h3 id="s9-5"><span class="hnum">9.5</span>Raw interpolation still lives in the lyric services <span class="chip chip--md">Medium</span> <span class="chip chip--done">Fixed 2026-12-02</span></h3>
         <p><a href="#s5-4">&sect;5.4</a> fixed <code>McRestService.CreateRequestUrl</code>, but the
         four services that build their own URLs — <code>CajunLyricsService</code>,
         <code>LololyricsService</code>, <code>MusiXmatchService</code> and
@@ -1846,6 +1874,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         query string. A song title containing <code>&amp;</code> or <code>#</code> produces a wrong
         lookup. <code>UrlEncoded()</code> now exists in
         <code>SharedComponents/Utility/Utility.cs</code> and can be applied directly.</p>
+        <div class="note note--done">
+          <p><strong>Fixed 2026-12-02.</strong> The new <code>Utility.BuildRequestUri(baseUrl, (name, value)…)</code> builds the whole request URL and URL-encodes every name and value; values are formatted with <code>InvariantCulture</code>, and a <code>null</code> value is left out. All five services that build their own URLs use it, and the doc comment on <code>AbstractLyricService.HttpGetStringAsync</code> points new services to it. Covered by tests in <code>UtilityTests</code>.</p>
+          <p><strong>Correction:</strong> it was five services, not four. <code>AZLyricsService</code> set <code>ub.Query = $"q={…}"</code>, and <code>UriBuilder.Query</code> escapes neither <code>&amp;</code> nor <code>#</code> — “Simon &amp; Garfunkel” was searched as “Simon ”.</p>
+        </div>
       </div>
 
       <h3 id="s9-6"><span class="hnum">9.6</span>Still open from sections 5 and 6</h3>
@@ -1854,9 +1886,9 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
           <thead><tr><th>Item</th><th>Topic</th><th>Note</th></tr></thead>
           <tbody>
             <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>Unchanged</td></tr>
-            <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Security</td><td>Password and tokens are still cleartext in the data file</td></tr>
-            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08; the rest stands</td></tr>
-            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Only the <code>Serialize.cs</code> comment is gone; the rest stands</td></tr>
+            <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Security</td><td>Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file</td></tr>
+            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08, binding redirects fixed 2026-12-01. The <code>Setup.iss</code> items go into 1.4.0; the rest stands</td></tr>
+            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Fixed 2026-12-01: the <code>StackTrace</code> getter, <code>Random</code> per call, the static semaphore, the null check in <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> and the exception handlers. Splitting the Core, <code>GetLinkerTime</code>, dead code, generated files and exception discipline stand</td></tr>
             <tr><td class="mono"><a href="#s6">&sect;6</a></td><td>Test gaps</td><td><code>LyricsFinder.Tests</code> now covers parts of <code>Utility</code> and <code>AsyncUtility</code>. <code>Serialize</code> and <code>CreateRequestUrl</code> still have no safety net. The plan is consolidated in <a href="#s6-2">&sect;6.2</a></td></tr>
           </tbody>
         </table>
@@ -1930,6 +1962,11 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           <code>services/v2/</code> endpoint from the WAF rule. Until then the service is effectively
           out of order, whatever the code does.</p>
         </div>
+        <div class="note note--done">
+          <p><strong>Code part fixed 2026-12-02.</strong> <code>Utility.HttpGetAsync</code> now recognises a bot challenge before the status check — the <code>x-amzn-waf-action</code> header (AWS WAF), <code>cf-mitigated: challenge</code> (Cloudflare) or an empty 202 response — and throws the new <code>HttpBotChallengeException</code>. <code>AbstractLyricService.HttpGetStringAsync</code> turns it into a <code>LyricServiceBlockedException</code> with a readable message and stops the clone, so the search suspends the service for the rest of the session. This covers every service without code of its own. Covered by tests in <code>HttpCancellationTests</code>.</p>
+          <p>A suspension’s reason is now also the innermost lyric service error in the chain rather than the services’ “process failed for …” wrapper — quota errors included.</p>
+          <p>The block itself is unchanged: only STANDS4 can lift it. The request has been sent, and the answer is pending.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1965,12 +2002,13 @@ Content-Type: text/html; charset=UTF-8</code></pre>
           <p>Correction: the behaviour only held by accident. <code>LyricSearch</code> set <code>IsActive = false</code> on the Core’s live service, and any later save of the live model — Save, closing the LyricForm, the service form, a changed column width — wrote it to the file. Now the new <code>[XmlIgnore] SuspendedReason</code> is set instead (<code>IsSuspended</code> is derived from it), and <code>ActiveLyricServices</code> leaves suspended services out; <code>IsActive</code> is the user’s own choice alone. The data file schema is unchanged.</p>
           <p>The service form shows a suspended service unchecked and in grey text, with the reason as tooltip; ticking it resumes the service at once. Smoke-tested 2026-11-30.</p>
           <p>Two small things remain: the services’ own error messages still say “disabled”, and a quota overrun at startup (<code>RefreshServiceSettingsAsync</code>) still clears <code>IsActive</code> permanently — of no practical consequence today, because the Stands4 quota calculation is switched off.</p>
+          <p><strong>Fixed 2026-12-02.</strong> Both small things. The messages now say the service is suspended for the rest of the session and can be resumed in the service form. The startup quota check is removed: it also threw an exception that aborted loading the services after it. The quota is already checked before every request, so an exhausted quota is reported at the first search and suspends the service there.</p>
         </div>
       </div>
 
       <p class="colophon">
         Review of <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25 August 2026<br>
-        Status updated 30 November 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 and &sect;5.9 are fixed and tested, and &sect;9.1, &sect;9.8 and &sect;9.9 are resolved. Text version: <code>docs/solution-overview.en.md</code><br>
+        Status updated 2 December 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 and &sect;5.9 are fixed and tested, and &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 and &sect;9.9 are resolved. Text version: <code>docs/solution-overview.en.md</code><br>
         Danish original: <a href="https://claude.ai/code/artifact/f10cb9c3-d4ac-47b3-8d0b-b8867a0f8426">solution-overview.da</a>
       </p>
     </section>
