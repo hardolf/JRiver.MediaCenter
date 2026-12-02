@@ -551,7 +551,7 @@ namespace MediaCenter.SharedComponents
         /// <returns>
         /// The response content.
         /// </returns>
-        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".
+        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".
         /// or
         /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl.RedactQuery()}\".</exception>
         /// <exception cref="OperationCanceledException">The <c>cancellationToken</c> was canceled.</exception>
@@ -599,7 +599,7 @@ namespace MediaCenter.SharedComponents
         /// Complete REST service Web request image.
         /// </returns>
         /// <exception cref="ArgumentNullException">requestUrl</exception>
-        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".</exception>
+        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".</exception>
         public static async Task<Bitmap> HttpGetImageAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0, CancellationToken cancellationToken = default)
         {
             if (requestUrl is null) throw new ArgumentNullException(nameof(requestUrl));
@@ -625,7 +625,7 @@ namespace MediaCenter.SharedComponents
         /// Complete REST service Web request string.
         /// </returns>
         /// <exception cref="ArgumentNullException">requestUrl</exception>
-        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.ToString()}\".</exception>
+        /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".</exception>
         public static async Task<string> HttpGetStringAsync(this Uri requestUrl, string userName = "", string password = "", int timeoutMilliSeconds = 0, CancellationToken cancellationToken = default)
         {
             if (requestUrl is null) throw new ArgumentNullException(nameof(requestUrl));

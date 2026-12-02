@@ -1,9 +1,11 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
 using System.Xml.Serialization;
@@ -60,6 +62,15 @@ namespace MediaCenter.McWs
         }
 
 
+        // The MCWS Authenticate response carries the access token as <Item Name="Token">...</Item>
+        private static readonly Regex _tokenItemValueRegex = new Regex(
+            @"(?<=<Item\s+Name\s*=\s*[""']Token[""']\s*>)[^<]*",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        // The longest part of an unreadable response that is quoted in the error message
+        private const int _maxExcerptLength = 500;
+
+
         /// <summary>
         /// Initializes a new instance of the <see cref="McResponse"/> class.
         /// </summary>
@@ -86,7 +97,7 @@ namespace MediaCenter.McWs
             }
             catch (Exception ex)
             {
-                throw new Exception($"Error loading XML string \"{xml}\".", ex);
+                throw new Exception($"Error loading the MCWS response as XML ({xml?.Length ?? 0} characters): \"{ResponseExcerpt(xml)}\".", ex);
             }
             finally
             {
@@ -124,6 +135,25 @@ namespace MediaCenter.McWs
                         prop.SetValue(this, item.Value);
                 }
             }
+        }
+
+
+        /// <summary>
+        /// Gets the start of a response for an error message, with any access token masked as "***".
+        /// </summary>
+        /// <param name="response">The response text.</param>
+        /// <returns>At most the first 500 characters of the masked response, followed by "..." if cut;
+        /// an empty string if <paramref name="response"/> is <c>null</c>.</returns>
+        /// <remarks>The token is masked before the text is cut, so a cut can never leave part of a token unmasked.</remarks>
+        private static string ResponseExcerpt(string response)
+        {
+            if (response == null) return string.Empty;
+
+            var ret = _tokenItemValueRegex.Replace(response, "***");
+
+            return (ret.Length > _maxExcerptLength)
+                ? ret.Substring(0, _maxExcerptLength) + "..."
+                : ret;
         }
 
     }

@@ -205,7 +205,7 @@ namespace MediaCenter.McWs
             }
             catch (UriFormatException ex)
             {
-                throw new UriFormatException($"{ex.Message}, URI: {sb}", ex);
+                throw new UriFormatException($"{ex.Message}, URI: {sb.ToString().RedactQuery()}", ex);
             }
 
             return ret.Uri;
