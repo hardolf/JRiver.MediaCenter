@@ -339,7 +339,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var credit = Credit as CreditType;
-            var ub = new UriBuilder($"{Credit.ServiceUrl}?uid={UserId}&tokenid={Token}&term={mcItem.Name}");
+            var uri = SharedComponents.Utility.BuildRequestUri(Credit.ServiceUrl.ToString(), ("uid", UserId), ("tokenid", Token), ("term", mcItem.Name));
             var txt = string.Empty;
 
             try
@@ -347,7 +347,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 await base.ProcessAsync(mcItem, cancellationToken).ConfigureAwait(false); // Result: not found
 
                 // Do the request
-                txt = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                txt = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                 // Quota exceeded?
                 if (txt.ToUpperInvariant().Contains("<ERROR>DAILY USAGE EXCEEDED</ERROR>"))
@@ -382,7 +382,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             {
                 throw new LyricServiceCommunicationException($"{Credit.ServiceName} request failed for: " +
                     Constants.NewLine + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".",
-                    isGetAll, Credit, mcItem, ub.Uri, ex);
+                    isGetAll, Credit, mcItem, uri, ex);
             }
             catch (Exception ex)
             {

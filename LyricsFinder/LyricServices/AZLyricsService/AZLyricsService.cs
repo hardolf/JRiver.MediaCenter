@@ -215,15 +215,16 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var html = string.Empty;
-            var ub = new UriBuilder(Credit.ServiceUrl);
+            var baseUrl = Credit.ServiceUrl.ToString();
+            var uri = Credit.ServiceUrl;
 
             try
             {
                 await base.ProcessAsync(mcItem, cancellationToken).ConfigureAwait(false); // Result: not found
 
                 // First we try a rigorous query
-                ub.Query = $"q={mcItem.Artist} {mcItem.Album} {mcItem.Name}";
-                html = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                uri = Utility.BuildRequestUri(baseUrl, ("q", $"{mcItem.Artist} {mcItem.Album} {mcItem.Name}"));
+                html = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                 TestIpBanWarning(html, mcItem, isGetAll);
 
@@ -234,8 +235,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 if (IsActive && !LyricsFinderData.MainData.StrictSearchOnly
                     && (isGetAll || (LyricResult != LyricsResultEnum.Found)))
                 {
-                    ub.Query = $"q={mcItem.Artist} {mcItem.Name}";
-                    html = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                    uri = Utility.BuildRequestUri(baseUrl, ("q", $"{mcItem.Artist} {mcItem.Name}"));
+                    html = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                     TestIpBanWarning(html, mcItem, isGetAll);
 
@@ -270,7 +271,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 else
                     throw new LyricServiceCommunicationException($"{Credit.ServiceName} request failed for: " +
                         Constants.NewLine + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".",
-                        isGetAll, Credit, mcItem, ub.Uri, ex);
+                        isGetAll, Credit, mcItem, uri, ex);
             }
             catch (Exception ex)
             {

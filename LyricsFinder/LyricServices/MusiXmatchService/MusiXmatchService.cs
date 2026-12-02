@@ -155,7 +155,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var json = string.Empty;
-            var ub = new UriBuilder($"{Credit.ServiceUrl}/track.search?apikey={Token}&q_artist={mcItem.Artist}&q_track={mcItem.Name}");
+            var uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search",
+                ("apikey", Token), ("q_artist", mcItem.Artist), ("q_track", mcItem.Name));
 
             try
             {
@@ -166,7 +167,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // http://api.musixmatch.com/ws/1.1/track.lyrics.get?apikey=xxxxxxxxxxxxxxxxxxxxx&track_id=72952844&commontrack_id=61695
 
                 // First we search for the track
-                json = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned JSON
                 var searchDyn = JsonConvert.DeserializeObject<dynamic>(json);
@@ -188,9 +189,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 foreach (var trackDyn in trackDyns)
                 {
-                    ub = new UriBuilder($"{Credit.ServiceUrl}/track.lyrics.get?apikey={Token}&track_id={trackDyn?.track?.track_id ?? 0}&commontrack_id={trackDyn?.track?.commontrack_id ?? 0}");
+                    // The IDs are read as numbers, so the dynamic JSON values do not make the call dynamically bound
+                    var trackId = (long)(trackDyn?.track?.track_id ?? 0);
+                    var commonTrackId = (long)(trackDyn?.track?.commontrack_id ?? 0);
 
-                    uris.Add(ub.Uri);
+                    uris.Add(Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.lyrics.get",
+                        ("apikey", Token), ("track_id", trackId), ("commontrack_id", commonTrackId)));
                 }
 
                 await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
@@ -207,7 +211,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             {
                 throw new LyricServiceCommunicationException($"{Credit.ServiceName} request failed for: " +
                     Constants.NewLine + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".",
-                    isGetAll, Credit, mcItem, ub.Uri, ex);
+                    isGetAll, Credit, mcItem, uri, ex);
             }
             catch (Exception ex)
             {

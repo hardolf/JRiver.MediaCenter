@@ -495,7 +495,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <summary>
         /// Get string asynchronous from HTTP request to the lyric service.
         /// </summary>
-        /// <param name="requestUri">The request URI.</param>
+        /// <param name="requestUri">The request URI. Build it with <see cref="SharedComponents.Utility.BuildRequestUri"/>,
+        /// which URL-encodes every query value; never interpolate artist, album or title into a query string.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Response text from lyric service.</returns>
         /// <remarks>We use a central routine here, so that the request counters may be properly updated.</remarks>

@@ -181,6 +181,85 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         }
 
 
+        // BuildRequestUri is how every lyric service builds its request, so an artist like "Simon & Garfunkel"
+        // reaches the service whole.
+        [TestMethod]
+        public void BuildRequestUri_EncodesReservedCharactersAndSpaces()
+        {
+            var uri = Utility.BuildRequestUri("http://api.example.com/search",
+                ("artist", "Simon & Garfunkel"), ("track", "#1 C++ 100%"));
+
+            Assert.AreEqual("http://api.example.com/search?artist=Simon%20%26%20Garfunkel&track=%231%20C%2B%2B%20100%25", uri.AbsoluteUri);
+        }
+
+
+        [TestMethod]
+        public void BuildRequestUri_LeavesOutNullValues()
+        {
+            var uri = Utility.BuildRequestUri("http://api.example.com/search", ("artist", null), ("track", "Lions"));
+
+            Assert.AreEqual("http://api.example.com/search?track=Lions", uri.AbsoluteUri);
+        }
+
+
+        [TestMethod]
+        public void BuildRequestUri_KeepsAnEmptyValue()
+        {
+            var uri = Utility.BuildRequestUri("http://api.example.com/search", ("apikey", string.Empty), ("track", "Lions"));
+
+            Assert.AreEqual("http://api.example.com/search?apikey=&track=Lions", uri.AbsoluteUri);
+        }
+
+
+        [TestMethod]
+        [DataRow("http://api.example.com/search?type=lyrics","http://api.example.com/search?type=lyrics&track=Lions")]
+        [DataRow("http://api.example.com/search?", "http://api.example.com/search?track=Lions")]
+        [DataRow("http://api.example.com/search?type=lyrics&", "http://api.example.com/search?type=lyrics&track=Lions")]
+        public void BuildRequestUri_AppendsToAnExistingQuery(string baseUrl, string expected)
+        {
+            var uri = Utility.BuildRequestUri(baseUrl, ("track", "Lions"));
+
+            Assert.AreEqual(expected, uri.AbsoluteUri);
+        }
+
+
+        [TestMethod]
+        public void BuildRequestUri_FormatsNumbersWithTheInvariantCulture()
+        {
+            var savedCulture = System.Threading.Thread.CurrentThread.CurrentCulture;
+
+            try
+            {
+                // Danish uses a comma as decimal separator
+                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("da-DK");
+
+                var uri = Utility.BuildRequestUri("http://api.example.com/lyrics", ("track_id", 72952844L), ("score", 1.5));
+
+                Assert.AreEqual("http://api.example.com/lyrics?track_id=72952844&score=1.5", uri.AbsoluteUri);
+            }
+            finally
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = savedCulture;
+            }
+        }
+
+
+        [TestMethod]
+        public void BuildRequestUri_WithoutParameters_ReturnsTheBaseUrl()
+        {
+            var uri = Utility.BuildRequestUri("http://api.example.com/search");
+
+            Assert.AreEqual("http://api.example.com/search", uri.AbsoluteUri);
+        }
+
+
+        [TestMethod]
+        public void BuildRequestUri_WithoutBaseUrl_Throws()
+        {
+            Assert.ThrowsExactly<ArgumentNullException>(() => { _ = Utility.BuildRequestUri(" ", ("track", "Lions")); });
+        }
+
+
         [TestMethod]
         [DataRow("  a \t b\r\n\r\nc  ", "a b c")]
         [DataRow("abc", "abc")]

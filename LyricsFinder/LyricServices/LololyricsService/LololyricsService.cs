@@ -137,7 +137,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var xmlText = string.Empty;
-            UriBuilder ub = null;
+            Uri uri = null;
 
             try
             {
@@ -158,12 +158,11 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     uriText = uriText.Substring(0, uriText.Length - 1);
 
                 // First we search for the artist and track title
-                if (mcItem.Artist.IsNullOrEmptyTrimmed())
-                    ub = new UriBuilder($"{uriText}?track={itemName}");
-                else
-                    ub = new UriBuilder($"{uriText}?artist={mcItem.Artist}&track={itemName}");
+                uri = Utility.BuildRequestUri(uriText,
+                    ("artist", mcItem.Artist.IsNullOrEmptyTrimmed() ? null : mcItem.Artist),
+                    ("track", itemName));
 
-                xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned XML
                 var loadOptions = LoadOptions.PreserveWhitespace;
@@ -201,7 +200,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 if (!ex.Message.Contains("404")) // Ignore HTTP error 404
                     throw new LyricServiceCommunicationException($"{Credit.ServiceName} request failed for: " +
                         Constants.NewLine + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".",
-                        isGetAll, Credit, mcItem, ub.Uri, ex);
+                        isGetAll, Credit, mcItem, uri, ex);
             }
             catch (Exception ex)
             {

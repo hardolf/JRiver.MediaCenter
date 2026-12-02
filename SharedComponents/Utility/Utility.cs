@@ -1338,6 +1338,42 @@ namespace MediaCenter.SharedComponents
         }
 
 
+        /// <summary>
+        /// Builds a request URI from a base URL and query parameters, URL-encoding every parameter name and value.
+        /// </summary>
+        /// <param name="baseUrl">The base URL, e.g. "https://api.example.com/search". It may already have a query.</param>
+        /// <param name="queryParameters">The query parameters in the order they are added. A parameter whose value is
+        /// <c>null</c> is left out; any other value is formatted with the invariant culture.</param>
+        /// <returns>The request URI.</returns>
+        /// <exception cref="ArgumentNullException">baseUrl</exception>
+        /// <remarks>
+        /// Use this rather than interpolating values into a query string: an unencoded "&amp;", "#", "+" or "%" in
+        /// e.g. an artist name cuts the value off or changes it, see <see cref="UrlEncoded(string)"/>.
+        /// </remarks>
+        public static Uri BuildRequestUri(string baseUrl, params (string Name, object Value)[] queryParameters)
+        {
+            if (baseUrl.IsNullOrEmptyTrimmed()) throw new ArgumentNullException(nameof(baseUrl));
+
+            var sb = new StringBuilder(baseUrl);
+            var separator = baseUrl.EndsWith("?", StringComparison.Ordinal) || baseUrl.EndsWith("&", StringComparison.Ordinal) ? string.Empty
+                : baseUrl.Contains("?") ? "&" : "?";
+
+            foreach (var (name, value) in queryParameters ?? Array.Empty<(string, object)>())
+            {
+                if (value is null) continue;
+
+                sb.Append(separator)
+                    .Append(name.UrlEncoded())
+                    .Append('=')
+                    .Append(Convert.ToString(value, CultureInfo.InvariantCulture).UrlEncoded());
+
+                separator = "&";
+            }
+
+            return new UriBuilder(sb.ToString()).Uri;
+        }
+
+
         // Query parameters that carry credentials: Musixmatch "apikey", STANDS4 "uid" and "tokenid", MCWS "Token"
         private static readonly System.Text.RegularExpressions.Regex _secretQueryValueRegex = new System.Text.RegularExpressions.Regex(
             @"(?<=[?&](?:apikey|token|tokenid|uid)=)[^&#]*",

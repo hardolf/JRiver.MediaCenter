@@ -109,6 +109,9 @@
             <li>New: A suspended service is shown greyed out in the lyric service list, with the reason as tooltip; tick its check box to resume it at once.</li>
             <li>New: The data file LyricsFinder.xml is backed up to LyricsFinder.xml.bak at every start, see "About your data file" below.</li>
             <li>New: LyricsFinder is now licensed under the MIT License instead of GPL-3.0. Earlier versions remain under GPL-3.0.</li>
+        </ul>
+
+        <ul>
             <li>Improved: "Search all" uses much less memory and runs faster on long lists, as the data file is no longer reloaded for every song.</li>
             <li>Improved: Stop now aborts the lyric requests in progress, and a stopped search is no longer reported as a service error.</li>
             <li>Improved: The Timeout setting now also applies to the lyric services; 0 means the default of 100 seconds.</li>
@@ -118,7 +121,11 @@
             <li>Improved: The data file is saved after the lyrics, and saving retries if the file is briefly locked, e.g. by a cloud sync client.</li>
             <li>Improved: A change to "No lyrics search filter" in Options takes effect at the next "Search all", without a restart.</li>
             <li>Improved: All NuGet packages updated, and unused dependencies removed from the release.</li>
+        </ul>
+
+        <ul>
             <li>Fixed: Lyrics containing &amp;, #, + or % were saved incorrectly to Media Center, or not at all.</li>
+            <li>Fixed: Searching for artists, albums or titles containing &amp;, #, + or % (e.g. "Simon &amp; Garfunkel") sent a cut-off or wrong query to the lyric services.</li>
             <li>Fixed: Line breaks in the lyric services' comment and credit text were lost, so the credit ended up as one long line in every saved lyric.</li>
             <li>Fixed: An empty "No lyrics search filter" made "Search all" overwrite songs that already had lyrics, despite "Skip existing lyrics".</li>
             <li>Fixed: The hit and request counters were not reliably saved during "Search all" and single item searches.</li>
@@ -128,6 +135,9 @@
             <li>Fixed: Musixmatch error responses crashed with an internal error instead of a readable message; access and quota errors now suspend the service.</li>
             <li>Fixed: An empty response from STANDS4 aborted the whole "Search all"; the song is now reported as not found.</li>
             <li>Fixed: In the lyric service list, clicking the check box of an unselected service now both selects it and toggles it, and the form no longer moves.</li>
+        </ul>
+
+        <ul>
             <li>Removed: Apiseeds service removed, as it seems to have been hijacked by malware.</li>
         </ul>
 

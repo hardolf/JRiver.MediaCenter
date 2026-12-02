@@ -143,7 +143,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var xmlText = string.Empty;
-            UriBuilder ub = null;
+            Uri uri = null;
 
             try
             {
@@ -165,9 +165,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     uriText = uriText.Substring(0, uriText.Length - 1);
 
                 // First we search for the artist and track title
-                ub = new UriBuilder($"{uriText}/LyricSearchList.php?artist={mcItem.Artist}&title={itemName}");
+                uri = Utility.BuildRequestUri($"{uriText}/LyricSearchList.php", ("artist", mcItem.Artist), ("title", itemName));
 
-                xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                 // Deserialize the returned XML
                 var lyricIds = ExtractAllLyricIds(xmlText);
@@ -175,9 +175,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // If no results where found, repeat the search with the track title alone (no artist)
                 if (IsActive && !LyricsFinderData.MainData.StrictSearchOnly && lyricIds.Count == 0)
                 {
-                    ub = new UriBuilder($"{uriText}/LyricSearchList.php?title={itemName}");
+                    uri = Utility.BuildRequestUri($"{uriText}/LyricSearchList.php", ("title", itemName));
 
-                    xmlText = await HttpGetStringAsync(ub.Uri, cancellationToken).ConfigureAwait(false);
+                    xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
                     // Deserialize the returned XML
                     lyricIds = ExtractAllLyricIds(xmlText);
@@ -185,8 +185,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 foreach (var lyricId in lyricIds)
                 {
-                    ub = new UriBuilder($"{uriText}/LyricDirectSearch.php?id={lyricId}");
-                    uris.Add(ub.Uri);
+                    uris.Add(Utility.BuildRequestUri($"{uriText}/LyricDirectSearch.php", ("id", lyricId)));
                 }
 
                 await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
