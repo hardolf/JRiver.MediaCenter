@@ -180,7 +180,7 @@ namespace MediaCenter.LyricsFinder.Model
                 : null;
 
             return ret.IsNullOrEmptyTrimmed()
-                ? "The service disabled itself after an error."
+                ? "The service suspended itself after an error."
                 : ret;
         }
 

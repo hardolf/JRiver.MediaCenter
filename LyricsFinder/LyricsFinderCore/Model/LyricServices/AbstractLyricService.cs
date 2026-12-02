@@ -225,6 +225,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         public virtual LyricsFinderDataType LyricsFinderData { get; set; }
 
         /// <summary>
+        /// Gets the text telling that this service is exceeding its quota.
+        /// </summary>
+        /// <value>
+        /// One sentence naming the service, used in the quota error message and as the suspension reason.
+        /// </value>
+        /// <remarks>
+        /// Override it to describe a service's own quota, e.g. a daily request limit.
+        /// </remarks>
+        [XmlIgnore]
+        protected virtual string QuotaExceededText => $"Lyric service \"{Credit.ServiceName}\" is exceeding its quota.";
+
+        /// <summary>
         /// Gets or sets the request count today.
         /// </summary>
         /// <value>
@@ -567,8 +579,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         ///   <see cref="AbstractLyricService" /> descendant object.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
-        /// <exception cref="LyricsQuotaExceededException">Lyric service \"{Credit.ServiceName}\" is exceeding its quota and is now disabled in LyricsFinder, "
-        /// + "no more requests will be sent to this service until corrected.</exception>
+        /// <exception cref="LyricsQuotaExceededException">The service is exceeding its quota; it is suspended for the rest of the session.</exception>
         /// <exception cref="System.ArgumentNullException">item</exception>
         public virtual async Task<AbstractLyricService> ProcessAsync(McMplItem mcItem, CancellationToken cancellationToken, bool isGetAll = false)
         {
@@ -595,8 +606,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         ///   <see cref="AbstractLyricService" /> descendant object.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
-        /// <exception cref="LyricsQuotaExceededException">Lyric service \"{Credit.ServiceName}\" is exceeding its quota and is now disabled in LyricsFinder, "
-        /// + "no more requests will be sent to this service until corrected.</exception>
+        /// <exception cref="LyricsQuotaExceededException">The service is exceeding its quota; it is suspended for the rest of the session.</exception>
         /// <exception cref="System.ArgumentNullException">item</exception>
         public virtual async Task<AbstractLyricService> ProcessAsyncWrapper(McMplItem mcItem, CancellationToken cancellationToken, bool isGetAll = false)
         {
@@ -608,7 +618,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             var ret = await ProcessAsync(mcItem, cancellationToken, isGetAll)
                 ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
 
-            // If failed search and still active, retry with any parenthesized text removed
+            // If failed search and still active, retry with any parenthesized text removed.
+            // IsActive is enough here: this always runs on a search clone, which never carries a SuspendedReason,
+            // and a service that stops itself during the search clears IsActive on the clone and throws.
             if (IsActive
                 && (ret.LyricResult == LyricsResultEnum.NotFound)
                 && (mcItem.Artist.IsParenthesizedTextPresent() || mcItem.Album.IsParenthesizedTextPresent() || mcItem.Name.IsParenthesizedTextPresent()))
@@ -631,15 +643,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="mcItem">The current Media Center item.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all search hits; else get the first one only.</param>
         /// <exception cref="LyricsQuotaExceededException">Lyric service ... is exceeding its quota...</exception>
+        /// <remarks>
+        /// Called on a search clone, where <see cref="LyricSearch"/> turns the cleared IsActive into a suspension
+        /// of the original service for the rest of the session.
+        /// </remarks>
         protected virtual void QuotaError(McMplItem mcItem = null, bool isGetAll = false)
         {
             IsActive = false;
 
             throw new LyricsQuotaExceededException(Constants.NewLine
-                + $"Lyric service \"{Credit.ServiceName}\" is exceeding its quota. " + Constants.NewLine
-                + "The service is now disabled in LyricsFinder. " + Constants.NewLine
-                + "Check the service in the lyric service form. " + Constants.NewLine
-                + "No more requests will be sent to this service until corrected.",
+                + QuotaExceededText + " " + Constants.NewLine
+                + "The service is suspended for the rest of this session. " + Constants.NewLine
+                + "Check it in the lyric service form, where it can also be resumed.",
                 isGetAll, Credit, mcItem);
         }
 
@@ -691,8 +706,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             CreateDisplayProperties();
 
-            if (IsActive && await IsQuotaExceededAsync())
-                QuotaError();
+            // No quota check here: ProcessAsync and HttpGetStringAsync check the quota before every request, so an
+            // exceeded quota is reported at the first search and suspends the service there.
         }
 
 

@@ -228,7 +228,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="hint">The hint from the JSON response header, if any.</param>
         /// <param name="mcItem">The current Media Center item.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all search hits; else get the first one only.</param>
-        /// <exception cref="LyricsQuotaExceededException">On status 401, 402, 403 or 429; the service is disabled.</exception>
+        /// <exception cref="LyricsQuotaExceededException">On status 401, 402, 403 or 429; the service is suspended for the rest of the session.</exception>
         /// <exception cref="LyricServiceBaseException">On any other failure status.</exception>
         private void ApiStatusError(int statusCode, string hint, McMplItem mcItem, bool isGetAll)
         {
@@ -252,8 +252,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 IsActive = false;
 
                 throw new LyricsQuotaExceededException(msg + Constants.NewLine
-                    + "The service is now disabled in LyricsFinder. " + Constants.NewLine
-                    + "Check the service in the lyric service form.",
+                    + "The service is suspended for the rest of this session. " + Constants.NewLine
+                    + "Check it in the lyric service form, where it can also be resumed.",
                     isGetAll, Credit, mcItem);
             }
 

@@ -328,8 +328,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         ///   <see cref="AbstractLyricService" /> descendant object of type <see cref="Stands4Service" />.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
-        /// <exception cref="LyricsQuotaExceededException">Lyric service \"{Credit.ServiceName}\" is exceeding the daily limit of {DailyQuota} requests per day "
-        /// + $"and is now disabled in LyricsFinder, no more requests will be sent to this service until corrected.</exception>
+        /// <exception cref="LyricsQuotaExceededException">The service is exceeding the daily limit of <see cref="DailyQuota"/> requests;
+        /// it is suspended for the rest of the session.</exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
         /// <exception cref="LyricServiceBaseException"></exception>
         /// <exception cref="NullReferenceException">Response is null</exception>
@@ -410,12 +410,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             IsActive = false;
 
             throw new LyricsQuotaExceededException(Constants.NewLine
-                + $"Lyric service \"{Credit.ServiceName}\" is exceeding the daily limit of {DailyQuota} requests per day. " + Constants.NewLine
-                + "The service is now disabled in LyricsFinder. " + Constants.NewLine
-                + "Check the service daily request count in the lyric service form. " + Constants.NewLine
-                + "No more requests will be sent to this service until corrected.",
+                + QuotaExceededText + " " + Constants.NewLine
+                + "The service is suspended for the rest of this session. " + Constants.NewLine
+                + "Check its daily request count in the lyric service form, where it can also be resumed.",
                 isGetAll, Credit, mcItem);
         }
+
+
+        /// <summary>
+        /// Gets the text telling that this service is exceeding its daily request limit.
+        /// </summary>
+        protected override string QuotaExceededText
+            => $"Lyric service \"{Credit.ServiceName}\" is exceeding the daily limit of {DailyQuota} requests per day.";
 
 
         /// <summary>

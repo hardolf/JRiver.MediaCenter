@@ -206,15 +206,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <exception cref="ArgumentNullException">item</exception>
         /// <exception cref="LyricServiceIpBanWarningException"></exception>
         /// <exception cref="LyricServiceIpBannedException">
-        /// Lyric service \"{Credit.ServiceName}\" is in danger of a ban of your IP address. \r\n"
-        ///                         + "The service is now disabled in LyricsFinder. \r\n"
-        ///                         + "No more requests will be sent to this service until corrected. \r\n"
-        ///                         + "You should try the AZLyrics site in a browser (https://azlyrics.com/) and tick the checkbox telling the site that you are no robot.
-        /// or
-        /// Lyric service \"{Credit.ServiceName}\" experienced a \"{exx.Message}\" error. \r\n"
-        ///                             + "This is possibly a temporary ban of your IP address and the service is now disabled in LyricsFinder. \r\n"
-        ///                             + "No more requests will be sent to this service until corrected. \r\n"
-        ///                             + "You could try the AZLyrics site in a browser (https://azlyrics.com/) and tick the checkbox telling the site that you are no robot.
+        /// On HTTP 403, possibly a temporary ban of your IP address; the service is suspended for the rest of the session.
         /// </exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
         /// <exception cref="LyricServiceBaseException"></exception>
@@ -269,8 +261,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                     throw new LyricServiceIpBannedException(Constants.NewLine
                         + $"Lyric service \"{Credit.ServiceName}\" experienced a \"{exx.Message}\" error. " + Constants.NewLine
-                        + "This is possibly a temporary ban of your IP address and the service is now disabled in LyricsFinder. " + Constants.NewLine
-                        + "No more requests will be sent to this service until corrected. " + Constants.NewLine
+                        + "This is possibly a temporary ban of your IP address. " + Constants.NewLine
+                        + "The service is suspended for the rest of this session; it can be resumed in the lyric service form. " + Constants.NewLine
                         + "You should wait a couple of hours and then try the AZLyrics site in a browser (https://azlyrics.com/)"
                         + "In the browser, tick the checkbox telling the site that you are no robot.",
                             isGetAll, Credit, mcItem, ex);
@@ -309,8 +301,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 throw new LyricServiceIpBanWarningException(Constants.NewLine
                     + $"Lyric service \"{Credit.ServiceName}\" is in danger of a ban of your IP address. " + Constants.NewLine
-                    + "The service is now disabled in LyricsFinder. " + Constants.NewLine
-                    + "No more requests will be sent to this service until corrected. " + Constants.NewLine
+                    + "The service is suspended for the rest of this session; it can be resumed in the lyric service form. " + Constants.NewLine
                     + "You should wait a couple of minutes and then try the AZLyrics site in a browser (https://azlyrics.com/)"
                     + "In the browser, tick the checkbox telling the site that you are no robot.",
                     isGetAll, Credit, mcItem);

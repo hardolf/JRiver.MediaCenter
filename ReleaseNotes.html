@@ -123,6 +123,7 @@
             <li>Fixed: An empty "No lyrics search filter" made "Search all" overwrite songs that already had lyrics, despite "Skip existing lyrics".</li>
             <li>Fixed: The hit and request counters were not reliably saved during "Search all" and single item searches.</li>
             <li>Fixed: A lyric service that disabled itself after an error sometimes stayed disabled after a restart; it is now always active again.</li>
+            <li>Fixed: Starting LyricsFinder with the STANDS4 daily quota already used up switched the service off for good and stopped the other services from loading properly; the quota is now reported at the first search.</li>
             <li>Fixed: A failing lyric service was reported with the wrong error, or not at all, during a parallel search.</li>
             <li>Fixed: Musixmatch error responses crashed with an internal error instead of a readable message; access and quota errors now suspend the service.</li>
             <li>Fixed: An empty response from STANDS4 aborted the whole "Search all"; the song is now reported as not found.</li>
