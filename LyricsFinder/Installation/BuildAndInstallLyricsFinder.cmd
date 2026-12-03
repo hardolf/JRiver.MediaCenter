@@ -26,18 +26,30 @@ if exist %_out_file% goto :wait
 
 echo.
 :install_question
-set /P _yesno=Install LyricsFinder (YN)? [Y] || Set _yesno=y
+set _yesno=
+set /P _yesno=Install LyricsFinder: (P)lug-in, (S)tandalone, (B)oth or (N)one? [B] || set _yesno=b
 if /i "%_yesno:~0,1%" equ "n" goto :end
-if /i "%_yesno:~0,1%" equ "y" goto :install
+if /i "%_yesno:~0,1%" equ "p" goto :install_plugin
+if /i "%_yesno:~0,1%" equ "s" goto :install_standalone
+if /i "%_yesno:~0,1%" equ "b" goto :install_plugin
 goto :install_question
 
-:install
-set _cmd=Output\Setup.exe
+:install_plugin
+set _cmd=Output\LyricsFinderPluginSetup.exe
 echo.
 echo %_cmd%...
 %_cmd%
-
 if errorlevel 1 goto :error
+if /i "%_yesno:~0,1%" neq "b" goto :installed
+
+:install_standalone
+set _cmd=Output\LyricsFinderStandaloneSetup.exe
+echo.
+echo %_cmd%...
+%_cmd%
+if errorlevel 1 goto :error
+
+:installed
 echo.
 echo LyricsFinder installation succeeded, closing...
 goto :end

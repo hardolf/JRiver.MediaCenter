@@ -32,10 +32,11 @@ Prerequisites
 ----------------
 2a. Run LyricsFinder\Installation\BuildRelease.cmd (it elevates itself).
     It runs MSBuild Clean,Build on LyricsFinder.sln in the Release configuration. The post-build event
-    of the Installation project then runs ISCC and Installation.exe.
+    of the Installation project then runs BuildSetups.cmd (ISCC once per product) and Installation.exe.
 2b. Result, all UNSIGNED at this point:
-    - LyricsFinder\Installation\Build\...                      the files to be installed
-    - LyricsFinder\Installation\Output\Setup.exe               the setup program
+    - LyricsFinder\Installation\Build\...                                    the files to be installed
+    - LyricsFinder\Installation\Output\LyricsFinderPluginSetup.exe           the plug-in setup
+    - LyricsFinder\Installation\Output\LyricsFinderStandaloneSetup.exe       the standalone setup
     - LyricsFinder\Installation\Release\Setup.<version>.zip
     - LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip
 
@@ -46,18 +47,20 @@ Prerequisites
     Windows certificate store.
 3b. Find the certificate thumbprint (PowerShell):
         Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert
-3c. In a Command Prompt, in LyricsFinder\Installation, compile Setup.iss again with signing on
-    ($q is Inno Setup's placeholder for a quote, $f for the file to sign):
+3c. In a Command Prompt, in LyricsFinder\Installation, compile both setups again with signing on:
 
-        "D:\Program Files (x86)\Inno Setup 6\ISCC.exe" /DSign "/Scertum=$qC:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\signtool.exe$q sign /sha1 <thumbprint> /fd sha256 /tr http://time.certum.pl /td sha256 $f" Setup.iss
+        BuildSetups.cmd <thumbprint>
 
-    This signs, with an RFC 3161 timestamp so the signatures outlive the certificate:
+    BuildSetups.cmd holds the paths of ISCC and signtool and the timestamp server. It signs, with an
+    RFC 3161 timestamp so the signatures outlive the certificate:
     - our own binaries IN PLACE in LyricsFinder\Installation\Build (LyricsFinder*.dll, LyricsFinderExe.exe,
-      McWsProxy.dll, Utility.dll, MessageInspection.dll, *Service.dll);
-    - the uninstaller and Output\Setup.exe.
+      McWsProxy.dll, Utility.dll, MessageInspection.dll, *Service.dll); files shared by both setups are
+      signed in the first compilation and skipped in the second;
+    - both uninstallers and both setup programs in Output.
     Third-party DLLs (log4net, Newtonsoft.Json, HtmlAgilityPack, resource DLLs) are NOT signed.
 3d. Verify the signatures:
-        signtool verify /pa /v Output\Setup.exe
+        signtool verify /pa /v Output\LyricsFinderPluginSetup.exe
+        signtool verify /pa /v Output\LyricsFinderStandaloneSetup.exe
         signtool verify /pa /v Build\Plugin\LyricsFinderCore.dll
         signtool verify /pa /v Build\Standalone\LyricsFinderExe.exe
     or in Explorer: right-click > Properties > Digital Signatures.
@@ -73,23 +76,41 @@ Prerequisites
 
 5. Smoke test
 -------------
-5a. Install from the signed Setup.exe:
-    - Full installation (plug-in and stand-alone) into the 64-bit Media Center.
-    - Stand-alone only; no MessageInspection.dll must appear in the root of the drive.
+5a. Install from the signed setup programs:
+    - Upgrade: with an installation of the previous version present, each setup must offer to remove
+      it first, and the settings in Documents\LyricsFinder must be kept.
+    - The plug-in into the 64-bit Media Center, and the standalone program into a folder of your choice.
+      Both must appear as separate apps in Settings > Apps > Installed apps.
+    - Uninstall each of them on its own; the other one must keep working. After uninstalling the plug-in,
+      it is gone from Media Center and MessageInspection.dll is gone from the Media Center folder.
 5b. Restart Media Center after installing - it only reads its plug-ins at start-up.
 5c. The plug-in is found in Media Center under
         Tools > Options > Services > Interface Plug-ins > Manage interface plug-ins...
     "Show" is greyed out when the plug-in is already shown.
-5d. Check that "Apps & features" shows the new version, and that a lyric search works in both the
+5d. Check that "Installed apps" shows the new version for both, and that a lyric search works in both the
     plug-in and the stand-alone program.
 5e. 32-bit Media Center installation is not tested (the release notes say so).
+5f. Run the smoke test with the security software switched on. If Setup shows "You must be logged in
+    as an administrator" before the UAC prompt (seen with Norton 360 on unknown, newly built files),
+    add this line under "Known issues" in ReleaseNotes.html:
+        With some security products, such as Norton 360, Setup may show "You must be logged in as an
+        administrator" before the UAC prompt; click OK and installation continues.
+    Background: Norton CyberCapture runs unknown, newly created programs in its analysis environment
+    the first time (a "Norton CyberCapture" label is shown on their windows). There Setup is started without
+    administrator rights, and LyricsFinder may fail to write its data folder at the first start (error
+    "...mount point which resolves to a volume to which the specified device object is not attached").
+    Both are gone from the second start on.
 
 
 6. VirusTotal
 -------------
-6a. Upload the SIGNED Setup.exe to https://www.virustotal.com before publishing the release.
+6a. Upload both SIGNED setup programs to https://www.virustotal.com before publishing the release.
 6b. Compare with the previous release. Baseline (unsigned 1.3.6): clean in Microsoft, Symantec and
     Malwarebytes; only Arctic Wolf ("Unsafe", ML) and VBA32 ("TScope.Trojan.MSIL") flagged it.
+6c. If 5f showed the administrator message, submit both signed setup programs to Norton as a "False positive":
+        https://submissions.norton.com/submitsample
+    Norton has no separate allowlisting page for publishers; the false positive form is the way to
+    get a clean file known to Norton, so Norton 360 users avoid the delay and the message in 5f.
 
 
 7. Tag and GitHub release

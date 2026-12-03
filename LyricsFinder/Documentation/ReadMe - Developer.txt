@@ -35,7 +35,7 @@ The plugin should also be compatible with future versions of JRiver Media Center
 Development environment
 -----------------------
 Microsoft Visual Studio 2026 or newer, minimum Community edition, C#
-Inno Setup Compiler 6.7 or newer (needed for the release build, which compiles Setup.exe)
+Inno Setup Compiler 6.7 or newer (needed for the release build, which compiles the two setup programs)
 
 
 Current lyrics services
@@ -68,8 +68,11 @@ Installation, development
 - Clone the repository (https://github.com/hardolf/JRiver.MediaCenter/) to your own work folder
 - Continue in your own work folder:
 - Rebuild the LyricsFinder solution using : ...\LyricsFinder\Installation\BuildRelease.cmd (will run elevated)
-- End user installation program           : ...\LyricsFinder\Installation\Release\Setup.zip
-- Developer installation on own PC        : ...\LyricsFinder\Installation\Output\Setup.exe (will run elevated)
+- End user installation programs          : ...\LyricsFinder\Installation\Release\Setup.<version>.zip
+- Developer installation on own PC        : ...\LyricsFinder\Installation\Output\LyricsFinderPluginSetup.exe
+                                            ...\LyricsFinder\Installation\Output\LyricsFinderStandaloneSetup.exe (both will run elevated)
+- Build and install in one go             : ...\LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd
+- Compile only the setup programs         : ...\LyricsFinder\Installation\BuildSetups.cmd (Setup.iss, one compilation per product)
 
 
 Release and Publish
@@ -79,9 +82,12 @@ The steps for building, signing and publishing a release on GitHub are described
 
 Installation notes
 ------------------
-The Setup.exe automatically finds any installed JRiver Media Center versions and the user can select which one to install the plug-in to.
+The plug-in and the standalone program are separate apps with their own setup programs, and can be installed and uninstalled independently.
+LyricsFinderPluginSetup.exe automatically finds any installed JRiver Media Center versions and the user can select which one to install the plug-in to.
 Only one version of JRiver Media Center can be "plugged-in" on the same machine, as the plug-in is registered via COM.
+LyricsFinderStandaloneSetup.exe installs the standalone program into a folder of your choice; it needs no local JRiver Media Center.
 The standalone program connects to the JRiver Media Center version matching the URL in the standalone program's configuration (GUI Tools menu > Options).
+Versions before 1.4.0 installed both parts with one setup program. The new setup programs remove such an installation first; your settings are kept.
 
 
 Relevant links

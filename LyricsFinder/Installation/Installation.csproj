@@ -78,6 +78,7 @@
     <None Include="BuildAndInstallLyricsFinder.cmd" />
     <None Include="BuildRelease.cmd" />
     <None Include="BuildRelease.subroutine.cmd" />
+    <None Include="BuildSetups.cmd" />
     <None Include="Elevate.cmd" />
     <None Include="packages.config" />
   </ItemGroup>
@@ -115,14 +116,13 @@
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <PropertyGroup>
-    <PostBuildEvent>set _exe=D:\Program Files (x86)\Inno Setup 6\ISCC.exe
-set _sdir=..\..\..\Documentation\$(OutDir)
+    <PostBuildEvent>set _sdir=..\..\..\Documentation\$(OutDir)
 set _tdir=..\..\Build
 
 del /s /q "%25_tdir%25\Microsoft.VisualStudio.TestPlatform*.*"
 
 if "$(ConfigurationName)" equ "Release" (
-    if exist "%25_exe%25" "%25_exe%25" "..\..\Setup.iss"
+    call "..\..\BuildSetups.cmd" || exit 1
 
     Installation.exe
 )

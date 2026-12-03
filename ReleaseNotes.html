@@ -105,6 +105,10 @@
         <p>A complete code review was performed with Claude Code (Anthropic), and most of its findings are fixed in this version.</p>
         <p>Changes:</p>
         <ul>
+            <li>New: The plug-in and the stand-alone program are separate apps with their own setup programs, LyricsFinderPluginSetup.exe and LyricsFinderStandaloneSetup.exe, and are installed and uninstalled independently.</li>
+            <li>New: The stand-alone program can be installed into a folder of your choice, and no longer requires Media Center on the same PC.</li>
+            <li>New: Both setup programs remove an installation of an earlier LyricsFinder version first; your settings are kept.</li>
+            <li>New: The plug-in setup asks you to close Media Center before installing or uninstalling, instead of leaving files behind.</li>
             <li>New: A lyric service that disables itself after an error (quota, IP ban, access denied) is now only suspended until LyricsFinder restarts.</li>
             <li>New: A suspended service is shown greyed out in the lyric service list, with the reason as tooltip; tick its check box to resume it at once.</li>
             <li>New: The data file LyricsFinder.xml is backed up to LyricsFinder.xml.bak at every start, see "About your data file" below.</li>
@@ -138,7 +142,6 @@
             <li>Fixed: In the lyric service list, clicking the check box of an unselected service now both selects it and toggles it, and the form no longer moves.</li>
             <li>Fixed: The installer showed version 1.0.0 in the list of installed apps; it now shows the real version.</li>
             <li>Fixed: The plug-in is now registered as 32-bit when installed into a 32-bit Media Center. This has not been tested.</li>
-            <li>Fixed: Installing only the stand-alone program no longer copies a file to the root of the drive.</li>
         </ul>
 
         <ul>

@@ -38,15 +38,20 @@ STANDS4 Network Lyrics.com   : https://www.lyrics.com (Account required, max. 10
 Installation
 ------------
 1. Download the LyricsFinder : https://github.com/hardolf/JRiver.MediaCenter/releases
-2. Unpack the ZIP file       : Setup.zip
-3. Run the setup file        : Setup.exe
+2. Unpack the ZIP file       : Setup.<version>.zip
+3. Run the setup file(s)     : LyricsFinderPluginSetup.exe (plug-in) and/or LyricsFinderStandaloneSetup.exe (standalone program)
 
 
 Installation notes
 ------------------
-The Setup.exe automatically finds any installed JRiver Media Center versions and the user can select which one to install the plug-in to.
+The plug-in and the standalone program are separate apps with their own setup programs, and can be installed and uninstalled independently.
+LyricsFinderPluginSetup.exe automatically finds any installed JRiver Media Center versions and the user can select which one to install the plug-in to.
 Only one version of JRiver Media Center can be "plugged-in" on the same machine, as the plug-in is registered via COM.
+Each new major version of JRiver Media Center (about once a year) is a separate installation, so run LyricsFinderPluginSetup.exe again and select the new version; otherwise the plug-in does not appear in the new Media Center.
+After uninstalling the plug-in, Media Center may report an error during startup because it can no longer find the plug-in. If so, go to Options > Services > Interface Plug-ins in Media Center and remove LyricsFinder.
+LyricsFinderStandaloneSetup.exe installs the standalone program into a folder of your choice; it needs no local JRiver Media Center.
 The standalone program connects to the JRiver Media Center version matching the URL in the standalone program's configuration (GUI Tools menu > Options).
+Versions before 1.4.0 installed both parts with one setup program. The new setup programs remove such an installation first; your settings are kept.
 
 
 Relevant links
