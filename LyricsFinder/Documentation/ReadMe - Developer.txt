@@ -93,8 +93,7 @@ Versions before 1.4.0 installed both parts with one setup program. The new setup
 Relevant links
 --------------
 LyricsFinder Wiki               : https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder
-LyricsFinder bug reports        : https://github.com/hardolf/JRiver.MediaCenter/projects/3
-LyricsFinder development issues : https://github.com/hardolf/JRiver.MediaCenter/projects/2
+LyricsFinder issues             : https://github.com/hardolf/JRiver.MediaCenter/issues
 JRiver                          : https://www.jriver.com/
 Forum                           : https://yabb.jriver.com/interact/
 Wiki                            : https://wiki.jriver.com/

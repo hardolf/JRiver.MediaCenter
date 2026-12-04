@@ -119,7 +119,6 @@ namespace MediaCenter.LyricsFinder
             this.HelpMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpContentsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpBugReportsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.HelpDevelopmentIssuesMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpSepMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
             this.HelpLookForUpdatesMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpSepMenuItem2 = new System.Windows.Forms.ToolStripSeparator();
@@ -666,7 +665,6 @@ namespace MediaCenter.LyricsFinder
             this.HelpMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.HelpContentsMenuItem,
             this.HelpBugReportsMenuItem,
-            this.HelpDevelopmentIssuesMenuItem,
             this.HelpSepMenuItem1,
             this.HelpLookForUpdatesMenuItem,
             this.HelpSepMenuItem2,
@@ -689,13 +687,6 @@ namespace MediaCenter.LyricsFinder
             this.HelpBugReportsMenuItem.Size = new System.Drawing.Size(219, 22);
             this.HelpBugReportsMenuItem.Text = "Bug reports...";
             this.HelpBugReportsMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
-            // 
-            // HelpDevelopmentIssuesMenuItem
-            // 
-            this.HelpDevelopmentIssuesMenuItem.Name = "HelpDevelopmentIssuesMenuItem";
-            this.HelpDevelopmentIssuesMenuItem.Size = new System.Drawing.Size(219, 22);
-            this.HelpDevelopmentIssuesMenuItem.Text = "Development issues...";
-            this.HelpDevelopmentIssuesMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
             // 
             // HelpSepMenuItem1
             // 
@@ -894,7 +885,6 @@ namespace MediaCenter.LyricsFinder
         private System.Windows.Forms.ToolStripMenuItem FileSelectPlaylistMenuItem;
         private System.Windows.Forms.ToolStripMenuItem dummyItemToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem HelpBugReportsMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem HelpDevelopmentIssuesMenuItem;
         private System.Windows.Forms.ToolStripTextBox DataChangedTextBox;
         private System.Windows.Forms.ToolStripMenuItem ToolsPlayJumpAheadSmallMenuItem;
         private System.Windows.Forms.ToolStripMenuItem ToolsPlayJumpBackSmallMenuItem;

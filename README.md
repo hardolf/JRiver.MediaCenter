@@ -30,6 +30,5 @@ Plug-ins and accessories | https://accessories.jriver.com/mediacenter/accessorie
 Name                                        | URL
 --------------------------------------------|-----------------------------------------------------------
 Wiki on GitHub with user manual             | https://github.com/hardolf/JRiver.MediaCenter/wiki
-Bug reports                                 | https://github.com/hardolf/JRiver.MediaCenter/projects/3
-Developer issues                            | https://github.com/hardolf/JRiver.MediaCenter/projects/2
+Bug reports and issues                      | https://github.com/hardolf/JRiver.MediaCenter/issues
 Download area with source code and binaries | https://github.com/hardolf/JRiver.MediaCenter/releases

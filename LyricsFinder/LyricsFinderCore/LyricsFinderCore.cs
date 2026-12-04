@@ -1057,15 +1057,11 @@ namespace MediaCenter.LyricsFinder
                             break;
 
                         case nameof(HelpBugReportsMenuItem):
-                            System.Diagnostics.Process.Start("https://github.com/hardolf/JRiver.MediaCenter/projects/3");
+                            System.Diagnostics.Process.Start("https://github.com/hardolf/JRiver.MediaCenter/issues");
                             break;
 
                         case nameof(HelpContentsMenuItem):
                             System.Diagnostics.Process.Start("https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-User-Manual");
-                            break;
-
-                        case nameof(HelpDevelopmentIssuesMenuItem):
-                            System.Diagnostics.Process.Start("https://github.com/hardolf/JRiver.MediaCenter/projects/2");
                             break;
 
                         case nameof(HelpLookForUpdatesMenuItem):
