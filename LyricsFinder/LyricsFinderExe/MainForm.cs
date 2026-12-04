@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -49,6 +50,13 @@ namespace MediaCenter.LyricsFinder
             InitializeComponent();
 
             _isDesignTime = (LicenseManager.UsageMode == LicenseUsageMode.Designtime);
+
+            // The same multi-size icon as the exe (ApplicationIcon); the designer's icon is 32 px only
+            using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("MediaCenter.LyricsFinder.Resource.Guitar.ico"))
+            {
+                if (iconStream != null)
+                    Icon = new Icon(iconStream);
+            }
         }
 
 

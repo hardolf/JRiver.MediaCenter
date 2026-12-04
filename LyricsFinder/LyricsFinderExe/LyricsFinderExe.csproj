@@ -33,6 +33,7 @@
     <NuGetPackageImportStamp>
     </NuGetPackageImportStamp>
     <TargetFrameworkProfile />
+    <ApplicationIcon>Resource\Guitar.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -146,7 +147,7 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Resource\Guitar.ico" />
+    <EmbeddedResource Include="Resource\Guitar.ico" />
     <Content Include="Resource\Guitar.png" />
   </ItemGroup>
   <ItemGroup>

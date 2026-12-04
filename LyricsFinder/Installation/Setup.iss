@@ -67,6 +67,7 @@ DirExistsWarning=no
 DisableProgramGroupPage=yes
 MinVersion=0,6.1sp1
 OutputDir=Output
+SetupIconFile=..\LyricsFinderExe\Resource\Guitar.ico
 ShowLanguageDialog=no
 SolidCompression=yes
 VersionInfoCopyright={#AppCopyrightText}
@@ -77,12 +78,15 @@ OutputBaseFilename=LyricsFinderPluginSetup
 DefaultDirName={commonpf32}\{#FullAppName}
 DisableDirPage=yes
 UsePreviousAppDir=no
+; The plug-in has no exe of its own, so its icon in Installed apps comes from a copy of the program icon
+UninstallDisplayIcon={app}\Guitar.ico
 #else
 OutputBaseFilename=LyricsFinderStandaloneSetup
 ; The user chooses the folder; an upgrade keeps the folder of the existing installation
 DefaultDirName={autopf}\{#FullAppName}
 DisableDirPage=auto
 UsePreviousAppDir=yes
+UninstallDisplayIcon={app}\LyricsFinderExe.exe
 #endif
 #ifdef Sign
 SignTool=certum
@@ -109,6 +113,7 @@ Source: "Build\LyricServices\*";                       DestDir: "{app}";        
 #ifdef IsPlugin
 ; MC loads MessageInspection from its own program folder, which is {app}\..\.. for the plug-in
 Source: "Build\LyricServices\MessageInspection.dll";   DestDir: "{app}\..\..";           Flags: ignoreversion {#SignFlag}
+Source: "..\LyricsFinderExe\Resource\Guitar.ico";      DestDir: "{app}";                 Flags: ignoreversion
 #endif
 Source: "..\Documentation\Build\*";                    DestDir: "{app}\Documentation";   Flags: ignoreversion recursesubdirs createallsubdirs
 
