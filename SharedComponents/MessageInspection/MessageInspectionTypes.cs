@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Configuration;
 using System.Diagnostics;
 using System.Globalization;
@@ -331,8 +332,8 @@ namespace MediaCenter.SharedComponents
             _enabled = enabled;
             _requestCountBetweenCleanups = requestCountBetweenCleanups;
             _fileRetentionTimeSpan = fileRetentionTimeSpan;
-            _requestMessageFile = Path.GetFullPath(Environment.ExpandEnvironmentVariables(requestMessageFile));
-            _responseMessageFile = Path.GetFullPath(Environment.ExpandEnvironmentVariables(responseMessageFile));
+            _requestMessageFile = Path.GetFullPath(Utility.ExpandPath(requestMessageFile));
+            _responseMessageFile = Path.GetFullPath(Utility.ExpandPath(responseMessageFile));
             _requestConsoleOutputFormat = requestConsoleOutputFormat;
             _responseConsoleOutputFormat = responseConsoleOutputFormat;
         } // Constructor

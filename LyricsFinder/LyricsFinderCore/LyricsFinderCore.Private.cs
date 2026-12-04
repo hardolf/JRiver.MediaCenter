@@ -356,6 +356,57 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Copies the data files from the pre-1.4.0 data folder, once, if the Documents folder has been moved.
+        /// </summary>
+        /// <param name="dataFile">The full path of the data file.</param>
+        /// <remarks>
+        /// <para>Up to 1.4.0 the data folder was always "%USERPROFILE%\Documents\LyricsFinder", even when the user's
+        /// Documents folder had been moved elsewhere. Now it follows the real Documents folder, where such a user
+        /// would otherwise start with an empty data file.</para>
+        /// <para>Only done if the configured path uses <see cref="SharedComponents.Utility.MyDocumentsToken"/>, i.e. a user-chosen path is
+        /// left alone. Files are copied, not moved, existing files are not overwritten, and the log files are skipped,
+        /// as log4net already writes new ones in the new folder. A failure is shown, and the start continues.</para>
+        /// </remarks>
+        private async Task CopyDataFromOldFolderAsync(string dataFile)
+        {
+            try
+            {
+                if (LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile.IndexOf(SharedComponents.Utility.MyDocumentsToken, StringComparison.OrdinalIgnoreCase) < 0)
+                    return;
+
+                var oldDirectory = Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Documents\LyricsFinder");
+                var oldDataFile = Path.Combine(oldDirectory, Path.GetFileName(dataFile));
+                var newDirectory = Path.GetDirectoryName(dataFile);
+
+                // Not moved (or a junction to the new place, which makes the new data file exist), or nothing to copy
+                if (File.Exists(dataFile) || !File.Exists(oldDataFile)
+                    || string.Equals(Path.GetFullPath(oldDirectory).TrimEnd('\\'), Path.GetFullPath(newDirectory).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    return;
+
+                await Logging.LogAsync(_progressPercentage, $"Copying the data files from the old data folder \"{oldDirectory}\" to \"{newDirectory}\"...");
+
+                Directory.CreateDirectory(newDirectory);
+
+                foreach (var oldFile in Directory.GetFiles(oldDirectory, "LyricsFinder*"))
+                {
+                    if (string.Equals(Path.GetExtension(oldFile), ".log", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var newFile = Path.Combine(newDirectory, Path.GetFileName(oldFile));
+
+                    if (!File.Exists(newFile))
+                        File.Copy(oldFile, newFile);
+                }
+            }
+            catch (Exception ex)
+            {
+                var msg = $"Failed copying the data files from the old data folder to \"{Path.GetDirectoryName(dataFile)}\": {ex.Message}";
+                await ErrorHandling.ShowAndLogErrorHandlerAsync(msg, ex, _progressPercentage);
+            }
+        }
+
+
+        /// <summary>
         /// Tests and initializes the data folder.
         /// </summary>
         public async Task InitLocalDataAsync() // "public" due to the unit tests
@@ -367,9 +418,11 @@ namespace MediaCenter.LyricsFinder
             try
             {
                 await Logging.LogAsync(_progressPercentage, "Preparing load of local data...", true);
-                dataFile = Path.GetFullPath(Environment.ExpandEnvironmentVariables(LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile));
+                dataFile = Path.GetFullPath(SharedComponents.Utility.ExpandPath(LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile));
                 DataDirectory = Path.GetDirectoryName(dataFile);
                 tmpFile = dataFile + ".tmp";
+
+                await CopyDataFromOldFolderAsync(dataFile);
 
                 // Try to create the data folder if necessary
                 await Logging.LogAsync(_progressPercentage, $"Testing if local data directory \"{DataDirectory}\" is present, else creating it...", true);

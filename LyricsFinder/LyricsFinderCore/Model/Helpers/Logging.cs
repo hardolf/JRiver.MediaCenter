@@ -111,6 +111,22 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
 
         /// <summary>
+        /// Gets the full paths of the active log files, as resolved by log4net.
+        /// </summary>
+        /// <returns>The log file paths; empty if logging is not initialized.</returns>
+        public static IReadOnlyList<string> GetLogFiles()
+        {
+            if (_log == null) return Array.Empty<string>();
+
+            return _log.Logger.Repository.GetAppenders()
+                .OfType<FileAppender>()
+                .Select(a => a.File)
+                .Where(f => !string.IsNullOrEmpty(f))
+                .ToList();
+        }
+
+
+        /// <summary>
         /// Shows the log folder.
         /// </summary>
         /// <exception cref="System.Exception">No active log4net file appenders.</exception>

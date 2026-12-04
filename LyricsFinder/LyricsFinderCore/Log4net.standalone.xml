@@ -6,7 +6,7 @@
 <log4net threshold="ALL">
     <!-- Error logs -->
     <appender name="ErrorRollingLog.Standalone" type="log4net.Appender.RollingFileAppender">
-        <file value="${USERPROFILE}\Documents\LyricsFinder\LyricsFinder.Standalone.error.log" />
+        <file type="log4net.Util.PatternString" value="%envFolderPath{MyDocuments}\LyricsFinder\LyricsFinder.Standalone.error.log" />
         <appendToFile value="true" />
         <rollingStyle value="Composite" />
         <datePattern value=".dd.'log'" />
@@ -29,7 +29,7 @@
 
     <!-- Info logs -->
     <appender name="InfoRollingLog.Standalone" type="log4net.Appender.RollingFileAppender">
-        <file value="${USERPROFILE}\Documents\LyricsFinder\LyricsFinder.Standalone.log" />
+        <file type="log4net.Util.PatternString" value="%envFolderPath{MyDocuments}\LyricsFinder\LyricsFinder.Standalone.log" />
         <appendToFile value="true" />
         <rollingStyle value="Composite" />
         <datePattern value=".dd.'log'" />

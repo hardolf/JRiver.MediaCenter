@@ -1,9 +1,12 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -174,6 +177,14 @@ namespace MediaCenter.LyricsFinder.Forms
                 StrictSearchOnlyCheckBox.Checked = _lyricsFinderData.MainData.StrictSearchOnly;
                 UpdateCheckIntervalDaysUpDown.Value = _lyricsFinderData.MainData.UpdateCheckIntervalDays;
 
+                // Where LyricsFinder actually reads and writes, resolved - not the raw configuration values
+                var logFiles = Logging.GetLogFiles();
+
+                DataFileTextBox.Text = _lyricsFinderData.DataFilePath;
+                LogFileTextBox.Text = logFiles.FirstOrDefault(f => !f.EndsWith(".error.log", StringComparison.OrdinalIgnoreCase)) ?? logFiles.FirstOrDefault() ?? string.Empty;
+                OptionToolTip.SetToolTip(DataFileTextBox, DataFileTextBox.Text);
+                OptionToolTip.SetToolTip(LogFileTextBox, string.Join(Constants.NewLine, logFiles));
+
                 // Set the labels' tooltips the same as the tooltips of the controls to the right of the labels.
                 // This is of secondary importance, so we ignore errors here.
                 try
@@ -205,6 +216,27 @@ namespace MediaCenter.LyricsFinder.Forms
 
                 // Save the initial sum of control values for later change detection
                 _initialText = OptionLayoutPanel.GetAllControlText();
+            }
+            catch (Exception ex)
+            {
+                await ErrorHandling.ShowAndLogErrorHandlerAsync($"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event.", ex);
+            }
+        }
+
+
+        /// <summary>
+        /// Handles the Click event of the OpenFolderButton control: opens the data folder in File Explorer.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
+        private async void OpenFolderButton_ClickAsync(object sender, EventArgs e)
+        {
+            try
+            {
+                var folder = Path.GetDirectoryName(DataFileTextBox.Text);
+
+                if (!folder.IsNullOrEmptyTrimmed() && Directory.Exists(folder))
+                    using (Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true })) { }
             }
             catch (Exception ex)
             {

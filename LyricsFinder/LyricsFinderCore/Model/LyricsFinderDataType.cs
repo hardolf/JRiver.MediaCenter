@@ -164,7 +164,7 @@ namespace MediaCenter.LyricsFinder.Model
         public LyricsFinderDataType(string dataFilePath)
             : this()
         {
-            DataFilePath = Environment.ExpandEnvironmentVariables(dataFilePath);
+            DataFilePath = SharedComponents.Utility.ExpandPath(dataFilePath);
         }
 
 
@@ -201,7 +201,7 @@ namespace MediaCenter.LyricsFinder.Model
         {
             LyricsFinderCoreConfigurationSectionHandler.Init(Assembly.GetExecutingAssembly());
 
-            var xDataFile = Environment.ExpandEnvironmentVariables(LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile);
+            var xDataFile = SharedComponents.Utility.ExpandPath(LyricsFinderCoreConfigurationSectionHandler.LocalAppDataFile);
             var xDoc = new XmlDocument() { XmlResolver = null };
             var nodeXml = string.Empty;
 
@@ -257,7 +257,7 @@ namespace MediaCenter.LyricsFinder.Model
         /// <returns></returns>
         public static LyricsFinderDataType Load(string xmlFilePath)
         {
-            xmlFilePath = Environment.ExpandEnvironmentVariables(xmlFilePath);
+            xmlFilePath = SharedComponents.Utility.ExpandPath(xmlFilePath);
 
             // Conversion from v1.1 to v1.2
             var dict = new Dictionary<string, string>

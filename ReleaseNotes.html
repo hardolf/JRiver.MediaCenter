@@ -125,6 +125,7 @@
             <li>Improved: Unexpected errors are shown at once and always logged, including errors in background tasks that were lost before.</li>
             <li>Improved: The data file is saved after the lyrics, and saving retries if the file is briefly locked, e.g. by a cloud sync client.</li>
             <li>Improved: A change to "No lyrics search filter" in Options takes effect at the next "Search all", without a restart.</li>
+            <li>Improved: Options shows where the data file and the log file are, with a button that opens the folder.</li>
             <li>Improved: All NuGet packages updated, and unused dependencies removed from the release.</li>
             <li>Improved: The stand-alone program runs only once per user; starting it again brings the open window to the front.</li>
         </ul>
@@ -141,6 +142,7 @@
             <li>Fixed: Musixmatch error responses crashed with an internal error instead of a readable message; access and quota errors now suspend the service.</li>
             <li>Fixed: An empty response from STANDS4 aborted the whole "Search all"; the song is now reported as not found.</li>
             <li>Fixed: In the lyric service list, clicking the check box of an unselected service now both selects it and toggles it, and the form no longer moves.</li>
+            <li>Fixed: The data file and the logs were not in your Documents folder if you had moved it; see "About your data file" below.</li>
             <li>Fixed: The installer showed version 1.0.0 in the list of installed apps; it now shows the real version.</li>
             <li>Fixed: The plug-in is now registered as 32-bit when installed into a 32-bit Media Center. This has not been tested.</li>
             <li>Fixed: The stand-alone program, both setup programs and both apps in Installed apps now show the LyricsFinder guitar icon.</li>
@@ -151,7 +153,7 @@
         </ul>
 
         <h3>About your data file</h3>
-        <p>LyricsFinder keeps its settings and lyric services in %USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml. This version adds three safety copies in the same folder:</p>
+        <p>LyricsFinder keeps its settings and lyric services in LyricsFinder.xml, in the LyricsFinder folder in your Documents folder; Options shows the exact path. This version adds three safety copies in the same folder:</p>
         <ul>
             <li>LyricsFinder.xml.bak - a copy made at every start, after the file has been read successfully. It is overwritten at each start.</li>
             <li>LyricsFinder.pre-migration.xml - a copy made once, before the repair described below. It is never overwritten. If it cannot be written, the repair is skipped.</li>
@@ -161,6 +163,11 @@
             Older versions flattened the line breaks in the lyric services' comment and credit text.
             The first start of this version restores them, but only for texts you never edited.
             Texts you edited keep their flattened line breaks; you can fix them by hand in the lyric service settings.
+        </p>
+        <p>
+            If you have moved your Documents folder, older versions still kept the data file and the logs in C:\Users\&lt;you&gt;\Documents\LyricsFinder.
+            This version uses the Documents folder you moved, and at the first start copies your data files there from the old folder, which is left as it was.
+            This copy has not been tested, as the developer has no PC with a moved Documents folder.
         </p>
 
         <h3>Known issues</h3>

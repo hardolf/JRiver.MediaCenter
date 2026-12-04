@@ -12,6 +12,7 @@ using System.Net.Http.Headers;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -420,6 +421,38 @@ namespace MediaCenter.SharedComponents
             Size ret = TextRenderer.MeasureText(control.Text, control.Font);
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Token for the user's Documents folder in configured paths, e.g. "%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml".
+        /// </summary>
+        /// <remarks>
+        /// No environment variable points to Documents: "%USERPROFILE%\Documents" misses a moved Documents folder.
+        /// </remarks>
+        public const string MyDocumentsToken = "%MYDOCUMENTS%";
+
+
+        /// <summary>
+        /// Expands a configured path: <see cref="MyDocumentsToken"/> becomes the user's real Documents folder,
+        /// then the environment variables are expanded.
+        /// </summary>
+        /// <param name="path">The path.</param>
+        /// <returns>The expanded path.</returns>
+        /// <exception cref="ArgumentNullException">path</exception>
+        public static string ExpandPath(string path)
+        {
+            if (path is null) throw new ArgumentNullException(nameof(path));
+
+            var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+
+            // No Documents folder, e.g. for some service accounts: fall back to the pre-1.4.0 location
+            if (documents.Length == 0)
+                documents = Environment.ExpandEnvironmentVariables(@"%USERPROFILE%\Documents");
+
+            var ret = Regex.Replace(path, Regex.Escape(MyDocumentsToken), _ => documents, RegexOptions.IgnoreCase);
+
+            return Environment.ExpandEnvironmentVariables(ret);
         }
 
 

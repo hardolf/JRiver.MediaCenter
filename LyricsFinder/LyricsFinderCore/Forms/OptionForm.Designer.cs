@@ -1,4 +1,5 @@
-﻿namespace MediaCenter.LyricsFinder.Forms
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+namespace MediaCenter.LyricsFinder.Forms
 {
     partial class OptionForm
     {
@@ -64,6 +65,11 @@
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox = new System.Windows.Forms.CheckBox();
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel = new System.Windows.Forms.Label();
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox = new System.Windows.Forms.CheckBox();
+            this.DataFileLabel = new System.Windows.Forms.Label();
+            this.DataFileTextBox = new System.Windows.Forms.TextBox();
+            this.LogFileLabel = new System.Windows.Forms.Label();
+            this.LogFileTextBox = new System.Windows.Forms.TextBox();
+            this.OpenFolderButton = new System.Windows.Forms.Button();
             this.OptionToolTip = new System.Windows.Forms.ToolTip(this.components);
             this.OptionPanel.SuspendLayout();
             this.OptionLayoutPanel.SuspendLayout();
@@ -80,7 +86,7 @@
             this.OptionPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.OptionPanel.Location = new System.Drawing.Point(0, 0);
             this.OptionPanel.Name = "OptionPanel";
-            this.OptionPanel.Size = new System.Drawing.Size(549, 485);
+            this.OptionPanel.Size = new System.Drawing.Size(549, 535);
             this.OptionPanel.TabIndex = 0;
             // 
             // OptionLayoutPanel
@@ -116,7 +122,12 @@
             this.OptionLayoutPanel.Controls.Add(this.SerialServiceRequestsDuringAutomaticSearchCheckBox, 1, 12);
             this.OptionLayoutPanel.Controls.Add(this.StrictSearchOnlyLabel, 0, 13);
             this.OptionLayoutPanel.Controls.Add(this.StrictSearchOnlyCheckBox, 1, 13);
-            this.OptionLayoutPanel.Controls.Add(this.CloseButton, 1, 16);
+            this.OptionLayoutPanel.Controls.Add(this.DataFileLabel, 0, 16);
+            this.OptionLayoutPanel.Controls.Add(this.DataFileTextBox, 1, 16);
+            this.OptionLayoutPanel.Controls.Add(this.LogFileLabel, 0, 17);
+            this.OptionLayoutPanel.Controls.Add(this.LogFileTextBox, 1, 17);
+            this.OptionLayoutPanel.Controls.Add(this.OpenFolderButton, 0, 18);
+            this.OptionLayoutPanel.Controls.Add(this.CloseButton, 1, 18);
             this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPluginLabel, 0, 14);
             this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox, 1, 14);
             this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectStandaloneLabel, 0, 15);
@@ -124,7 +135,7 @@
             this.OptionLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.OptionLayoutPanel.Location = new System.Drawing.Point(0, 0);
             this.OptionLayoutPanel.Name = "OptionLayoutPanel";
-            this.OptionLayoutPanel.RowCount = 17;
+            this.OptionLayoutPanel.RowCount = 19;
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
@@ -141,8 +152,10 @@
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
+            this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
+            this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
-            this.OptionLayoutPanel.Size = new System.Drawing.Size(549, 485);
+            this.OptionLayoutPanel.Size = new System.Drawing.Size(549, 535);
             this.OptionLayoutPanel.TabIndex = 0;
             // 
             // HeaderTextBox
@@ -478,7 +491,7 @@
             // 
             this.CloseButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.CloseButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-            this.CloseButton.Location = new System.Drawing.Point(467, 455);
+            this.CloseButton.Location = new System.Drawing.Point(467, 505);
             this.CloseButton.Margin = new System.Windows.Forms.Padding(7, 3, 7, 7);
             this.CloseButton.Name = "CloseButton";
             this.CloseButton.Size = new System.Drawing.Size(75, 23);
@@ -534,9 +547,63 @@
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.TabIndex = 30;
             this.OptionToolTip.SetToolTip(this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox, "The collection of MC playlist info takes a long time and is CPU intensive.");
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.UseVisualStyleBackColor = true;
-            // 
+            //
+            // DataFileLabel
+            //
+            this.DataFileLabel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.DataFileLabel.AutoSize = true;
+            this.DataFileLabel.Location = new System.Drawing.Point(3, 441);
+            this.DataFileLabel.Name = "DataFileLabel";
+            this.DataFileLabel.Size = new System.Drawing.Size(47, 25);
+            this.DataFileLabel.TabIndex = 34;
+            this.DataFileLabel.Text = "Data file";
+            this.DataFileLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // DataFileTextBox
+            //
+            this.DataFileTextBox.Location = new System.Drawing.Point(251, 444);
+            this.DataFileTextBox.Name = "DataFileTextBox";
+            this.DataFileTextBox.ReadOnly = true;
+            this.DataFileTextBox.Size = new System.Drawing.Size(289, 20);
+            this.DataFileTextBox.TabIndex = 35;
+            //
+            // LogFileLabel
+            //
+            this.LogFileLabel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.LogFileLabel.AutoSize = true;
+            this.LogFileLabel.Location = new System.Drawing.Point(3, 466);
+            this.LogFileLabel.Name = "LogFileLabel";
+            this.LogFileLabel.Size = new System.Drawing.Size(43, 25);
+            this.LogFileLabel.TabIndex = 36;
+            this.LogFileLabel.Text = "Log file";
+            this.LogFileLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            //
+            // LogFileTextBox
+            //
+            this.LogFileTextBox.Location = new System.Drawing.Point(251, 469);
+            this.LogFileTextBox.Name = "LogFileTextBox";
+            this.LogFileTextBox.ReadOnly = true;
+            this.LogFileTextBox.Size = new System.Drawing.Size(289, 20);
+            this.LogFileTextBox.TabIndex = 37;
+            //
+            // OpenFolderButton
+            //
+            this.OpenFolderButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+            this.OpenFolderButton.AutoSize = true;
+            this.OpenFolderButton.Location = new System.Drawing.Point(7, 505);
+            this.OpenFolderButton.Margin = new System.Windows.Forms.Padding(7, 3, 7, 7);
+            this.OpenFolderButton.Name = "OpenFolderButton";
+            this.OpenFolderButton.Size = new System.Drawing.Size(75, 23);
+            this.OpenFolderButton.TabIndex = 39;
+            this.OpenFolderButton.Text = "Open &folder";
+            this.OptionToolTip.SetToolTip(this.OpenFolderButton, "Open the folder with the data file and the log files in File Explorer");
+            this.OpenFolderButton.UseVisualStyleBackColor = true;
+            this.OpenFolderButton.Click += new System.EventHandler(this.OpenFolderButton_ClickAsync);
+            //
             // OptionToolTip
-            // 
+            //
             this.OptionToolTip.AutoPopDelay = 25000;
             this.OptionToolTip.InitialDelay = 500;
             this.OptionToolTip.ReshowDelay = 100;
@@ -548,7 +615,7 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoSize = true;
             this.CancelButton = this.CloseButton;
-            this.ClientSize = new System.Drawing.Size(549, 485);
+            this.ClientSize = new System.Drawing.Size(549, 535);
             this.Controls.Add(this.OptionPanel);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -580,6 +647,11 @@
         private System.Windows.Forms.Panel OptionPanel;
         private System.Windows.Forms.TableLayoutPanel OptionLayoutPanel;
         private System.Windows.Forms.Button CloseButton;
+        private System.Windows.Forms.Label DataFileLabel;
+        private System.Windows.Forms.TextBox DataFileTextBox;
+        private System.Windows.Forms.Label LogFileLabel;
+        private System.Windows.Forms.TextBox LogFileTextBox;
+        private System.Windows.Forms.Button OpenFolderButton;
         private System.Windows.Forms.TextBox HeaderTextBox;
         private System.Windows.Forms.TextBox McWsPasswordTextBox;
         private System.Windows.Forms.Label McWsPassword;

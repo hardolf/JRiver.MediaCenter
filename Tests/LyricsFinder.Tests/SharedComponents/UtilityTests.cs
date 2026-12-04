@@ -292,6 +292,40 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             Assert.IsFalse(flattened.IsLineBreakFlattenedOf(original));
         }
 
+
+        [TestMethod]
+        [DataRow(@"%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml", DisplayName = "Upper case")]
+        [DataRow(@"%MyDocuments%\LyricsFinder\LyricsFinder.xml", DisplayName = "Mixed case")]
+        public void ExpandPath_WithTheDocumentsToken_UsesTheRealDocumentsFolder(string path)
+        {
+            var expected = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments) + @"\LyricsFinder\LyricsFinder.xml";
+
+            Assert.AreEqual(expected, Utility.ExpandPath(path));
+        }
+
+
+        [TestMethod]
+        public void ExpandPath_WithAnEnvironmentVariable_ExpandsIt()
+        {
+            var expected = Environment.GetEnvironmentVariable("USERPROFILE") + @"\Documents\LyricsFinder\LyricsFinder.xml";
+
+            Assert.AreEqual(expected, Utility.ExpandPath(@"%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml"));
+        }
+
+
+        [TestMethod]
+        public void ExpandPath_WithoutAnyToken_ReturnsThePathUnchanged()
+        {
+            Assert.AreEqual(@"D:\Data\LyricsFinder.xml", Utility.ExpandPath(@"D:\Data\LyricsFinder.xml"));
+        }
+
+
+        [TestMethod]
+        public void ExpandPath_WithNull_Throws()
+        {
+            Assert.ThrowsExactly<ArgumentNullException>(() => { _ = Utility.ExpandPath(null); });
+        }
+
     }
 
 }
