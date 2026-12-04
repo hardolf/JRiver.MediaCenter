@@ -708,6 +708,7 @@ figcaption {
             <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 ligger bag en AWS WAF-challenge — appen får 202 og tom body</a></li>
             <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Fundet og rettet under røgtesten af &sect;5.3 og &sect;5.7 <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
             <li><a href="#s9-9"><span class="toc-num">9.9</span><span>En fraslået tjeneste er slået til igen efter genstart <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
+            <li><a href="#s9-10"><span class="toc-num">9.10</span><span>Fundet og rettet til 1.4.0 <span class="chip chip--done">Løst 2026-12-04</span></span></a></li>
           </ol>
         </li>
       </ol>
@@ -941,7 +942,7 @@ figcaption {
           <code>McWsProxy</code>, <code>Utility</code> og <code>MessageInspection</code> er strong-named.
           <code>.snk</code>-filerne ligger i repoet.</li>
         <li><strong>COM:</strong> Core og Plugin er <code>ComVisible</code> med <code>ProgId</code>.
-          De registreres af <code>Setup.exe</code> (RegAsm), ikke af buildet; <code>RegisterForComInterop</code>
+          De registreres af plug-in-setup’en (RegAsm), ikke af buildet; <code>RegisterForComInterop</code>
           blev fjernet fra Debug 2026-11-29, så Visual Studio skal ikke længere køre som administrator. Plugin har en <code>COMReference</code> til MC's
           type-library, som kun kan resolves hvis Media Center er installeret.</li>
       </ul>
@@ -972,7 +973,7 @@ figcaption {
         <table>
           <thead><tr><th>Fil</th><th>Betydning</th></tr></thead>
           <tbody>
-            <tr><td class="mono">LyricsFinderCore.dll.config</td><td><code>localAppDataFile</code> = <code>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml</code></td></tr>
+            <tr><td class="mono">LyricsFinderCore.dll.config</td><td><code>localAppDataFile</code> = <code>%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml</code> (udvides af <code>Utility.ExpandPath</code> til den rigtige Documents-mappe, se <a href="#s9-10">&sect;9.10</a>)</td></tr>
             <tr><td class="mono">Log4net.{Standalone,Plugin}.xml</td><td>log4net-appenders; logfiler i samme mappe</td></tr>
             <tr><td class="mono">LyricServices/*/App.config</td><td>Kun <strong>initiel</strong> seeding af <code>ServiceName</code>, <code>CreditUrl</code>, <code>Comment</code> m.fl. Efter første start læses alt fra XML-datafilen.</td></tr>
             <tr><td class="mono">SharedAssemblyInfo.cs</td><td><code>AssemblyVersion 1.3.7.0</code>, linket ind i Core, Exe og Plugin</td></tr>
@@ -1024,7 +1025,7 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
       <h3 id="s4-4"><span class="hnum">4.4</span>Persistering</h3>
       <p>Al brugerdata — MCWS-URL, bruger og password, vinduespositioner, gridkolonner og
       <strong>hele service-listen med tokens og tællere</strong> — ligger i én XML-fil,
-      <code>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml</code>, serialiseret med
+      <code>LyricsFinder.xml</code> i brugerens Documents-mappe, serialiseret med
       <code>XmlSerializer</code> via <code>SharedComponents.Serialize</code>.
       <code>LyricsFinderDataType.IsChanged</code> afgør “dirty” ved at <em>serialisere hele objektet til
       en streng</em> og sammenligne med en gemt baseline-streng.</p>
@@ -1139,6 +1140,9 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         <code>AbstractLyricService</code>-kæden vil ødelægge både køen og grid-adgangen.</strong> Brug
         <code>ConcurrentQueue&lt;int&gt;.TryDequeue</code> og eksplicit UI-marshalling i stedet for at
         stole på synkroniseringskonteksten.</p>
+        <div class="note note--done">
+          <p><strong>Bekræftet og delvist rettet 2026-12-04.</strong> Risikoen viste sig i <code>AbstractLyricService.ExtractAllLyricTextsAsync</code>: den henter alle hits parallelt med <code>ConfigureAwait(false)</code>, så to fund kunne nå <code>AddFoundLyric</code> samtidig og fejle med “Collection was modified”. Rettet med en lås pr. instans om listen over fundne tekster. Køen og grid-adgangen ovenfor er uændrede.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1429,17 +1433,20 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           Hermetiske tests er forudsætningen; planen står i <a href="#s6-2">&sect;6.2</a>.</li>
         <li><strong>Versionsinkonsistens.</strong> <code>SharedAssemblyInfo.cs</code> = 1.3.7.0;
           <code>Setup.iss</code> <code>AppVersion</code> og registry-<code>Version</code> = hardkodet 1.0.0;
-          <code>ReleaseNotes.html</code> topper ved v1.3.1; seneste commit hedder “Starting v1.4.0 changes”.</li>
+          <code>ReleaseNotes.html</code> topper ved v1.3.1; seneste commit hedder “Starting v1.4.0 changes”.
+          <span class="chip chip--done">Rettet 2026-12-02</span> Setup læser version og copyright fra den byggede <code>LyricsFinderCore.dll</code>, og <code>ReleaseNotes.html</code> er ført op til 1.4.0.</li>
         <li><strong><code>Setup.iss</code>: <code>IsMc32()</code> kan aldrig returnere <code>true</code>.</strong>
           <code>McVersion</code> sættes til <code>Copy(McInstVersions[Idx], 1, 2)</code> — kun de to
           versionscifre, fx <code>"34"</code> — men <code>IsMc32</code> tester
           <code>Pos('32-bit', McVersion)</code>. En 32-bit MC-installation får derfor 64-bit
           <code>RegAsm</code> og <code>HKLM64</code>-nøgler. Vælger brugeren kun
           <code>standalone</code>-komponenten, springes version-siden over, og
-          <code>NextButtonClick</code> sætter aldrig <code>InstallDir</code>.</li>
+          <code>NextButtonClick</code> sætter aldrig <code>InstallDir</code>.
+          <span class="chip chip--done">Rettet 2026-12-02</span> <code>IsMc32</code> bruger nu den valgte installations arkitektur (<code>McInstIs64</code>). <code>InstallDir</code>-problemet forsvandt 2026-12-03, da plug-in og standalone fik hver sin setup.</li>
         <li><strong><code>BuildAndInstallLyricsFinder.cmd</code></strong>:
           <code>:wait / if exist %_out_file% goto :wait</code> løkker så længe filen <em>findes</em> —
-          logikken ser omvendt ud i forhold til kommentaren “Waiting for the build completion”.</li>
+          logikken ser omvendt ud i forhold til kommentaren “Waiting for the build completion”.
+          <em>Præcisering 2026-12-04:</em> logikken er rigtig. <code>BuildRelease.subroutine.cmd</code> opretter <code>BuildRelease.txt</code> ved start og sletter den, når buildet er færdigt, så løkken skal netop vente, så længe filen findes. Ikke en fejl.</li>
       </ul>
 
       <h3 id="s5-12"><span class="hnum">5.12</span>Øvrige code smells</h3>
@@ -1458,7 +1465,8 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong><code>Utility.GetLinkerTime</code></strong> læser PE-headerens tidsstempel. Med
           deterministiske builds (<code>&lt;Deterministic&gt;true&lt;/Deterministic&gt;</code> i
           <code>McWsProxy</code>; Roslyn-default) er feltet en hash, ikke en dato — funktionen giver
-          meningsløse “build-tidspunkter”.</li>
+          meningsløse “build-tidspunkter”.
+          <span class="chip chip--done">Lukket 2026-12-04</span> Uden ændring. <em>Præcisering:</em> deterministiske builds er kun standard i projekter i SDK-format. Core og Exe er klassiske csproj’er uden <code>&lt;Deterministic&gt;</code>, og deres tidsstempler er kontrolleret som rigtige byggetider. Det bliver først et problem ved en overgang til SDK-format.</li>
         <li><strong><code>RandomizedDelayAsync</code></strong> laver <code>new Random()</code> pr. kald.
           På .NET Framework seedes den fra systemuret, så samtidige kald inden for samme tick får
           <em>identisk</em> forsinkelse — hvilket ophæver formålet: at sprede requests ud for ikke at
@@ -1670,7 +1678,7 @@ public class UnitTest { … }</pre>
         <li>.NET Framework 4.8 Developer Pack.</li>
         <li>JRiver Media Center installeret — <code>LyricsFinderPlugin</code> har en
           <code>COMReference</code> til MC's type-library og kan ikke bygges uden.</li>
-        <li>Administrator er ikke nødvendig for at bygge. Plug-in’et registreres af <code>Setup.exe</code> via <code>.cmd</code>-filerne i <code>Installation</code>.</li>
+        <li>Administrator er ikke nødvendig for at bygge. Plug-in’et registreres af <code>LyricsFinderPluginSetup.exe</code> via <code>.cmd</code>-filerne i <code>Installation</code>.</li>
       </ul>
 
       <h3 id="s7-2"><span class="hnum">7.2</span>Restore og build</h3>
@@ -1688,7 +1696,7 @@ msbuild LyricsFinder.sln -p:Configuration=Release -p:Platform="Any CPU"</pre>
 
       <p>Projektets egne scripts — kræver at VS ligger på <code>D:\</code>, se afsnit 5:</p>
       <pre>LyricsFinder\Installation\BuildRelease.cmd                    <span class="cmt">elevated clean+release-build</span>
-LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">build, derefter Output\Setup.exe</span></pre>
+LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">build, derefter de to setups i Output</span></pre>
 
       <div class="note">
         <p><code>BuildRelease.subroutine.cmd</code> kører <code>-t:Clean,Build</code>, og flere projekter
@@ -1720,13 +1728,14 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
       skal udfyldes. Access Key findes i Media Center under <em>Tools → Options → Media Network</em>.</p>
       <p><strong>Som MC plug-in</strong> kræves COM-registrering og en registry-nøgle under
       <code>HKLM\SOFTWARE\J. River\Media Center &lt;version&gt;\Plugins\Interface\LyricsFinder</code>
-      — brug installeren (<code>Installation\Output\Setup.exe</code>) frem for at gøre det i hånden.</p>
+      — brug installeren (<code>Installation\Output\LyricsFinderPluginSetup.exe</code>) frem for at gøre det i hånden.</p>
 
       <h3 id="s7-5"><span class="hnum">7.5</span>Logs og data</h3>
-      <pre>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml                    <span class="cmt">al brugerdata</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.log         <span class="cmt">info</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.error.log   <span class="cmt">warn+</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Plugin[.error].log</pre>
+      <pre>%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml                    <span class="cmt">al brugerdata</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.log         <span class="cmt">info</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.error.log   <span class="cmt">warn+</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Plugin[.error].log</pre>
+      <p><code>%MYDOCUMENTS%</code> er brugerens rigtige Documents-mappe, også når den er flyttet. Options viser de faktiske stier.</p>
       <p>Slet <code>LyricsFinder.xml</code> for at nulstille til fabriksindstillinger — services
       genskabes fra <code>App.config</code>-seeds ved næste start.</p>
     </section>
@@ -1860,10 +1869,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <table>
           <thead><tr><th>Punkt</th><th>Emne</th><th>Bemærkning</th></tr></thead>
           <tbody>
-            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Uændret</td></tr>
+            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Risikoen viste sig i den parallelle søgning og er rettet dér 2026-12-04. Køen og grid-adgangen står</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Tokens i logfiler er løst 2026-12-02. Password og tokens ligger stadig i klartekst i datafilen</td></tr>
-            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> ryddet op 2026-11-08, binding redirects rettet 2026-12-01. <code>Setup.iss</code>-punkterne tages med i 1.4.0; resten står</td></tr>
-            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Rettet 2026-12-01: <code>StackTrace</code>-getteren, <code>Random</code> pr. kald, den statiske semafor, null-tjekket i <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> og exception-handlerne. Opdeling af Core, <code>GetLinkerTime</code>, dødt kode, genererede filer og undtagelsesdisciplin står</td></tr>
+            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> ryddet op 2026-11-08, binding redirects rettet 2026-12-01, <code>Setup.iss</code>-punkterne rettet 2026-12-02/03. CI og byggescripts står</td></tr>
+            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Rettet 2026-12-01: <code>StackTrace</code>-getteren, <code>Random</code> pr. kald, den statiske semafor, null-tjekket i <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> og exception-handlerne; <code>GetLinkerTime</code> lukket uden ændring 2026-12-04. Opdeling af Core, dødt kode, genererede filer og undtagelsesdisciplin står</td></tr>
             <tr><td class="mono"><a href="#s6">&sect;6</a></td><td>Testhuller</td><td><code>LyricsFinder.Tests</code> dækker nu dele af <code>Utility</code> og <code>AsyncUtility</code>. <code>Serialize</code> og <code>CreateRequestUrl</code> har stadig intet sikkerhedsnet. Planen er samlet i <a href="#s6-2">&sect;6.2</a></td></tr>
           </tbody>
         </table>
@@ -1981,9 +1990,21 @@ Content-Type: text/html; charset=UTF-8</code></pre>
         </div>
       </div>
 
+      <div class="risk risk--md">
+        <h3 id="s9-10"><span class="hnum">9.10</span>Fundet og rettet til 1.4.0 (2026-12-03/04) <span class="chip chip--done">Løst 2026-12-04</span></h3>
+        <p>Fejl og mangler der ikke stod i rapporten, men som blev fundet og rettet under arbejdet med 1.4.0.</p>
+        <ul>
+          <li><strong>Datafilen og logfilerne fulgte ikke en flyttet Documents-mappe.</strong> Stierne var skrevet som <code>%USERPROFILE%\Documents\…</code>, og <code>%USERPROFILE%</code> flytter sig aldrig med. De bruger nu tokenen <code>%MYDOCUMENTS%</code>, som <code>Utility.ExpandPath</code> udvider til <code>Environment.GetFolderPath(MyDocuments)</code>, og log4net bruger <code>%envFolderPath{MyDocuments}</code>. Første start kopierer datafilerne fra den gamle mappe, hvis den nye er tom. Den kopiering er ikke testet, fordi ingen udviklingsmaskine har en flyttet Documents-mappe uden junction; release notes siger det. Options viser de faktiske stier og har en knap, der åbner mappen.</li>
+          <li><strong>En søgning kunne fejle med “Collection was modified”.</strong> Se noten under <a href="#s5-5">&sect;5.5</a>.</li>
+          <li><strong>Installeren er delt i to.</strong> <code>Setup.iss</code> bygges to gange (<code>/DProduct=Plugin|Standalone</code>) til <code>LyricsFinderPluginSetup.exe</code> og <code>LyricsFinderStandaloneSetup.exe</code>, hver med sit eget AppId og sin egen post i Installed apps. Begge fjerner en installation fra den gamle samlede installer, og plug-in-setup’en beder brugeren lukke Media Center før installation og afinstallation, fordi MC holder plug-in-DLL’erne låst.</li>
+          <li><strong>Standalone kunne startes flere gange.</strong> To instanser overskrev hinandens <code>LyricsFinder.xml</code>. En navngiven mutex (<code>Local\</code>) tillader nu én pr. brugersession, og en ny start henter det åbne vindue frem.</li>
+          <li><strong>Exe-filen havde intet ikon.</strong> <code>LyricsFinderExe</code> manglede <code>ApplicationIcon</code>, så Windows viste sit standardikon. <code>Guitar.ico</code> bruges nu til exe-filen, vinduet, begge setups og Installed apps.</li>
+        </ul>
+      </div>
+
       <p class="colophon">
         Gennemgang af <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25. august 2026<br>
-        Statusopdateret 2. december 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet, og &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 og &sect;9.9 er løst. Tekstversion: <code>docs/solution-overview.da.md</code><br>
+        Statusopdateret 4. december 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 og &sect;5.9 er rettet og testet, og &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 og &sect;9.9 er løst. Tekstversion: <code>docs/solution-overview.da.md</code><br>
         English version: <a href="https://claude.ai/code/artifact/71d2a395-d46f-4d90-adfc-6c866dfe501f">solution-overview.en</a>
       </p>
     </section>

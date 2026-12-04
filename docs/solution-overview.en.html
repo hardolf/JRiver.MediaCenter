@@ -708,6 +708,7 @@ figcaption {
             <li><a href="#s9-7"><span class="toc-num">9.7</span>STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body</a></li>
             <li><a href="#s9-8"><span class="toc-num">9.8</span><span>Found and fixed during the smoke test of &sect;5.3 and &sect;5.7 <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
             <li><a href="#s9-9"><span class="toc-num">9.9</span><span>A disabled service is enabled again after a restart <span class="chip chip--done">Resolved 2026-11-30</span></span></a></li>
+            <li><a href="#s9-10"><span class="toc-num">9.10</span><span>Found and fixed for 1.4.0 <span class="chip chip--done">Resolved 2026-12-04</span></span></a></li>
           </ol>
         </li>
       </ol>
@@ -937,7 +938,7 @@ figcaption {
           <code>McWsProxy</code>, <code>Utility</code> and <code>MessageInspection</code> are
           strong-named. The <code>.snk</code> files live in the repo.</li>
         <li><strong>COM:</strong> Core and Plugin are <code>ComVisible</code> with a
-          <code>ProgId</code>. They are registered by <code>Setup.exe</code> (RegAsm), not by the build;
+          <code>ProgId</code>. They are registered by the plug-in setup (RegAsm), not by the build;
           <code>RegisterForComInterop</code> was removed from Debug on 2026-11-29, so Visual Studio no
           longer needs to run as administrator. Plugin has a
           <code>COMReference</code> to MC's type library, which can only be resolved if Media
@@ -970,7 +971,7 @@ figcaption {
         <table>
           <thead><tr><th>File</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td class="mono">LyricsFinderCore.dll.config</td><td><code>localAppDataFile</code> = <code>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml</code></td></tr>
+            <tr><td class="mono">LyricsFinderCore.dll.config</td><td><code>localAppDataFile</code> = <code>%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml</code> (expanded by <code>Utility.ExpandPath</code> to the real Documents folder, see <a href="#s9-10">&sect;9.10</a>)</td></tr>
             <tr><td class="mono">Log4net.{Standalone,Plugin}.xml</td><td>log4net appenders; log files in the same folder</td></tr>
             <tr><td class="mono">LyricServices/*/App.config</td><td><strong>Initial</strong> seeding only, of <code>ServiceName</code>, <code>CreditUrl</code>, <code>Comment</code> and so on. After first start everything is read from the XML data file.</td></tr>
             <tr><td class="mono">SharedAssemblyInfo.cs</td><td><code>AssemblyVersion 1.3.7.0</code>, linked into Core, Exe and Plugin</td></tr>
@@ -1023,7 +1024,7 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
       <h3 id="s4-4"><span class="hnum">4.4</span>Persistence</h3>
       <p>All user data — MCWS URL, user and password, window positions, grid columns, and
       <strong>the entire service list with its tokens and counters</strong> — lives in a single XML
-      file, <code>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml</code>, serialized with
+      file, <code>LyricsFinder.xml</code> in the user’s Documents folder, serialized with
       <code>XmlSerializer</code> via <code>SharedComponents.Serialize</code>.
       <code>LyricsFinderDataType.IsChanged</code> decides “dirty” by <em>serializing the whole
       object to a string</em> and comparing it against a stored baseline string.</p>
@@ -1141,6 +1142,9 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
         <code>AbstractLyricService</code> chain will break both the queue and the grid
         access.</strong> Use <code>ConcurrentQueue&lt;int&gt;.TryDequeue</code> and explicit UI
         marshalling instead of relying on the synchronization context.</p>
+        <div class="note note--done">
+          <p><strong>Confirmed and partly fixed 2026-12-04.</strong> The risk materialised in <code>AbstractLyricService.ExtractAllLyricTextsAsync</code>: it fetches all hits in parallel with <code>ConfigureAwait(false)</code>, so two hits could reach <code>AddFoundLyric</code> at once and fail with “Collection was modified”. Fixed with a per-instance lock around the found lyric list. The queue and the grid access above are unchanged.</p>
+        </div>
       </div>
 
       <div class="risk risk--md">
@@ -1443,7 +1447,8 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong>Version inconsistency.</strong> <code>SharedAssemblyInfo.cs</code> = 1.3.7.0;
           <code>Setup.iss</code> <code>AppVersion</code> and the registry <code>Version</code> =
           hard-coded 1.0.0; <code>ReleaseNotes.html</code> tops out at v1.3.1; the latest commit is
-          titled “Starting v1.4.0 changes”.</li>
+          titled “Starting v1.4.0 changes”.
+          <span class="chip chip--done">Fixed 2026-12-02</span> Setup reads the version and copyright from the built <code>LyricsFinderCore.dll</code>, and <code>ReleaseNotes.html</code> has been brought up to 1.4.0.</li>
         <li><strong><code>Setup.iss</code>: <code>IsMc32()</code> can never return
           <code>true</code>.</strong> <code>McVersion</code> is set to
           <code>Copy(McInstVersions[Idx], 1, 2)</code> — just the two version digits, e.g.
@@ -1451,11 +1456,13 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
           32-bit MC installation therefore gets 64-bit <code>RegAsm</code> and
           <code>HKLM64</code> registry keys. If the user selects only the <code>standalone</code>
           component, the version page is skipped and <code>NextButtonClick</code> never sets
-          <code>InstallDir</code>.</li>
+          <code>InstallDir</code>.
+          <span class="chip chip--done">Fixed 2026-12-02</span> <code>IsMc32</code> now uses the architecture of the selected installation (<code>McInstIs64</code>). The <code>InstallDir</code> problem went away on 2026-12-03, when the plug-in and the stand-alone program got a setup each.</li>
         <li><strong><code>BuildAndInstallLyricsFinder.cmd</code></strong>:
           <code>:wait / if exist %_out_file% goto :wait</code> loops for as long as the file
           <em>exists</em> — the logic looks inverted relative to the comment “Waiting for the build
-          completion”.</li>
+          completion”.
+          <em>Clarification 2026-12-04:</em> the logic is right. <code>BuildRelease.subroutine.cmd</code> creates <code>BuildRelease.txt</code> at the start and deletes it when the build is done, so the loop must indeed wait as long as the file exists. Not a defect.</li>
       </ul>
 
       <h3 id="s5-12"><span class="hnum">5.12</span>Other code smells</h3>
@@ -1474,7 +1481,8 @@ private static Dictionary&lt;string, string&gt; ReadServiceSettings(Type service
         <li><strong><code>Utility.GetLinkerTime</code></strong> reads the PE header timestamp. With
           deterministic builds (<code>&lt;Deterministic&gt;true&lt;/Deterministic&gt;</code> in
           <code>McWsProxy</code>; the Roslyn default) that field is a hash, not a date — so the
-          function yields meaningless “build times”.</li>
+          function yields meaningless “build times”.
+          <span class="chip chip--done">Closed 2026-12-04</span> Without change. <em>Clarification:</em> deterministic builds are only the default in SDK-style projects. Core and Exe are classic csproj files without <code>&lt;Deterministic&gt;</code>, and their timestamps have been checked to be real build times. It only becomes a problem with a move to the SDK format.</li>
         <li><strong><code>RandomizedDelayAsync</code></strong> creates <code>new Random()</code> per
           call. On .NET Framework it is seeded from the system clock, so concurrent calls within the
           same tick get an <em>identical</em> delay — which defeats the whole purpose of spreading
@@ -1692,7 +1700,7 @@ public class UnitTest { … }</pre>
         <li>.NET Framework 4.8 Developer Pack.</li>
         <li>JRiver Media Center installed — <code>LyricsFinderPlugin</code> has a
           <code>COMReference</code> to MC's type library and cannot be built without it.</li>
-        <li>Administrator rights are not needed to build. The plug-in is registered by <code>Setup.exe</code>
+        <li>Administrator rights are not needed to build. The plug-in is registered by <code>LyricsFinderPluginSetup.exe</code>
           through the <code>.cmd</code> files in <code>Installation</code>.</li>
       </ul>
 
@@ -1712,7 +1720,7 @@ msbuild LyricsFinder.sln -p:Configuration=Release -p:Platform="Any CPU"</pre>
 
       <p>The project's own scripts — these require VS to sit on <code>D:\</code>, see section 5:</p>
       <pre>LyricsFinder\Installation\BuildRelease.cmd                    <span class="cmt">elevated clean+release build</span>
-LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">build, then Output\Setup.exe</span></pre>
+LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">build, then the two setups in Output</span></pre>
 
       <div class="note">
         <p><code>BuildRelease.subroutine.cmd</code> runs <code>-t:Clean,Build</code>, and several
@@ -1745,14 +1753,15 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
       → Media Network</em>.</p>
       <p><strong>As an MC plug-in</strong> this requires COM registration and a registry key under
       <code>HKLM\SOFTWARE\J. River\Media Center &lt;version&gt;\Plugins\Interface\LyricsFinder</code>
-      — use the installer (<code>Installation\Output\Setup.exe</code>) rather than doing it by
+      — use the installer (<code>Installation\Output\LyricsFinderPluginSetup.exe</code>) rather than doing it by
       hand.</p>
 
       <h3 id="s7-5"><span class="hnum">7.5</span>Logs and data</h3>
-      <pre>%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml                    <span class="cmt">all user data</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.log         <span class="cmt">info</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.error.log   <span class="cmt">warn+</span>
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Plugin[.error].log</pre>
+      <pre>%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml                    <span class="cmt">all user data</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.log         <span class="cmt">info</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.error.log   <span class="cmt">warn+</span>
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Plugin[.error].log</pre>
+      <p><code>%MYDOCUMENTS%</code> is the user’s real Documents folder, also when it has been moved. Options shows the actual paths.</p>
       <p>Delete <code>LyricsFinder.xml</code> to reset to factory settings — the services are
       recreated from the <code>App.config</code> seeds on the next start.</p>
     </section>
@@ -1885,10 +1894,10 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <table>
           <thead><tr><th>Item</th><th>Topic</th><th>Note</th></tr></thead>
           <tbody>
-            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>Unchanged</td></tr>
+            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access stand</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Security</td><td>Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file</td></tr>
-            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08, binding redirects fixed 2026-12-01. The <code>Setup.iss</code> items go into 1.4.0; the rest stands</td></tr>
-            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Fixed 2026-12-01: the <code>StackTrace</code> getter, <code>Random</code> per call, the static semaphore, the null check in <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> and the exception handlers. Splitting the Core, <code>GetLinkerTime</code>, dead code, generated files and exception discipline stand</td></tr>
+            <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08, binding redirects fixed 2026-12-01, the <code>Setup.iss</code> items fixed 2026-12-02/03. CI and the build scripts stand</td></tr>
+            <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Fixed 2026-12-01: the <code>StackTrace</code> getter, <code>Random</code> per call, the static semaphore, the null check in <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> and the exception handlers; <code>GetLinkerTime</code> closed without change 2026-12-04. Splitting the Core, dead code, generated files and exception discipline stand</td></tr>
             <tr><td class="mono"><a href="#s6">&sect;6</a></td><td>Test gaps</td><td><code>LyricsFinder.Tests</code> now covers parts of <code>Utility</code> and <code>AsyncUtility</code>. <code>Serialize</code> and <code>CreateRequestUrl</code> still have no safety net. The plan is consolidated in <a href="#s6-2">&sect;6.2</a></td></tr>
           </tbody>
         </table>
@@ -2006,9 +2015,21 @@ Content-Type: text/html; charset=UTF-8</code></pre>
         </div>
       </div>
 
+      <div class="risk risk--md">
+        <h3 id="s9-10"><span class="hnum">9.10</span>Found and fixed for 1.4.0 (2026-12-03/04) <span class="chip chip--done">Resolved 2026-12-04</span></h3>
+        <p>Defects that were not in the report but were found and fixed while working on 1.4.0.</p>
+        <ul>
+          <li><strong>The data file and the logs did not follow a moved Documents folder.</strong> The paths were written as <code>%USERPROFILE%\Documents\…</code>, and <code>%USERPROFILE%</code> never moves along. They now use the token <code>%MYDOCUMENTS%</code>, which <code>Utility.ExpandPath</code> expands to <code>Environment.GetFolderPath(MyDocuments)</code>, and log4net uses <code>%envFolderPath{MyDocuments}</code>. The first start copies the data files from the old folder if the new one is empty. That copy is untested, as no development machine has a moved Documents folder without a junction; the release notes say so. Options shows the actual paths and has a button that opens the folder.</li>
+          <li><strong>A search could fail with “Collection was modified”.</strong> See the note under <a href="#s5-5">&sect;5.5</a>.</li>
+          <li><strong>The installer is split in two.</strong> <code>Setup.iss</code> is compiled twice (<code>/DProduct=Plugin|Standalone</code>) into <code>LyricsFinderPluginSetup.exe</code> and <code>LyricsFinderStandaloneSetup.exe</code>, each with its own AppId and its own entry in Installed apps. Both remove an installation made by the old combined installer, and the plug-in setup asks the user to close Media Center before installing and uninstalling, as MC keeps the plug-in DLLs locked.</li>
+          <li><strong>The stand-alone program could be started more than once.</strong> Two instances overwrote each other’s <code>LyricsFinder.xml</code>. A named mutex (<code>Local\</code>) now allows one per user session, and a second start brings the open window to the front.</li>
+          <li><strong>The exe had no icon.</strong> <code>LyricsFinderExe</code> lacked an <code>ApplicationIcon</code>, so Windows showed its default icon. <code>Guitar.ico</code> is now used for the exe, the window, both setups and Installed apps.</li>
+        </ul>
+      </div>
+
       <p class="colophon">
         Review of <span style="color:var(--accent)">hardolf/JRiver.MediaCenter</span> @ master · 25 August 2026<br>
-        Status updated 2 December 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 and &sect;5.9 are fixed and tested, and &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 and &sect;9.9 are resolved. Text version: <code>docs/solution-overview.en.md</code><br>
+        Status updated 4 December 2026 — &sect;5.1, &sect;5.2, &sect;5.3, &sect;5.4, &sect;5.6, &sect;5.7, &sect;5.8 and &sect;5.9 are fixed and tested, and &sect;9.1, &sect;9.4, &sect;9.5, &sect;9.8 and &sect;9.9 are resolved. Text version: <code>docs/solution-overview.en.md</code><br>
         Danish original: <a href="https://claude.ai/code/artifact/f10cb9c3-d4ac-47b3-8d0b-b8867a0f8426">solution-overview.da</a>
       </p>
     </section>

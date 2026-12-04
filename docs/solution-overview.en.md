@@ -1,6 +1,6 @@
 ﻿# LyricsFinder / JRiver.MediaCenter — architecture and onboarding report
 
-Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
+Status: reviewed 2026-08-25 on branch `master`, status updated 2026-12-04.
 §5.1, §5.3, §5.4, §5.6, §5.7, §5.8 and §5.9 are fixed and tested; the rest is in [section 9](#9-outstanding).
 
 > English version. The Danish original is [`solution-overview.da.md`](solution-overview.da.md).
@@ -55,6 +55,7 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-11-29.
   - [9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)](#97-stands4-sits-behind-an-aws-waf-challenge--the-app-gets-202-and-an-empty-body-high-new)
   - [9.8 Found and fixed during the smoke test of §5.3 and §5.7 (2026-11-29)](#98-found-and-fixed-during-the-smoke-test-of-53-and-57-2026-11-29) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
   - [9.9 A disabled service is enabled again after a restart (low, new)](#99-a-disabled-service-is-enabled-again-after-a-restart-low-new) <span style="color:#0A6E85">**&#10004; Resolved 2026-11-30**</span>
+  - [9.10 Found and fixed for 1.4.0 (2026-12-03/04)](#910-found-and-fixed-for-140-2026-12-0304) <span style="color:#0A6E85">**&#10004; Resolved 2026-12-04**</span>
 
 ---
 
@@ -155,7 +156,7 @@ Core so they can inherit from it. The dependency is inverted at runtime — henc
 * **Signing:** `LyricsFinderCore`, `LyricsFinderPlugin`, `McWsProxy`, `Utility` and
   `MessageInspection` are strong-named. The `.snk` files live in the repo.
 * **COM:** `LyricsFinderCore` and `LyricsFinderPlugin` are `ComVisible` with a `ProgId`.
-  They are registered by `Setup.exe` (RegAsm), not by the build; `RegisterForComInterop` was removed
+  They are registered by the plug-in setup (RegAsm), not by the build; `RegisterForComInterop` was removed
   from Debug on 2026-11-29, so Visual Studio no longer needs to run as administrator. `LyricsFinderPlugin` has a `COMReference` to MC's type library
   (GUID `{03457D73-…}`), which can only be resolved if Media Center is installed.
 
@@ -181,7 +182,7 @@ in the **same assembly** as the production code — see §6.2.
 
 | File | Meaning |
 |---|---|
-| `LyricsFinderCore/App.config` → `LyricsFinderCore.dll.config` | `localAppDataFile` = `%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml` |
+| `LyricsFinderCore/App.config` → `LyricsFinderCore.dll.config` | `localAppDataFile` = `%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml` (expanded by `Utility.ExpandPath` to the real Documents folder, see §9.10) |
 | `LyricsFinderCore/Log4net.Standalone.xml` / `Log4net.Plugin.xml` | log4net appenders; log files in the same folder |
 | `LyricServices/*/App.config` | **Initial** seeding only, of `ServiceName`, `CreditUrl`, `Comment` and so on. After first start everything is read from the XML data file. |
 | `Installation/Properties/SharedAssemblyInfo.cs` | `AssemblyVersion 1.3.7.0`, linked into Core, Exe and Plugin |
@@ -249,7 +250,7 @@ Note that the search result lands **only in the grid**. Only when the user saves
 
 All user data — MCWS URL, user and password, window positions, grid columns, and **the entire
 service list with its tokens and counters** — lives in a single XML file,
-`%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml`, serialized with `XmlSerializer` via
+`LyricsFinder.xml` in the user's Documents folder, serialized with `XmlSerializer` via
 `SharedComponents.Serialize`. `LyricsFinderDataType.IsChanged` decides "dirty" by
 **serializing the whole object to a string and comparing it against a stored baseline string**.
 
@@ -369,6 +370,8 @@ serialized. But that is an invisible contract: **a single `ConfigureAwait(false)
 anywhere in the `LyricSearch` or `AbstractLyricService` chain will break both the queue and
 the grid access.** Use `ConcurrentQueue<int>.TryDequeue` and explicit UI marshalling instead of
 relying on the synchronization context.
+
+> <span style="color:#0A6E85">**&#10004; Confirmed and partly fixed 2026-12-04.**</span> The risk materialised in `AbstractLyricService.ExtractAllLyricTextsAsync`: it fetches all hits in parallel with `ConfigureAwait(false)`, so two hits could reach `AddFoundLyric` at once and fail with "Collection was modified". Fixed with a per-instance lock around the found lyric list. The queue and the grid access above are unchanged.
 
 ### 5.6 `WhenAny(predicate)` does not swallow exceptions as intended (medium)
 
@@ -644,14 +647,17 @@ of "changes are not saved", but I have not verified which fields actually differ
 * **Version inconsistency.** `SharedAssemblyInfo.cs` = 1.3.7.0; `Setup.iss` `AppVersion` and
   the registry `Version` = hard-coded 1.0.0; `ReleaseNotes.html` tops out at v1.3.1; the latest
   commit is titled "Starting v1.4.0 changes".
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02.**</span> Setup reads the version and copyright from the built `LyricsFinderCore.dll`, and `ReleaseNotes.html` has been brought up to 1.4.0.
 * **`Setup.iss`: `IsMc32()` can never return `true`.** `McVersion` is set to
   `Copy(McInstVersions[Idx], 1, 2)` — just the two version digits, e.g. `"34"` — but `IsMc32`
   tests `Pos('32-bit', McVersion)`. A 32-bit MC installation therefore gets 64-bit `RegAsm` and
   `HKLM64` registry keys. If the user selects only the `standalone` component, the version page
   is skipped and `NextButtonClick` never sets `InstallDir`.
+  <span style="color:#0A6E85">**&#10004; Fixed 2026-12-02.**</span> `IsMc32` now uses the architecture of the selected installation (`McInstIs64`). The `InstallDir` problem went away on 2026-12-03, when the plug-in and the stand-alone program got a setup each.
 * **`BuildAndInstallLyricsFinder.cmd`**: `:wait / if exist %_out_file% goto :wait` loops for as
   long as the file **exists** — the logic looks inverted relative to the comment "Waiting for
   the build completion".
+  *Clarification 2026-12-04:* the logic is right. `BuildRelease.subroutine.cmd` creates `BuildRelease.txt` at the start and deletes it when the build is done, so the loop must indeed wait as long as the file exists. Not a defect.
 
 ### 5.12 Other code smells
 
@@ -668,6 +674,7 @@ of "changes are not saved", but I have not verified which fields actually differ
 * **`Utility.GetLinkerTime`** reads the PE header timestamp. With deterministic builds
   (`<Deterministic>true</Deterministic>` in `McWsProxy`; the Roslyn default) that field is a
   hash, not a date — so the function yields meaningless "build times".
+  <span style="color:#0A6E85">**&#10004; Closed without change 2026-12-04.**</span> *Clarification:* deterministic builds are only the default in SDK-style projects. Core and Exe are classic csproj files without `<Deterministic>`, and their timestamps have been checked to be real build times. It only becomes a problem with a move to the SDK format.
 * **`RandomizedDelayAsync`** creates `new Random()` per call. On .NET Framework it is seeded
   from the system clock, so concurrent calls within the same tick get an **identical** delay —
   which defeats the whole purpose of spreading requests out to avoid rate limiting.
@@ -844,7 +851,7 @@ the local `Build\`, `Output\` or `Release\` folders. Only the hermetic tests bel
 * .NET Framework 4.8 Developer Pack.
 * JRiver Media Center installed — `LyricsFinderPlugin` has a `COMReference` to MC's type
   library and cannot be built without it.
-* Administrator rights are not needed to build. The plug-in is registered by `Setup.exe` through the
+* Administrator rights are not needed to build. The plug-in is registered by `LyricsFinderPluginSetup.exe` through the
   `.cmd` files in `Installation`.
 
 ### 7.2 Restore and build
@@ -871,7 +878,7 @@ The project's own scripts — these require VS to sit on `D:\`, see §5.11:
 
 ```
 LyricsFinder\Installation\BuildRelease.cmd                   # elevated clean+release build
-LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    # build, then Output\Setup.exe
+LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    # build, then the two setups in Output
 ```
 
 Note that `BuildRelease.subroutine.cmd` runs `-t:Clean,Build`, and that several projects carry
@@ -911,16 +918,18 @@ be filled in. The Access Key is found in Media Center under *Tools → Options �
 
 **As an MC plug-in:** requires COM registration and a registry key under
 `HKLM\SOFTWARE\J. River\Media Center <version>\Plugins\Interface\LyricsFinder` — use the
-installer (`Installation\Output\Setup.exe`) rather than doing it by hand.
+installer (`Installation\Output\LyricsFinderPluginSetup.exe`) rather than doing it by hand.
 
 ### 7.5 Logs and data
 
 ```
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.xml                    # all user data
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.log         # info
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Standalone.error.log   # warn+
-%USERPROFILE%\Documents\LyricsFinder\LyricsFinder.Plugin[.error].log
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.xml                    # all user data
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.log         # info
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Standalone.error.log   # warn+
+%MYDOCUMENTS%\LyricsFinder\LyricsFinder.Plugin[.error].log
 ```
+
+`%MYDOCUMENTS%` is the user's real Documents folder, also when it has been moved. Options shows the actual paths.
 
 Delete `LyricsFinder.xml` to reset to factory settings — the services are recreated from the
 `App.config` seeds on the next start.
@@ -1034,10 +1043,10 @@ interpolate artist, album and title straight into the query string. `UrlEncoded(
 
 | Item | Topic | Note |
 |---|---|---|
-| §5.5 | Threading model holds by accident | Unchanged |
+| §5.5 | Threading model holds by accident | The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access stand |
 | §5.10 | Security | Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file |
-| §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08, binding redirects fixed 2026-12-01. The `Setup.iss` items go into 1.4.0; the rest stands |
-| §5.12 | Other code smells | Fixed 2026-12-01: the `StackTrace` getter, `Random` per call, the static semaphore, the null check in `ProcessAsyncWrapper`, `Path.Combine` and the exception handlers. Splitting the Core, `GetLinkerTime`, dead code, generated files and exception discipline stand |
+| §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08, binding redirects fixed 2026-12-01, the `Setup.iss` items fixed 2026-12-02/03. CI and the build scripts stand |
+| §5.12 | Other code smells | Fixed 2026-12-01: the `StackTrace` getter, `Random` per call, the static semaphore, the null check in `ProcessAsyncWrapper`, `Path.Combine` and the exception handlers; `GetLinkerTime` closed without change 2026-12-04. Splitting the Core, dead code, generated files and exception discipline stand |
 | §6 | Test gaps | `LyricsFinder.Tests` now covers parts of `Utility` and `AsyncUtility`. `Serialize` and `CreateRequestUrl` still have no safety net. The plan is consolidated in §6.2 |
 
 ### 9.7 STANDS4 sits behind an AWS WAF challenge — the app gets 202 and an empty body (high, new)
@@ -1140,3 +1149,26 @@ status — `IsActive = false` is only set on the object in memory. `LyricSearch`
 into a local variable and saves that, so the change never reaches the file; probably the same cause
 as §9.1. Confirmed in the smoke test on 2026-11-29. That "Search all" stops at the first service
 failure, on the other hand, has been decided to keep.
+
+### 9.10 Found and fixed for 1.4.0 (2026-12-03/04)
+
+> <span style="color:#0A6E85">**&#10004; Resolved 2026-12-04.**</span> Defects that were not in the report but were found and fixed while working on 1.4.0.
+
+* **The data file and the logs did not follow a moved Documents folder.** The paths were written as
+  `%USERPROFILE%\Documents\…`, and `%USERPROFILE%` never moves along. They now use the token
+  `%MYDOCUMENTS%`, which `Utility.ExpandPath` expands to `Environment.GetFolderPath(MyDocuments)`, and
+  log4net uses `%envFolderPath{MyDocuments}`. The first start copies the data files from the old
+  folder if the new one is empty. That copy is untested, as no development machine has a moved
+  Documents folder without a junction; the release notes say so. Options shows the actual paths and
+  has a button that opens the folder.
+* **A search could fail with "Collection was modified".** See the note under §5.5.
+* **The installer is split in two.** `Setup.iss` is compiled twice (`/DProduct=Plugin|Standalone`)
+  into `LyricsFinderPluginSetup.exe` and `LyricsFinderStandaloneSetup.exe`, each with its own AppId
+  and its own entry in Installed apps. Both remove an installation made by the old combined
+  installer, and the plug-in setup asks the user to close Media Center before installing and
+  uninstalling, as MC keeps the plug-in DLLs locked.
+* **The stand-alone program could be started more than once.** Two instances overwrote each other's
+  `LyricsFinder.xml`. A named mutex (`Local\`) now allows one per user session, and a second start
+  brings the open window to the front.
+* **The exe had no icon.** `LyricsFinderExe` lacked an `ApplicationIcon`, so Windows showed its
+  default icon. `Guitar.ico` is now used for the exe, the window, both setups and Installed apps.
