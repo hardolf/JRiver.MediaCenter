@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -75,10 +76,11 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (this.Any(l => l.LyricText == lyricText))
                 return true;
 
-            if (!lyricUrl.IsNullOrEmptyTrimmed() && this.Any(l => l.LyricUrl.Equals(lyricUrl)))
+            // A found lyric may have no URL, so compare null-safely
+            if (!lyricUrl.IsNullOrEmptyTrimmed() && this.Any(l => l.LyricUrl?.ToString() == lyricUrl))
                 return true;
 
-            if (!trackingUrl.IsNullOrEmptyTrimmed() && this.Any(l => l.TrackingUrl.Equals(trackingUrl)))
+            if (!trackingUrl.IsNullOrEmptyTrimmed() && this.Any(l => l.TrackingUrl?.ToString() == trackingUrl))
                 return true;
 
             return false;

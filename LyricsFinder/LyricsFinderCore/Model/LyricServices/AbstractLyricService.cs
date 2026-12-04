@@ -39,6 +39,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         // await happens while it is held.
         private readonly object _counterLock = new object();
 
+        // Guards the found lyric list: ExtractAllLyricTextsAsync extracts the URIs in parallel, on thread pool threads,
+        // and each extraction adds its hit through AddFoundLyric.
+        private readonly object _foundLyricLock = new object();
+
 
         /**********************/
         /***** Properties *****/
@@ -364,15 +368,21 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         {
             if (lyricText.IsNullOrEmptyTrimmed()) return null;
 
-            if (!copyright.IsNullOrEmptyTrimmed())
-                Credit.Copyright = copyright;
-
             lyricText = WebUtility.HtmlDecode(lyricText).Trim();
 
-            var beforeCount = InternalFoundLyricList.Count;
-            var ret = InternalFoundLyricList.Add(this, lyricText, Credit.ToString(), lyricUrl, trackingUrl);
-            var afterCount = InternalFoundLyricList.Count;
-            var diff = (afterCount - beforeCount);
+            FoundLyricType ret;
+            int diff;
+
+            // No await while the lock is held
+            lock (_foundLyricLock)
+            {
+                if (!copyright.IsNullOrEmptyTrimmed())
+                    Credit.Copyright = copyright;
+
+                var beforeCount = InternalFoundLyricList.Count;
+                ret = InternalFoundLyricList.Add(this, lyricText, Credit.ToString(), lyricUrl, trackingUrl);
+                diff = (InternalFoundLyricList.Count - beforeCount);
+            }
 
             // This construct ensures that we don't count duplicates
             await IncrementHitCountersAsync(diff);
