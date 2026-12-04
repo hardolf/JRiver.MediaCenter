@@ -46,23 +46,25 @@
 
     <h3>Installation</h3>
 
-    <p>Before the installation, you must make a couple of decisions:</p>
+    <p>The plug-in and the stand-alone program are separate apps with their own setup programs. Install either or both:</p>
     <ul>
-        <li>Full or custom installation? i.e. plug-in, standalone and documentation - or just some of them?</li>
-        <li>If more than one JRiver Media Center is installed, which one should have the plug-in? (like in "Highlander": "There can be only one")</li>
+        <li>LyricsFinderPluginSetup.exe installs the plug-in into a JRiver Media Center on this PC. If more than one Media Center version is installed, you choose which one gets the plug-in.</li>
+        <li>LyricsFinderStandaloneSetup.exe installs the stand-alone program into a folder of your choice. It does not need Media Center on the same PC, as it connects to Media Center over the network.</li>
     </ul>
 
     <p>Follow these steps:</p>
     <ol>
         <li>Go to the release site mentioned above</li>
-        <li>Get the newest release files to your own local folder</li>
-        <li>Unpack the setup ZIP file</li>
+        <li>Download the setup ZIP file of the newest release, Setup.&lt;version&gt;.zip, and unpack it</li>
         <li>Look in the ReadMe.txt file</li>
-        <li>If installing the plug-in, the JRiver Media Center should be closed first</li>
-        <li>Run the Setup.exe file</li>
+        <li>Run LyricsFinderPluginSetup.exe and/or LyricsFinderStandaloneSetup.exe; the plug-in setup asks you to close Media Center first</li>
     </ol>
-    <p>The Setup.exe is the easiest option for installing the plug-in (and/or the standalone).</p>
-    <p>The standalone may also be installed by simply unpacking the LyricsFinderFiles ZIP file into your Program Files folder.</p>
+    <p>
+        Install the plug-in into one Media Center version at a time. All Media Center versions on a PC share one plug-in registration in Windows, so Settings &gt; Apps &gt; Installed apps in Windows shows only the latest installation, and uninstalling it removes the plug-in from every Media Center version.<br />
+        When you move to a new major version of Media Center, first uninstall the plug-in in Settings &gt; Apps &gt; Installed apps in Windows, then run LyricsFinderPluginSetup.exe and choose the new version.<br />
+        If the old Media Center version is kept and reports an error at startup, remove LyricsFinder under Options &gt; Services &gt; Interface Plug-ins there.
+    </p>
+    <p>If you prefer not to run a setup program, the stand-alone program can also be installed by unpacking LyricsFinderFiles.&lt;version&gt;.zip into a folder of your choice and starting LyricsFinderExe.exe. The plug-in can only be installed with its setup program, as it must be registered with Windows and Media Center.</p>
 
     <h2 id="TrackInfoVisualization">Track info visualization</h2>
 
@@ -153,39 +155,45 @@
             <li>Removed: Apiseeds service removed, as it seems to have been hijacked by malware.</li>
         </ul>
 
-        <h3>About your data file</h3>
-        <p>LyricsFinder keeps its settings and lyric services in LyricsFinder.xml, in the LyricsFinder folder in your Documents folder; Options shows the exact path. This version adds three safety copies in the same folder:</p>
+        <p>About your data file:</p>
         <ul>
-            <li>LyricsFinder.xml.bak - a copy made at every start, after the file has been read successfully. It is overwritten at each start.</li>
-            <li>LyricsFinder.pre-migration.xml - a copy made once, before the repair described below. It is never overwritten. If it cannot be written, the repair is skipped.</li>
-            <li>LyricsFinder.unreadable.&lt;date_time&gt;.xml - if the data file cannot be read and you choose to start over, the old file is renamed to this first. If the rename fails, nothing is saved over it.</li>
+            <li>
+                LyricsFinder keeps its settings and lyric services in LyricsFinder.xml, in the LyricsFinder folder in your Documents folder; Options shows the exact path. This version adds three safety copies in the same folder:
+                <ul>
+                    <li>LyricsFinder.xml.bak - a copy made at every start, after the file has been read successfully. It is overwritten at each start.</li>
+                    <li>LyricsFinder.pre-migration.xml - a copy made once, before the repair described below. It is never overwritten. If it cannot be written, the repair is skipped.</li>
+                    <li>LyricsFinder.unreadable.&lt;date_time&gt;.xml - if the data file cannot be read and you choose to start over, the old file is renamed to this first. If the rename fails, nothing is saved over it.</li>
+                </ul>
+            </li>
+            <li>
+                Older versions flattened the line breaks in the lyric services' comment and credit text.
+                The first start of this version restores them, but only for texts you never edited.
+                Texts you edited keep their flattened line breaks; you can fix them by hand in the lyric service settings.
+            </li>
+            <li>
+                If you have moved your Documents folder, older versions still kept the data file and the logs in C:\Users\&lt;you&gt;\Documents\LyricsFinder.
+                This version uses the Documents folder you moved, and at the first start copies your data files there from the old folder, which is left as it was.
+                This copy has not been tested, as the developer has no PC with a moved Documents folder.
+            </li>
         </ul>
-        <p>
-            Older versions flattened the line breaks in the lyric services' comment and credit text.
-            The first start of this version restores them, but only for texts you never edited.
-            Texts you edited keep their flattened line breaks; you can fix them by hand in the lyric service settings.
-        </p>
-        <p>
-            If you have moved your Documents folder, older versions still kept the data file and the logs in C:\Users\&lt;you&gt;\Documents\LyricsFinder.
-            This version uses the Documents folder you moved, and at the first start copies your data files there from the old folder, which is left as it was.
-            This copy has not been tested, as the developer has no PC with a moved Documents folder.
-        </p>
 
-        <h3>Known issues</h3>
+        <p>Known issues:</p>
         <ul>
             <li>STANDS4 (lyrics.com) is currently blocked by a bot protection on the provider's side, so every search with it ends as not found.</li>
         </ul>
 
-        <p>
-            .NET Framework 4.8 is required for this version. You may get it here:<br />
-            <a href="https://dotnet.microsoft.com/download/dotnet-framework/net48" target="_blank">https://dotnet.microsoft.com/download/dotnet-framework/net48</a>
-        </p>
-
-        <p>
-            The LyricsFinder user manual and keyboard hot-keys documents can be found here:<br />
-            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window</a><br />
-            <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys</a>
-        </p>
+        <p>Requirements and general information:</p>
+        <ul>
+            <li>
+                .NET Framework 4.8 is required for this version. You may get it here:<br />
+                <a href="https://dotnet.microsoft.com/download/dotnet-framework/net48" target="_blank">https://dotnet.microsoft.com/download/dotnet-framework/net48</a>
+            </li>
+            <li>
+                The LyricsFinder user manual and keyboard hot-keys documents can be found here:<br />
+                <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/Lyrics-Window</a><br />
+                <a href="https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder-Keyboard-Hot-Keys</a>
+            </li>
+        </ul>
     </div>
 
     <div>
