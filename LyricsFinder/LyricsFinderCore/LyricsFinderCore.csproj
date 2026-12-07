@@ -265,7 +265,7 @@
       <Project>{ef9766a5-0c6d-425f-be2d-3cd51a6720d2}</Project>
       <Name>Utility</Name>
     </ProjectReference>
-    <ProjectReference Include="..\McWsProxy\McWsProxy.csproj">
+    <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj">
       <Project>{9aef0631-402e-40cc-b077-cf7b325c9f62}</Project>
       <Name>McWsProxy</Name>
     </ProjectReference>
