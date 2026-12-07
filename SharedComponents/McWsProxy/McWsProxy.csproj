@@ -52,6 +52,10 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="GlobalSuppressions.cs" />
+    <Compile Include="IMcControlService.cs" />
+    <Compile Include="IMcReadService.cs" />
+    <Compile Include="IMcRestService.cs" />
+    <Compile Include="IMcWriteService.cs" />
     <Compile Include="McCommandEnum.cs" />
     <Compile Include="McGetImageResponse.cs" />
     <Compile Include="McMplItem.cs" />
@@ -60,6 +64,7 @@
     <Compile Include="McResponse.cs" />
     <Compile Include="McResponseDescendents.cs" />
     <Compile Include="McRestService.cs" />
+    <Compile Include="McRestServiceClient.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>

@@ -21,10 +21,27 @@ which is public: anyone must be able to download and use it.
 - **Logic:** a C# (.NET 4.8) library delivered as an **Excel-DNA** add-in (`.xll`, 32- and
   64-bit). It needs no COM registration and no admin rights. VBA calls it through
   `Application.Run`.
-- **MCWS access:** references LyricsFinder's `McWsProxy.dll` (`McRestService`), wrapped in a
-  read-only facade inside MCReporting, because `McWsProxy` also has write and playback
-  calls. `Files/Search` may be added to `McWsProxy` if `Playlist/Files` cannot deliver the
-  needed fields. That change waits until LyricsFinder 1.4.0 has shipped.
+- **MCWS access:** `McWsProxy.dll` (`McRestService`) is the single master for all
+  communication with MC, in MCReporting and in future projects. MCReporting makes no MCWS
+  calls of its own; anything missing is added to `McWsProxy`.
+  - `McRestService` is a `static class`. Its calls are also split over three interfaces:
+    `IMcReadService` (nothing that changes MC), `IMcControlService` (playback only) and
+    `IMcWriteService` (changes to data MC keeps, such as `SetInfoAsync`; the Playing Now list
+    counts as data because it survives an MC restart). `IMcRestService` combines the three,
+    and `McRestServiceClient` implements it by forwarding to the static methods. MCReporting
+    is given an `IMcReadService` only, which takes the place of a facade of its own. Unit
+    tests keep the interfaces in step with `McRestService` and pin the exact contents of all
+    three.
+  - The static class itself stays public for LyricsFinder, so MCReporting could still call
+    `McRestService.SetInfoAsync` directly. Keeping to `IMcReadService` is a rule of the
+    MCReporting code, not something the compiler can enforce.
+  - `McWsProxy` lives in `SharedComponents\McWsProxy\`, next to the other shared projects.
+    It was moved out of LyricsFinder on 2026-12-07 because it serves several projects.
+  - New read methods (for example `Files/Search`) may be added to `McWsProxy` at any time,
+    including before LyricsFinder 1.4.0 ships. Methods that LyricsFinder does not use are
+    allowed there.
+  - Excel-DNA packs referenced assemblies into the `.xll`, so MCReporting carries its own copy
+    of `McWsProxy` and never depends on the one LyricsFinder installs.
 - **Storage:** a **LiteDB** database. It holds MC data, settings, owner name, credentials,
   and (phase 2) prices and exchange rates.
   - Location: `Documents\MCReporting\`, resolved with `GetFolderPath(MyDocuments)`, so a
@@ -131,5 +148,14 @@ which is public: anyone must be able to download and use it.
 - Whether `Playlist/Files` delivers `Album Artist`, `Album` and `Date`, or whether
   `Files/Search` is needed in `McWsProxy`.
 - Where the summary on the last printed page goes (see Printing).
+- Release format and signing, to be decided when distribution is reached. Authenticode
+  cannot sign a `.zip`, but its contents can be signed with the Certum code-signing
+  certificate:
+  - Zip with signed contents: the `.xll` files signed with `signtool`, and the VBA project
+    signed via `Tools > Digital Signature`. The VBA signature must be redone after every VBA
+    change. Whether a trusted publisher signature lifts the Mark of the Web block still has
+    to be checked against Microsoft's documentation.
+  - A signed Inno Setup `setup.exe`, as LyricsFinder uses. Installed files carry no Mark of
+    the Web, so the unblock step disappears.
 - Excel-DNA package: license and alternatives to be written up before it is added
   (project rule for new NuGet packages).

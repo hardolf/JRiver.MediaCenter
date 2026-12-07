@@ -120,10 +120,15 @@
   <ItemGroup>
     <Compile Include="SharedComponents\AsyncUtilityTests.cs" />
     <Compile Include="SharedComponents\HttpCancellationTests.cs" />
+    <Compile Include="SharedComponents\McRestServiceClientTests.cs" />
     <Compile Include="SharedComponents\UtilityTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj">
+      <Project>{9AEF0631-402E-40CC-B077-CF7B325C9F62}</Project>
+      <Name>McWsProxy</Name>
+    </ProjectReference>
     <ProjectReference Include="..\..\SharedComponents\Utility\Utility.csproj">
       <Project>{EF9766A5-0C6D-425F-BE2D-3CD51A6720D2}</Project>
       <Name>Utility</Name>
