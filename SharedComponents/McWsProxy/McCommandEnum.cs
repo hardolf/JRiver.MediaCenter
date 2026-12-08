@@ -31,7 +31,9 @@ namespace MediaCenter.McWs
         PlayPlaylist,
         Position,
         Stop,
-        SetInfo
+        SetInfo,
+        PlaylistFields,
+        SearchFields
 
     }
 

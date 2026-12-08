@@ -1,4 +1,6 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 
@@ -50,6 +52,28 @@ namespace MediaCenter.McWs
         /// <param name="name">The playlist name, optional.</param>
         /// <returns><see cref="McMplResponse"/> object.</returns>
         Task<McMplResponse> GetPlaylistFilesAsync(int id, string name = "");
+
+        /// <summary>
+        /// Gets the named fields of every file in a playlist, as raw strings, without cover images.
+        /// </summary>
+        /// <remarks>
+        /// Use this rather than <see cref="GetPlaylistFilesAsync"/> for large playlists. Calculated fields such as
+        /// <c>Album Artist (auto)</c> are only delivered when named. A field without a value is left out.
+        /// </remarks>
+        /// <param name="playlistId">The playlist ID.</param>
+        /// <param name="fields">The MediaCenter field names, e.g. <c>Key</c>, <c>Album</c>, <c>Date (year)</c>.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>One case-insensitive field dictionary per file, in playlist order.</returns>
+        Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetPlaylistFieldsAsync(int playlistId, IEnumerable<string> fields, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Searches the library and gets the named fields of every matching file, as raw strings, without cover images.
+        /// </summary>
+        /// <param name="query">The MediaCenter search, e.g. <c>[Media Type]=[Audio]</c>.</param>
+        /// <param name="fields">The MediaCenter field names, e.g. <c>Key</c>, <c>Album</c>, <c>Date (year)</c>.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>One case-insensitive field dictionary per file.</returns>
+        Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> SearchFieldsAsync(string query, IEnumerable<string> fields, CancellationToken cancellationToken);
 
         /// <summary>
         /// Gets the list of playlists from the MC server.

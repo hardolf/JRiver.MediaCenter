@@ -8,7 +8,9 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Linq;
 
 using MediaCenter.SharedComponents;
 
@@ -168,6 +170,14 @@ namespace MediaCenter.McWs
                     sb.Append($"/Playlist/Files?Token={McWsToken.UrlEncoded()}&PlaylistType=ID&Action=MPL&Playlist={key}");
                     break;
 
+                case McCommandEnum.PlaylistFields:
+                    sb.Append($"/Playlist/Files?Token={McWsToken.UrlEncoded()}&PlaylistType=ID&Action=MPL&Playlist={key}&Fields={field.UrlEncoded()}");
+                    break;
+
+                case McCommandEnum.SearchFields:
+                    sb.Append($"/Files/Search?Token={McWsToken.UrlEncoded()}&Action=MPL&Query={value.UrlEncoded()}&Fields={field.UrlEncoded()}");
+                    break;
+
                 case McCommandEnum.PlaylistList:
                     sb.Append($"/Playlists/List?Token={McWsToken.UrlEncoded()}");
                     break;
@@ -308,6 +318,91 @@ namespace MediaCenter.McWs
             var requestUrl = CreateRequestUrl(McCommandEnum.PlaylistFiles, id);
             var rsp = await Utility.HttpGetStringAsync(requestUrl).ConfigureAwait(false);
             var ret = await McMplResponse.CreateMcMplResponseAsync(rsp, id, name).ConfigureAwait(false);
+
+            return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the named fields of every file in a playlist, as raw MCWS strings.
+        /// </summary>
+        /// <remarks>
+        /// Unlike <see cref="GetPlaylistFilesAsync"/> it fetches no cover images and only the fields asked for,
+        /// so it scales to the whole library. Calculated fields such as <c>Album Artist (auto)</c> are only
+        /// delivered when named here. A field MediaCenter has no value for is left out of that file's dictionary.
+        /// </remarks>
+        /// <param name="playlistId">The playlist ID.</param>
+        /// <param name="fields">The MediaCenter field names, e.g. <c>Key</c>, <c>Album</c>, <c>Date (year)</c>.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>One case-insensitive field dictionary per file, in playlist order.</returns>
+        /// <exception cref="ArgumentNullException">fields</exception>
+        /// <exception cref="ArgumentException">At least one field must be specified.</exception>
+        public static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetPlaylistFieldsAsync(int playlistId, IEnumerable<string> fields, CancellationToken cancellationToken)
+        {
+            if (fields is null) throw new ArgumentNullException(nameof(fields));
+
+            var fieldList = string.Join(",", fields.Where(f => !f.IsNullOrEmptyTrimmed()).Select(f => f.Trim()));
+
+            if (fieldList.Length == 0) throw new ArgumentException("At least one field must be specified.", nameof(fields));
+
+            var requestUrl = CreateRequestUrl(McCommandEnum.PlaylistFields, playlistId, fieldList);
+            var rsp = await Utility.HttpGetStringAsync(requestUrl, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            return ParseMplFields(rsp);
+        }
+
+
+        /// <summary>
+        /// Searches the library and gets the named fields of every matching file, as raw MCWS strings.
+        /// </summary>
+        /// <remarks>
+        /// Like <see cref="GetPlaylistFieldsAsync"/>, it fetches no cover images and only the fields asked for.
+        /// </remarks>
+        /// <param name="query">The MediaCenter search, e.g. <c>[Media Type]=[Audio]</c>.</param>
+        /// <param name="fields">The MediaCenter field names, e.g. <c>Key</c>, <c>Album</c>, <c>Date (year)</c>.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>One case-insensitive field dictionary per file.</returns>
+        /// <exception cref="ArgumentNullException">query or fields</exception>
+        /// <exception cref="ArgumentException">At least one field must be specified.</exception>
+        public static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> SearchFieldsAsync(string query, IEnumerable<string> fields, CancellationToken cancellationToken)
+        {
+            if (query is null) throw new ArgumentNullException(nameof(query));
+            if (fields is null) throw new ArgumentNullException(nameof(fields));
+
+            var fieldList = string.Join(",", fields.Where(f => !f.IsNullOrEmptyTrimmed()).Select(f => f.Trim()));
+
+            if (fieldList.Length == 0) throw new ArgumentException("At least one field must be specified.", nameof(fields));
+
+            var requestUrl = CreateRequestUrl(McCommandEnum.SearchFields, field: fieldList, value: query);
+            var rsp = await Utility.HttpGetStringAsync(requestUrl, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            return ParseMplFields(rsp);
+        }
+
+
+        /// <summary>
+        /// Parses an MPL document into one field dictionary per item.
+        /// </summary>
+        /// <param name="mplXml">The MPL XML.</param>
+        /// <returns>One case-insensitive field dictionary per item; the first of duplicate field names wins.</returns>
+        internal static IReadOnlyList<IReadOnlyDictionary<string, string>> ParseMplFields(string mplXml)
+        {
+            var ret = new List<IReadOnlyDictionary<string, string>>();
+
+            foreach (var item in XDocument.Parse(mplXml).Descendants("Item"))
+            {
+                var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var field in item.Elements("Field"))
+                {
+                    var name = (string)field.Attribute("Name");
+
+                    if (!name.IsNullOrEmptyTrimmed() && !dict.ContainsKey(name))
+                        dict.Add(name, field.Value);
+                }
+
+                ret.Add(dict);
+            }
 
             return ret;
         }

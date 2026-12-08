@@ -1,4 +1,6 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 
 
@@ -46,6 +48,10 @@ namespace MediaCenter.McWs
         public Task<McMplResponse> GetPlaylistFilesAsync(int id, string name = "") => McRestService.GetPlaylistFilesAsync(id, name);
 
         /// <inheritdoc/>
+        public Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetPlaylistFieldsAsync(int playlistId, IEnumerable<string> fields, CancellationToken cancellationToken)
+            => McRestService.GetPlaylistFieldsAsync(playlistId, fields, cancellationToken);
+
+        /// <inheritdoc/>
         public Task<McPlayListsResponse> GetPlayListsAsync() => McRestService.GetPlayListsAsync();
 
         /// <inheritdoc/>
@@ -56,6 +62,10 @@ namespace MediaCenter.McWs
 
         /// <inheritdoc/>
         public Task<McInfoResponse> InfoAsync() => McRestService.InfoAsync();
+
+        /// <inheritdoc/>
+        public Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> SearchFieldsAsync(string query, IEnumerable<string> fields, CancellationToken cancellationToken)
+            => McRestService.SearchFieldsAsync(query, fields, cancellationToken);
 
         /// <inheritdoc/>
         public Task<McResponse> PlayByIndexAsync(int index) => McRestService.PlayByIndexAsync(index);
