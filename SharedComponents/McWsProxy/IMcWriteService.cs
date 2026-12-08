@@ -12,7 +12,7 @@ namespace MediaCenter.McWs
     /// <remarks>
     /// <para>Anything persisted by MediaCenter belongs here, including the Playing Now list, which survives
     /// a restart of MediaCenter. A future <c>AddToPlayingNow</c> goes here, not in <see cref="IMcControlService"/>.</para>
-    /// <para><see cref="McRestService.Init"/> must be called before any method is used.</para>
+    /// <para><see cref="McRestServiceClient.Init"/> must be called before any method is used.</para>
     /// </remarks>
     public interface IMcWriteService
     {

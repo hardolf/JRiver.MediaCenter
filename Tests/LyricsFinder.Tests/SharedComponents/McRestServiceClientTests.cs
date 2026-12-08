@@ -14,7 +14,7 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
 {
 
     /// <summary>
-    /// Unit tests that keep the MCWS interfaces in step with <see cref="McRestService"/>.
+    /// Unit tests that keep the MCWS interfaces in step with the internal static <c>McRestService</c>.
     /// </summary>
     /// <remarks>
     /// <para>These tests are hermetic: reflection only, no network, no MediaCenter.</para>
@@ -28,6 +28,9 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
     {
 
         private static readonly Type[] _interfaces = { typeof(IMcReadService), typeof(IMcControlService), typeof(IMcWriteService) };
+
+        // McRestService is internal, so it is reached by name; there is no InternalsVisibleTo.
+        private static readonly Type _mcRestServiceType = typeof(McRestServiceClient).Assembly.GetType("MediaCenter.McWs.McRestService", true);
 
 
         private static void AssertMethodNames(Type interfaceType, IEnumerable<string> expected)
@@ -56,7 +59,7 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         [TestMethod]
         public void IMcRestService_CoversEveryPublicAsyncMethodOfMcRestService()
         {
-            var serviceMethods = typeof(McRestService)
+            var serviceMethods = _mcRestServiceType
                 .GetMethods(BindingFlags.Public | BindingFlags.Static)
                 .Where(m => typeof(Task).IsAssignableFrom(m.ReturnType))
                 .Select(Signature)
@@ -98,6 +101,14 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         public void IMcWriteService_ContainsOnlyTheKnownWriteMethods()
         {
             AssertMethodNames(typeof(IMcWriteService), new[] { "SetInfoAsync" });
+        }
+
+
+        [TestMethod]
+        public void McRestService_IsNotPublic()
+        {
+            Assert.IsFalse(_mcRestServiceType.IsPublic,
+                "McRestService must stay internal, so callers reach MediaCenter only through the interfaces of McRestServiceClient.");
         }
 
 

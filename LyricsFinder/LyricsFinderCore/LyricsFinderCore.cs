@@ -147,6 +147,18 @@ namespace MediaCenter.LyricsFinder
         internal McPlayControl McPlayControl { get; private set; }
 
         /// <summary>
+        /// Gets the MediaCenter MCWS service: read, playback control and write.
+        /// </summary>
+        /// <remarks>
+        /// Hand it on as the narrowest interface the receiver needs. <see cref="McRestServiceClient.Init"/>
+        /// is reached through <see cref="_mcRestServiceClient"/> only, since it belongs to no interface.
+        /// </remarks>
+        /// <value>
+        /// The MediaCenter MCWS service.
+        /// </value>
+        internal IMcRestService McService => _mcRestServiceClient;
+
+        /// <summary>
         /// Gets the MediaCenter version.
         /// </summary>
         /// <value>
@@ -1178,18 +1190,18 @@ namespace MediaCenter.LyricsFinder
             if (isInPlayingNowList)
             {
                 if (selectedIndex == _playingIndex)
-                    await McRestService.PlayPauseAsync();
+                    await McService.PlayPauseAsync();
                 else
-                    await McRestService.PlayByIndexAsync(selectedIndex);
+                    await McService.PlayByIndexAsync(selectedIndex);
             }
             else if ((_currentLyricsFinderPlaylist != null) && (_currentLyricsFinderPlaylist.Id > 0))
             {
                 // Replace the MC Playing Now list with the current LyricsFinder playlist
-                var rsp = await McRestService.PlayPlaylistAsync(_currentLyricsFinderPlaylist.Id);
+                var rsp = await McService.PlayPlaylistAsync(_currentLyricsFinderPlaylist.Id);
 
                 // Play the selected item
                 if (rsp.IsOk)
-                    await McRestService.PlayByIndexAsync(selectedIndex);
+                    await McService.PlayByIndexAsync(selectedIndex);
             }
 
             await SetPlayingImagesAndMenusAsync();

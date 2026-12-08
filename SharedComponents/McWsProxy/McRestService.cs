@@ -27,7 +27,11 @@ namespace MediaCenter.McWs
     /// <summary>
     /// JRiver MediaCenter REST Web service type.
     /// </summary>
-    public static class McRestService
+    /// <remarks>
+    /// Internal: callers use <see cref="McRestServiceClient"/> through <see cref="IMcReadService"/>,
+    /// <see cref="IMcControlService"/>, <see cref="IMcWriteService"/> or <see cref="IMcRestService"/>.
+    /// </remarks>
+    internal static class McRestService
     {
 
         private const string _missingTokenMessage = "Token must be specified.";

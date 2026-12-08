@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -29,6 +30,8 @@ namespace MediaCenter.LyricsFinder.Forms
         const string _emptyPlayListCollection = "<Not collected yet, try again later...>";
 
         private readonly int _mcItemKey = -1;
+
+        private readonly IMcReadService _mcReadService;
 
         private readonly Dictionary<string, string> _itemFields = new Dictionary<string, string>();
         private readonly Dictionary<string, string> _itemFieldsFull = new Dictionary<string, string>();
@@ -63,6 +66,7 @@ namespace MediaCenter.LyricsFinder.Forms
             : this()
         {
             LyricsFinderCore = lyricsFinderCore;
+            _mcReadService = lyricsFinderCore.McService;
             _mcItemKey = mcItemKey;
         }
 
@@ -145,8 +149,8 @@ namespace MediaCenter.LyricsFinder.Forms
                 for (int i = 0; i < 2; i++)
                 {
                     var mcMplInfo = (i == 0)
-                        ? await McRestService.GetInfoAsync(_mcItemKey.ToString(CultureInfo.InvariantCulture), false)
-                        : await McRestService.GetInfoAsync(_mcItemKey.ToString(CultureInfo.InvariantCulture), true);
+                        ? await _mcReadService.GetInfoAsync(_mcItemKey.ToString(CultureInfo.InvariantCulture), false)
+                        : await _mcReadService.GetInfoAsync(_mcItemKey.ToString(CultureInfo.InvariantCulture), true);
 
                     foreach (var itemkvp in mcMplInfo.Items)
                     {
@@ -227,7 +231,7 @@ namespace MediaCenter.LyricsFinder.Forms
 
             if (LyricsFinderCore.McVersion?.Major >= 28)
             {
-                var playLists = await McRestService.GetPlayListsForItemAsync(id);
+                var playLists = await _mcReadService.GetPlayListsForItemAsync(id);
 
                 // Join the item's playlist names
                 if ((playLists != null) && (playLists.Items.Count > 0))

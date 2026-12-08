@@ -11,7 +11,7 @@ namespace MediaCenter.McWs
     /// <remarks>
     /// <para>These calls change what MediaCenter is playing, never the data it keeps.
     /// Changes to persisted data, the Playing Now list included, belong in <see cref="IMcWriteService"/>.</para>
-    /// <para><see cref="McRestService.Init"/> must be called before any method is used.</para>
+    /// <para><see cref="McRestServiceClient.Init"/> must be called before any method is used.</para>
     /// </remarks>
     public interface IMcControlService
     {

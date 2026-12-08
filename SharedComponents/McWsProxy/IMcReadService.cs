@@ -11,7 +11,7 @@ namespace MediaCenter.McWs
     /// <remarks>
     /// <para>No method here changes anything in MediaCenter: no tag writes, no playback control.
     /// Code that must never modify MediaCenter should depend on this interface only.</para>
-    /// <para><see cref="McRestService.Init"/> must be called before any method is used.</para>
+    /// <para><see cref="McRestServiceClient.Init"/> must be called before any method is used.</para>
     /// </remarks>
     public interface IMcReadService
     {

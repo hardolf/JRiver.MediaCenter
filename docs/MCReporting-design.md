@@ -21,20 +21,21 @@ which is public: anyone must be able to download and use it.
 - **Logic:** a C# (.NET 4.8) library delivered as an **Excel-DNA** add-in (`.xll`, 32- and
   64-bit). It needs no COM registration and no admin rights. VBA calls it through
   `Application.Run`.
-- **MCWS access:** `McWsProxy.dll` (`McRestService`) is the single master for all
+- **MCWS access:** `McWsProxy.dll` is the single master for all
   communication with MC, in MCReporting and in future projects. MCReporting makes no MCWS
   calls of its own; anything missing is added to `McWsProxy`.
-  - `McRestService` is a `static class`. Its calls are also split over three interfaces:
-    `IMcReadService` (nothing that changes MC), `IMcControlService` (playback only) and
-    `IMcWriteService` (changes to data MC keeps, such as `SetInfoAsync`; the Playing Now list
-    counts as data because it survives an MC restart). `IMcRestService` combines the three,
-    and `McRestServiceClient` implements it by forwarding to the static methods. MCReporting
-    is given an `IMcReadService` only, which takes the place of a facade of its own. Unit
-    tests keep the interfaces in step with `McRestService` and pin the exact contents of all
-    three.
-  - The static class itself stays public for LyricsFinder, so MCReporting could still call
-    `McRestService.SetInfoAsync` directly. Keeping to `IMcReadService` is a rule of the
-    MCReporting code, not something the compiler can enforce.
+  - `McRestService` is an internal `static class`; nothing outside `McWsProxy` can call it.
+    The only public access is `McRestServiceClient`, through one of these interfaces:
+    - `IMcReadService`: calls that change nothing in MC.
+    - `IMcControlService`: playback only.
+    - `IMcWriteService`: changes to data MC keeps, such as `SetInfoAsync`. The Playing Now
+      list counts as data, because it survives an MC restart.
+    - `IMcRestService`: all three combined.
+  - `McRestServiceClient.Init` sets up the connection and belongs to no interface, so only the
+    owner of the connection can call it. MCReporting is given an `IMcReadService` only, which
+    takes the place of a facade of its own, and the compiler keeps it from writing to MC.
+  - Unit tests keep the interfaces in step with `McRestService`, pin the exact contents of all
+    three, and pin that `McRestService` is not public.
   - `McWsProxy` lives in `SharedComponents\McWsProxy\`, next to the other shared projects.
     It was moved out of LyricsFinder on 2026-12-07 because it serves several projects.
   - New read methods (for example `Files/Search`) may be added to `McWsProxy` at any time,

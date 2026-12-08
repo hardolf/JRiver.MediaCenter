@@ -66,6 +66,7 @@ namespace MediaCenter.LyricsFinder
         private BitmapForm _bitmapForm = null;
         private LyricForm _lyricForm = null;
         private readonly List<string> _noLyricsSearchList = new List<string>();
+        private readonly McRestServiceClient _mcRestServiceClient = new McRestServiceClient();
         private McPlayListsResponse _currentUnsortedMcPlaylistsResponse = null;
         private McMplResponse _currentLyricsFinderPlaylist = null;
         private McMplResponse _currentMcPlaylist = null;
@@ -736,9 +737,9 @@ namespace MediaCenter.LyricsFinder
 
                 // Get the playlist
                 if (id > 0)
-                    ret = await McRestService.GetPlaylistFilesAsync(id, name);
+                    ret = await McService.GetPlaylistFilesAsync(id, name);
                 else
-                    ret = await McRestService.GetPlayNowListAsync();
+                    ret = await McService.GetPlayNowListAsync();
 
                 await StatusMessageAsync($"Connected to MediaCenter, the current playlist \"{ret.Name}\" has {ret.Items.Count} items.", true, true);
 
@@ -809,7 +810,7 @@ namespace MediaCenter.LyricsFinder
         /// </summary>
         private async Task LoadPlaylistMenusAsync()
         {
-            var list = await McRestService.GetPlayListsAsync();
+            var list = await McService.GetPlayListsAsync();
 
             if (!list.IsOk)
                 throw new Exception("Unknown error finding Media Center playlists.");
@@ -862,7 +863,7 @@ namespace MediaCenter.LyricsFinder
         /// </summary>
         private async Task PlayStopAsync()
         {
-            await McRestService.PlayStopAsync();
+            await McService.PlayStopAsync();
 
             await SetPlayingImagesAndMenusAsync();
         }
@@ -946,7 +947,7 @@ namespace MediaCenter.LyricsFinder
                     // We only save items if they are found or manually edited
                     if ((statusTxt.ToLyricResultEnum() & (LyricsResultEnum.Found | LyricsResultEnum.ManuallyEdited)) != 0) // If status is one of those enum values
                     {
-                        var rsp = await McRestService.SetInfoAsync(key, "Lyrics", lyrics);
+                        var rsp = await McService.SetInfoAsync(key, "Lyrics", lyrics);
 
                         if (!rsp.IsOk)
                             throw new Exception($"Saving item to Media Center failed for index {i} with key {key}.");
@@ -1004,7 +1005,7 @@ namespace MediaCenter.LyricsFinder
 
             var selectedKeyCell = selectedRows[0].Cells[(int)GridColumnEnum.Key] as DataGridViewTextBoxCell;
             var selectedKey = (int)(selectedKeyCell?.Value ?? -1);
-            var mcInfo = await McRestService.InfoAsync();
+            var mcInfo = await McService.InfoAsync();
 
             _playingIndex = -1;
             _playingKey = -1;

@@ -1,4 +1,5 @@
-﻿using System;
+﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
@@ -103,6 +104,11 @@ namespace MediaCenter.LyricsFinder
         private LyricsFinderCore LyricsFinderCore { get; set; }
 
         /// <summary>
+        /// The MediaCenter playback control service, taken from <see cref="LyricsFinderCore"/>.
+        /// </summary>
+        private readonly IMcControlService _mcControlService;
+
+        /// <summary>
         /// Gets or sets the maximum seconds.
         /// </summary>
         /// <value>
@@ -172,6 +178,7 @@ namespace MediaCenter.LyricsFinder
         {
             OwnerControl = owner;
             LyricsFinderCore = lyricsFinderCore;
+            _mcControlService = lyricsFinderCore.McService;
         }
 
 
@@ -204,7 +211,7 @@ namespace MediaCenter.LyricsFinder
             if (newPos > McPositionTrackBar.Maximum)
                 newPos = McPositionTrackBar.Maximum;
 
-            var rsp = await McRestService.PositionAsync(newPos * 1000);
+            var rsp = await _mcControlService.PositionAsync(newPos * 1000);
 
             if (!rsp.IsOk)
                 throw new Exception($"Setting play position to {pos} seconds in Media Center failed.");
@@ -217,7 +224,7 @@ namespace MediaCenter.LyricsFinder
         public async Task JumpEndAsync()
         {
 
-            var rsp = await McRestService.PositionAsync(McPositionTrackBar.Maximum * 1000);
+            var rsp = await _mcControlService.PositionAsync(McPositionTrackBar.Maximum * 1000);
 
             if (!rsp.IsOk)
                 throw new Exception($"Setting play position to the track end in Media Center failed.");
@@ -230,7 +237,7 @@ namespace MediaCenter.LyricsFinder
         public async Task JumpBeginningAsync()
         {
 
-            var rsp = await McRestService.PositionAsync(McPositionTrackBar.Minimum * 1000);
+            var rsp = await _mcControlService.PositionAsync(McPositionTrackBar.Minimum * 1000);
 
             if (!rsp.IsOk)
                 throw new Exception($"Setting play position to the track beginning in Media Center failed.");
@@ -429,7 +436,7 @@ namespace MediaCenter.LyricsFinder
                 // Change only if outside the trackbar buffer zone
                 if (newDiff > _mcPositionTrackBarMouseBufferZone / 2)
                 {
-                    var rsp = await McRestService.PositionAsync(newPosInt * 1000); // milliseconds
+                    var rsp = await _mcControlService.PositionAsync(newPosInt * 1000); // milliseconds
 
                     if (!rsp.IsOk)
                         throw new Exception($"Setting play position to {currentPosInt} seconds in Media Center failed.");

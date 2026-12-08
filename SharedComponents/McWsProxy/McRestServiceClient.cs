@@ -6,15 +6,29 @@ namespace MediaCenter.McWs
 {
 
     /// <summary>
-    /// Instance access to <see cref="McRestService"/> through <see cref="IMcRestService"/>.
+    /// The only public access to the JRiver MediaCenter REST Web service (MCWS), through <see cref="IMcRestService"/>.
     /// </summary>
     /// <remarks>
-    /// <para>Every call is forwarded to the static <see cref="McRestService"/>, so all instances share
-    /// its connection settings and token. Call <see cref="McRestService.Init"/> first.</para>
+    /// <para>Every call is forwarded to the internal static <c>McRestService</c>, so all instances share
+    /// its connection settings and token. Call <see cref="Init"/> first.</para>
     /// <para>Hand out the instance as <see cref="IMcReadService"/> where MediaCenter must not be changed.</para>
     /// </remarks>
     public class McRestServiceClient : IMcRestService
     {
+
+        /// <summary>
+        /// Sets the MediaCenter MCWS connection parameters, shared by all instances.
+        /// </summary>
+        /// <remarks>
+        /// Deliberately not part of any interface: only the owner of the connection sets it up,
+        /// the code it hands an interface to does not.
+        /// </remarks>
+        /// <param name="accessKey">The MediaCenter MCWS access key.</param>
+        /// <param name="url">The MediaCenter MCWS URL.</param>
+        /// <param name="userName">Name of the MediaCenter MCWS user.</param>
+        /// <param name="password">The MediaCenter MCWS password.</param>
+        /// <exception cref="System.ArgumentNullException">A parameter is <c>null</c>, empty or white space.</exception>
+        public void Init(string accessKey, string url, string userName, string password) => McRestService.Init(accessKey, url, userName, password);
 
         /// <inheritdoc/>
         public Task<McAliveResponse> GetAliveAsync() => McRestService.GetAliveAsync();

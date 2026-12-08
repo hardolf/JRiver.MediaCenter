@@ -60,7 +60,7 @@ namespace MediaCenter.LyricsFinder
                 {
                     await StatusMessageAsync($"Connecting to the MCWS {((cnt > 1) ? "failed " : string.Empty)}- attempt {cnt}...", true, true);
 
-                    alive = await McRestService.GetAliveAsync();
+                    alive = await McService.GetAliveAsync();
                 }
                 catch
                 {
@@ -84,7 +84,7 @@ namespace MediaCenter.LyricsFinder
                 {
                     try
                     {
-                        Authentication = await McRestService.GetAuthenticationAsync();
+                        Authentication = await McService.GetAuthenticationAsync();
                         _isConnectedToMc = true;
                         if (Version.TryParse(alive.ProgramVersion, out var tmp))
                             McVersion = tmp;
@@ -180,7 +180,7 @@ namespace MediaCenter.LyricsFinder
 
                 msg = "initializing the Media Center MCWS connection parameters";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);
-                McRestService.Init(
+                _mcRestServiceClient.Init(
                     LyricsFinderData.MainData.McAccessKey,
                     LyricsFinderData.MainData.McWsUrl,
                     LyricsFinderData.MainData.McWsUsername,
