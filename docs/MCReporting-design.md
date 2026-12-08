@@ -42,14 +42,12 @@ which is public: anyone must be able to download and use it.
     allowed there.
   - Excel-DNA packs referenced assemblies into the `.xll`, so MCReporting carries its own copy
     of `McWsProxy` and never depends on the one LyricsFinder installs.
-- **Storage:** a **LiteDB** database. It holds MC data, settings, owner name, credentials,
-  and (phase 2) prices and exchange rates.
+- **Storage:** a **LiteDB** database. It holds MC data and (phase 2) prices and exchange
+  rates. Settings, owner name and credentials live only in the INI file (see Settings file).
   - Location: `Documents\MCReporting\`, resolved with `GetFolderPath(MyDocuments)`, so a
     moved Documents folder is followed.
   - Created by the library on first refresh. The schema lives in code. The database is never
     in the repository, not even empty. `*.db` is listed in `.gitignore`.
-  - Tokens and passwords are encrypted with Windows DPAPI (`ProtectedData`, CurrentUser)
-    before they are stored.
 - **Two-stage data flow:**
   - `Refresh Data` button: MC → database (slow, uses the network).
   - Opening the workbook: database → sheets (local and fast). If there is no database, the
@@ -57,27 +55,42 @@ which is public: anyone must be able to download and use it.
 
 ## Keeping data out of the workbook
 
-- `Workbook_Open` fills the tables from the database.
-- `Workbook_BeforeSave` empties the data tables, so the file is written to disk without data.
+- Every cell outside the data tables that holds data from the database or the INI file (the
+  owner's name in Heading 2, for example) is a named range with the prefix `data_`, such as
+  `data_OwnerName`. One rule then covers the tables and those cells, including cells added
+  later.
+- The owner's name goes in the top rows, repeated by Print Titles, never in the page header:
+  header text set through Page Setup is saved in the file. The footer holds only the fields
+  `&[Date]` and `&[Page] / &[Pages]`.
+- The file's author properties (`Author`, `Last modified by`) are left as they are. The
+  repository owner is the author anyway.
+- `Workbook_Open` fills the tables and the `data_*` cells from the database and the INI file.
+- `Workbook_BeforeSave` empties the data tables and every `data_*` cell, so the file is
+  written to disk without data.
 - `Workbook_AfterSave` refills them from the database and sets `ThisWorkbook.Saved = True`.
   Closing without changes therefore asks no question, and every save goes through the same
   empty-then-refill cycle.
 - No PivotTable caches or Data Model are used, because both store data in the file.
 - **Safety net:** a `pre-commit` hook in a versioned `.githooks\` folder, enabled once with
   `git config core.hooksPath .githooks`.
-  - It unzips the staged `.xlsm` and rejects the commit if any data table has rows. The
-    message names the sheet that holds data.
-  - It also rejects anything staged from `Private\`.
+  - It unzips the staged `.xlsm` and rejects the commit if any data table has rows or any
+    `data_*` cell has a value. The message names the sheet or the name that holds data.
   - It only checks MCReporting files.
 
-## Private settings file
+## Settings file
 
-- An INI file. It is looked for first in `Documents\MCReporting\Private\`, then in
-  `MCReporting\Private\` next to the workbook.
-- If the file exists, it is read at every start and overrides the database. If it does not
-  exist, a settings dialog in the add-in is used instead.
+- `MCReporting.ini` in `Documents\MCReporting\`, and only there. It is the single source of
+  settings: no settings table in the database, no settings dialog, no encrypted copy.
+- The template is embedded in the `.xll` as a resource, so it cannot go missing or drift out
+  of step with the code. Its source, `MCReporting.sample.ini` (no values), is in the
+  repository.
+- **First start:** if the file does not exist, the template is copied there and opened in
+  Notepad. A message asks the user to fill it in, and the workbook closes (Excel itself and
+  other workbooks stay open).
+- **Later starts:** only the required keys (`[McWs]`) are checked. If any is missing, the
+  same happens, and the message names the missing keys. The owner's name and the Discogs
+  token are optional in phase 1; without a name, Heading 2 is empty.
 - Tokens in the file are plain text, which is accepted. This must be stated in the README.
-- `MCReporting.sample.ini` (with no values) is committed as a template.
 - Sections: `[Owner]` Name, `[McWs]` Url / Username / Password, `[Discogs]` Token, and
   `[Playlists]` with the Source group path and the Borrowed playlist path. Other users'
   libraries are organised differently, so these paths are configurable. The defaults are
@@ -102,6 +115,12 @@ which is public: anyone must be able to download and use it.
   as they turn up.
 - Video is out of scope for now. The library holds only music, and all of it is ripped.
 - Filtering and sorting come from an Excel Table.
+- **The data cells are locked:** the user can select and click, nothing else. Sheet protection
+  with `UserInterfaceOnly:=True` lets VBA write while the user cannot. Selection must stay
+  allowed, because the sheet synchronisation in phase 2 depends on it.
+  - To be tested early: sorting on a protected sheet is believed not to work on locked cells,
+    even with `AllowSorting`. Filtering does work. If so, sorting goes through a small macro
+    that unprotects, sorts and protects again.
 - **Printing:**
   - The headings repeat on every page via Print Titles.
   - The footer shows `&[Date]` and `&[Page] / &[Pages]`.
@@ -116,13 +135,16 @@ which is public: anyone must be able to download and use it.
 
 - **Sheet `Prices`:**
   - `Artist`, `Album`, `Year` and `Media` come from `Albums`.
-  - Each source's price is shown in the source's currency and converted to DKK.
+  - Each source's price is shown in the source's currency and converted to DKK: first one
+    column per site in its own currency, with the currency code in the heading (for example
+    `Discogs (EUR)`), then the same sites in DKK.
   - A button fetches prices and exchange rates. Rates go to the sheet `Currencies`.
   - It can be printed like `Albums`.
 - **`Albums` gets a `Prices` column** showing `<lowest DKK> - <highest DKK>` (`MINIFS` /
-  `MAXIFS`).
-  - Clicking a cell jumps to the album's row on `Prices`.
-  - Selection is synchronised between the two sheets via `Worksheet_SelectionChange`.
+  `MAXIFS`), taken from the DKK columns.
+  - Clicking a cell jumps to the album's row on `Prices`, and clicking a row on `Prices`
+    jumps back to the same album on `Albums`.
+  - Selection is synchronised both ways between the two sheets via `Worksheet_SelectionChange`.
 - A rough price range across all pressings is enough. No Discogs release ID is stored, and
   nothing is written to MC.
 - **Candidate sources** (terms and rate limits must be checked before building):
@@ -130,6 +152,17 @@ which is public: anyone must be able to download and use it.
     The rate limit is about 60 requests per minute. "Sales history" appears to be web-only.
   - eBay Marketplace Insights API: sold items, but it requires approval.
   - Popsike: auction history, but it requires a subscription.
+  - European and Nordic candidates, from memory and unchecked:
+    - Discogs is itself Dutch, and many of its sellers are in the EU.
+    - Tradera (Swedish, owned by eBay) is believed to have a public API that needs
+      registration.
+    - eBay.de and eBay.co.uk are covered by the same eBay APIs, with the same limit on sold
+      items.
+    - CDandLP (France) and Recordsale (Germany) are record marketplaces; no API is known.
+    - DBA.dk, Blocket and Finn.no have no public API, and automated lookups would probably
+      break their terms.
+  - When phase 2 starts, the sources are researched properly (APIs, terms, prices) before
+    any choice is made.
 - **Exchange rates:** Danmarks Nationalbank publishes daily rates with DKK as the base.
 - Price fetching must be incremental and cached in the database because of the rate limits.
 
@@ -141,7 +174,7 @@ which is public: anyone must be able to download and use it.
   Web). The README tells the user to unblock the zip *before* extracting it, so the
   extracted files inherit no block.
 - `MCReporting\README.md` sits next to the workbook. It covers download and unblocking, the
-  INI file and its plain-text tokens, the Data folder, and `core.hooksPath` for contributors.
+  INI file and its plain-text tokens, the `Documents\MCReporting\` folder, and `core.hooksPath` for contributors.
 
 ## Open
 
