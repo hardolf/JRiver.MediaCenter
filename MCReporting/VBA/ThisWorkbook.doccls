@@ -1,0 +1,29 @@
+' Authors: Bent, with Claude Opus 5.5 (Anthropic)
+'
+' The code of the ThisWorkbook module of MCReporting.xlsm. A document module cannot be imported,
+' so paste this into ThisWorkbook in the VBA editor (Alt+F11). All logic is in modMCReporting.
+Option Explicit
+
+
+Private Sub Workbook_Open()
+    If Not modMCReporting.StartUp() Then
+        ThisWorkbook.Close SaveChanges:=False
+    End If
+End Sub
+
+
+' The file is always written without MC data: empty first, refill after.
+Private Sub Workbook_BeforeSave(ByVal SaveAsUI As Boolean, Cancel As Boolean)
+    modMCReporting.ClearData
+End Sub
+
+
+Private Sub Workbook_AfterSave(ByVal Success As Boolean)
+    modMCReporting.FillData
+End Sub
+
+
+' The sheets are protected, so sorting goes through a double-click on a table heading.
+Private Sub Workbook_SheetBeforeDoubleClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)
+    modMCReporting.SortByHeading Sh, Target, Cancel
+End Sub

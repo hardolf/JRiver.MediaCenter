@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>MCReporting</AssemblyName>
+    <RootNamespace>MediaCenter.MCReporting</RootNamespace>
+    <Nullable>disable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Product>MCReporting</Product>
+    <Description>JRiver Media Center reporting add-in for Excel.</Description>
+
+    <!-- Excel-DNA: publish\MCReporting.xll and publish\MCReporting64.xll, each packed with every referenced assembly. -->
+    <ExcelAddInName>MCReporting</ExcelAddInName>
+    <ExcelAddInFileName>MCReporting</ExcelAddInFileName>
+    <ExcelDnaPackXllSuffix>%none%</ExcelDnaPackXllSuffix>
+    <ExcelAddInExplicitExports>true</ExcelAddInExplicitExports>
+    <RunExcelDnaPack>true</RunExcelDnaPack>
+    <!-- Every non-framework DLL in the build output must be listed here; System.Buffers is LiteDB's dependency. -->
+    <ExcelAddInInclude>LiteDB.dll;System.Buffers.dll;McWsProxy.dll;Utility.dll</ExcelAddInInclude>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ExcelDna.AddIn" Version="1.9.0" />
+    <PackageReference Include="LiteDB" Version="5.0.21" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
+    <ProjectReference Include="..\..\SharedComponents\Utility\Utility.csproj" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="MCReporting.sample.ini" LogicalName="MCReporting.sample.ini" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MCReporting.Tests" />
+  </ItemGroup>
+
+</Project>

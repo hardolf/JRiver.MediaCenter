@@ -41,6 +41,10 @@ which is public: anyone must be able to download and use it.
   - New read methods (for example `Files/Search`) may be added to `McWsProxy` at any time,
     including before LyricsFinder 1.4.0 ships. Methods that LyricsFinder does not use are
     allowed there.
+  - MCReporting reads through `SearchFieldsAsync` (all audio files) and `GetPlaylistFieldsAsync`
+    (playlist membership). Both ask MCWS for named fields only and fetch no cover images.
+    `GetPlaylistFilesAsync` cannot be used for this: it loads a cover image per file and runs
+    out of memory on a whole library.
   - Excel-DNA packs referenced assemblies into the `.xll`, so MCReporting carries its own copy
     of `McWsProxy` and never depends on the one LyricsFinder installs.
 - **Storage:** a **LiteDB** database. It holds MC data and (phase 2) prices and exchange
@@ -92,23 +96,31 @@ which is public: anyone must be able to download and use it.
   same happens, and the message names the missing keys. The owner's name and the Discogs
   token are optional in phase 1; without a name, Heading 2 is empty.
 - Tokens in the file are plain text, which is accepted. This must be stated in the README.
-- Sections: `[Owner]` Name, `[McWs]` Url / Username / Password, `[Discogs]` Token, and
+- Sections: `[Owner]` Name, `[McWs]` AccessKey / Url / Username / Password, `[Discogs]` Token, and
   `[Playlists]` with the Source group path and the Borrowed playlist path. Other users'
   libraries are organised differently, so these paths are configurable. The defaults are
   `Organization\Source` and `Organization\Situation\Borrowed`.
 - The add-in contains a small INI parser of its own, so no package is needed for it.
+- `AccessKey` is required (agreed 2026-12-08). After `Alive`, the access key MC reports must
+  match it, as LyricsFinder checks: it proves the report is reading the intended MC server.
 
 ## Phase 1 - sheet `Albums`
 
 - Heading 1: `JRiver MediaCenter Music and Video Collection`. Heading 2: the owner's name.
 - Columns: `Artist`, `Album`, `Year`, `Media`, `Borrowed`, `Issues`.
-- **Album key:** `[Album Artist]` + `[Album]` + Media. A CD and a vinyl copy of the same album
-  are separate rows.
-- **Media** comes from playlist membership under `Organization\Source\`: CD, Vinyl, MC (Music
-  Cassette), Tape (reel-to-reel), 78, Internet.
+- **Album key:** `[Album Artist (auto)]` + `[Album]` + Media. A CD and a vinyl copy of the same
+  album are separate rows. MC fills `Album Artist (auto)` from `Album Artist`, or from `Artist`
+  when `Album Artist` is empty; MCWS only delivers it when it is named in `Fields=`.
+- **Year** is MC's `Date (year)`. `Date` itself is a day number; MC has no field named `Year`.
+- **Media** is the name of the source playlist a file is in: a direct child of the
+  `[Playlists] SourceGroup` playlist group (`Organization\Source` by default).
+  - The media names come from the playlists, not from a list in the code. A source playlist
+    without audio files never appears, so the `Media` filter and the summary only show media
+    that have albums (agreed 2026-12-08).
   - Media is determined per file and then grouped.
-  - Files in no Source playlist get `(none)`, so gaps in the tagging become visible.
-  - When this was checked, no file was in two Source playlists.
+  - Files in no source playlist get `(none)`, so gaps in the tagging become visible.
+  - A file in several source playlists gets their names joined, such as `CD + Vinyl`, and the
+    row is flagged in `Issues`. Such files exist.
 - **Borrowed** comes from membership of `Organization\Situation\Borrowed`. The column shows
   `✓` or an empty cell. Excel 2024 has no in-cell checkboxes.
 - **Consistency checks:** every track of an album must agree on Borrowed and on Year. If they
@@ -119,18 +131,20 @@ which is public: anyone must be able to download and use it.
 - **The data cells are locked:** the user can select and click, nothing else. Sheet protection
   with `UserInterfaceOnly:=True` lets VBA write while the user cannot. Selection must stay
   allowed, because the sheet synchronisation in phase 2 depends on it.
-  - To be tested early: sorting on a protected sheet is believed not to work on locked cells,
-    even with `AllowSorting`. Filtering does work. If so, sorting goes through a small macro
-    that unprotects, sorts and protects again.
+  - Excel cannot sort locked cells on a protected sheet, not even with `AllowSorting`
+    (confirmed 2026-12-08). Sorting is therefore done by double-clicking a table heading;
+    a second double-click reverses the order. The sort menu of the filter buttons does not work.
 - **Printing:**
   - The headings repeat on every page via Print Titles.
   - The footer shows `&[Date]` and `&[Page] / &[Pages]`.
   - Only the rows the filter shows are printed.
-  - The last page holds a summary: the number of albums per media type and the total. It
-    counts visible rows only (`SUBTOTAL` / `AGGREGATE`).
-  - Open: whether the summary goes on a separate sheet printed in the same job (page
-    numbering across sheets has not been tested) or is inserted by a macro just before
-    printing.
+  - The summary is on its own sheet, `Summary`: the number of albums per media and the
+    total, always for the whole collection, whatever the filter on `Albums` shows (agreed
+    2026-12-08). Printed after `Albums` in the same job; the page numbers run on across both
+    sheets (checked in Print Preview 2026-12-08).
+- **Layout from code:** `EnsureLayout` in the VBA creates the sheets, the table `tblAlbums`, the
+  `data_*` names, the `Refresh Data` button and the page setup when they are missing. The
+  workbook in git therefore holds formatting only.
 
 ## Phase 2 - prices (sketch)
 
@@ -179,9 +193,6 @@ which is public: anyone must be able to download and use it.
 
 ## Open
 
-- Whether `Playlist/Files` delivers `Album Artist`, `Album` and `Date`, or whether
-  `Files/Search` is needed in `McWsProxy`.
-- Where the summary on the last printed page goes (see Printing).
 - Release format and signing, to be decided when distribution is reached. Authenticode
   cannot sign a `.zip`, but its contents can be signed with the Certum code-signing
   certificate:
@@ -191,5 +202,14 @@ which is public: anyone must be able to download and use it.
     to be checked against Microsoft's documentation.
   - A signed Inno Setup `setup.exe`, as LyricsFinder uses. Installed files carry no Mark of
     the Web, so the unblock step disappears.
-- Excel-DNA package: license and alternatives to be written up before it is added
-  (project rule for new NuGet packages).
+
+## Packages
+
+Approved 2026-12-08 after the need, license and alternatives were written up:
+
+- **ExcelDna.AddIn** (zlib license): builds the `.xll` add-ins. Alternatives were a VSTO add-in
+  (installer and registration), a COM DLL (admin rights) and plain VBA over MSXML (breaks the
+  McWsProxy rule).
+- **LiteDB** (MIT): the database, one managed DLL packed into the `.xll`. A plain XML or JSON
+  file would do for phase 1, but phase 2's incremental price cache needs a database; SQLite
+  ships native DLLs that complicate packing.
