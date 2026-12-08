@@ -16,6 +16,12 @@
 - Use CancellationToken in I/O, database, and HTTP calls where appropriate.
 - Do not log secrets, tokens, personal data, or connection strings.
 - Do not introduce new NuGet packages without first explaining the need, license, and alternatives.
+- Shared components (`SharedComponents\*`) are versioned with SemVer, independently of
+  LyricsFinder's `SharedAssemblyInfo`:
+  - `AssemblyVersion` is `major.minor.0.0` and changes only when the public API does, so
+    callers need no rebinding for a patch. `AssemblyFileVersion` carries the full version.
+  - Raise the version once per release, not per commit: major for a breaking API change,
+    minor for an addition, patch for a fix.
 
 ## Quality
 - Do not run a normal build or run tests unless I ask; the pre-build steps delete output folders and the tests require live network and real API tokens.
