@@ -78,8 +78,9 @@ which is public: anyone must be able to download and use it.
 - No PivotTable caches or Data Model are used, because both store data in the file.
 - **Safety net:** a `pre-commit` hook in a versioned `.githooks\` folder, enabled once with
   `git config core.hooksPath .githooks`.
-  - It unzips the staged `.xlsm` and rejects the commit if any data table has rows or any
-    `data_*` cell has a value. The message names the sheet or the name that holds data.
+  - It unzips the staged `.xlsm` and rejects the commit if any data table has rows, any
+    `data_*` cell has a value, or any chart has cached values. The message names the sheet, the
+    name or the chart that holds data.
   - It only checks MCReporting files.
 
 ## Settings file
@@ -103,6 +104,24 @@ which is public: anyone must be able to download and use it.
 - The add-in contains a small INI parser of its own, so no package is needed for it.
 - `AccessKey` is required (agreed 2026-12-08). After `Alive`, the access key MC reports must
   match it, as LyricsFinder checks: it proves the report is reading the intended MC server.
+
+## Phase 1 - sheet `Start`
+
+Agreed 2026-12-08.
+
+- The first sheet, and the one shown whenever the workbook opens and after `Refresh Data`. It
+  holds the `Refresh Data` button with a pie chart below it; the result of a refresh is shown here.
+- All three sheets share the same three heading rows: the title, the owner's name, and a status
+  line with the time of the last refresh. Rows 2 and 3 are `data_*` names. Only `Albums` adds a
+  second status line explaining that a double-click on a heading sorts.
+- The pie has one slice per media from `Summary`, labelled with media, percentage and count.
+  The legend sits under the pie. Phase 2 adds each media's total price range, which also goes on
+  `Summary`.
+- The same media always has the same colour: fixed colours for CD, Vinyl, MC, Tape, 78, Internet
+  and `(none)`, and a colour derived from the name for any other media.
+- A chart keeps a cached copy of its values inside the file. The chart points at the `Summary`
+  rows, which are emptied before every save, and the pre-commit hook also rejects a chart with
+  cached values.
 
 ## Phase 1 - sheet `Albums`
 

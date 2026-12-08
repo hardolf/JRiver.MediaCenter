@@ -13,10 +13,12 @@ Private Const ADDIN_NAME As String = "MCReporting"
 Private Const ERROR_PREFIX As String = "Error: "
 Private Const SHEET_ALBUMS As String = "Albums"
 Private Const SHEET_SUMMARY As String = "Summary"
+Private Const SHEET_START As String = "Start"
+Private Const CHART_MEDIA As String = "chtMedia"
 Private Const TABLE_ALBUMS As String = "tblAlbums"
 Private Const HEADING_1 As String = "JRiver MediaCenter Music and Video Collection"
 Private Const HEADER_ROW As Long = 4
-Private Const SUMMARY_FIRST_ROW As Long = 4
+Private Const SUMMARY_FIRST_ROW As Long = 5 ' Below the Media/Albums heading in HEADER_ROW
 
 Private m_AddInLoaded As Boolean
 Private m_Step As String ' What FillData/ClearData was doing; added to their error messages
@@ -38,6 +40,7 @@ Public Function StartUp() As Boolean
 
     EnsureLayout
     FillData
+    ThisWorkbook.Worksheets(SHEET_START).Activate
     StartUp = True
 End Function
 
@@ -57,6 +60,7 @@ Finally:
     Application.StatusBar = False
     Application.Cursor = xlDefault
     If Err.Number <> 0 Then msg = ERROR_PREFIX & Err.Description
+    ThisWorkbook.Worksheets(SHEET_START).Activate ' The result is shown on Start, which stays selected
     MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
 End Sub
 
@@ -64,6 +68,7 @@ End Sub
 ' Database and INI file -> sheets. Leaves the workbook marked as unchanged.
 Public Sub FillData()
     Dim ws As Worksheet, lo As ListObject, data As Variant, refreshed As String, rows As Long
+    Dim owner As String, status As String, prefix As Variant
 
     If Not LayoutExists() Then Exit Sub ' Not started yet, e.g. saved right after importing this module
     If Not LoadAddIn() Then Exit Sub
@@ -76,7 +81,7 @@ Public Sub FillData()
     EmptyData
 
     m_Step = "filling the owner's name"
-    SetDataName "data_OwnerName", CStr(Application.Run("MCR_GetOwnerName"))
+    owner = CStr(Application.Run("MCR_GetOwnerName"))
 
     m_Step = "reading the albums from the add-in"
     data = Application.Run("MCR_GetAlbums")
@@ -100,11 +105,27 @@ Public Sub FillData()
             End With
         End With
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
-        SetDataName "data_Status", "Data from Media Center, read " & refreshed
+        status = "Data from Media Center, read " & refreshed
     ElseIf Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then
-        SetDataName "data_Status", CStr(data)
+        status = CStr(data)
     Else
-        SetDataName "data_Status", "No data yet. Click Refresh Data."
+        status = "No data yet. Click Refresh Data."
+    End If
+
+    ' The same heading on every sheet; only Albums gets the sorting hint as a second line
+    m_Step = "filling the headings"
+    For Each prefix In Array("", SHEET_START, SHEET_SUMMARY)
+        SetDataName "data_" & prefix & "OwnerName", owner
+        SetDataName "data_" & prefix & "Status", status
+    Next prefix
+    If IsArray(data) Then
+        SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
+        ' Two lines; a merged cell cannot auto-fit its height, so it is set here
+        With ThisWorkbook.Names("data_Status").RefersToRange
+            .MergeArea.WrapText = True
+            .MergeArea.VerticalAlignment = xlTop
+            .EntireRow.RowHeight = 2 * ws.StandardHeight + 2
+        End With
     End If
 
     m_Step = "filling the Summary sheet"
@@ -176,7 +197,7 @@ End Sub
 Private Sub SetProtection(locked As Boolean)
     Dim sheetName As Variant, ws As Worksheet
 
-    For Each sheetName In Array(SHEET_ALBUMS, SHEET_SUMMARY)
+    For Each sheetName In Array(SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY)
         Set ws = Nothing
         On Error Resume Next
         Set ws = ThisWorkbook.Worksheets(sheetName)
@@ -221,7 +242,79 @@ Private Sub FillSummary()
     ws.Cells(r, 2).Font.Bold = True
 
     ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$B$" & r
+
+    m_Step = "drawing the chart"
+    FillChart ws, SUMMARY_FIRST_ROW, r - 1
 End Sub
+
+
+' The pie chart on Start: one slice per media, labelled with media, percentage and count.
+' It points at the Summary rows, so emptying them before a save empties the chart too.
+Private Sub FillChart(summary As Worksheet, firstRow As Long, lastRow As Long)
+    Dim co As ChartObject, s As Series, i As Long
+
+    ' Missing until EnsureLayout has run, e.g. when saving right after importing a new version of this module
+    On Error Resume Next
+    Set co = ThisWorkbook.Worksheets(SHEET_START).ChartObjects(CHART_MEDIA)
+    On Error GoTo 0
+    If co Is Nothing Then Exit Sub
+
+    With co.Chart
+        Do While .SeriesCollection.Count > 0
+            .SeriesCollection(1).Delete
+        Loop
+
+        co.Visible = (lastRow >= firstRow)
+        If Not co.Visible Then Exit Sub
+
+        Set s = .SeriesCollection.NewSeries
+        .ChartType = xlPie
+        .HasTitle = True
+        .ChartTitle.Text = "Albums per media"
+        .HasLegend = True
+        .Legend.Position = xlLegendPositionBottom
+        s.Name = "Albums"
+        s.XValues = summary.Range(summary.Cells(firstRow, 1), summary.Cells(lastRow, 1))
+        s.Values = summary.Range(summary.Cells(firstRow, 2), summary.Cells(lastRow, 2))
+        s.HasDataLabels = True
+        With s.DataLabels
+            .ShowSeriesName = False
+            .ShowCategoryName = True
+            .ShowPercentage = True
+            .ShowValue = True
+            .Separator = vbLf
+            .Position = xlLabelPositionBestFit ' Pulled out with a leader line when a slice is too small
+        End With
+
+        For i = 1 To s.Points.Count
+            s.Points(i).Format.Fill.ForeColor.RGB = MediaColor(CStr(summary.Cells(firstRow + i - 1, 1).Value))
+        Next i
+    End With
+End Sub
+
+
+' The same media always gets the same colour. Media not listed here get a colour chosen from
+' their name, so they are stable too.
+Private Function MediaColor(media As String) As Long
+    Dim spare As Variant, i As Long, h As Long
+
+    Select Case LCase$(media)
+        Case "cd": MediaColor = RGB(68, 114, 196)        ' Blue
+        Case "vinyl": MediaColor = RGB(237, 125, 49)     ' Orange
+        Case "mc": MediaColor = RGB(112, 173, 71)        ' Green
+        Case "tape": MediaColor = RGB(255, 192, 0)       ' Yellow
+        Case "78": MediaColor = RGB(158, 72, 14)         ' Brown
+        Case "internet": MediaColor = RGB(112, 48, 160)  ' Purple
+        Case "(none)": MediaColor = RGB(165, 165, 165)   ' Grey
+        Case Else
+            spare = Array(RGB(38, 68, 120), RGB(99, 99, 99), RGB(153, 115, 0), RGB(67, 104, 43), _
+                RGB(255, 102, 153), RGB(0, 176, 240), RGB(192, 0, 0), RGB(0, 128, 128))
+            For i = 1 To Len(media)
+                h = (h * 31 + (AscW(Mid$(media, i, 1)) And &HFFFF&)) Mod 9973
+            Next i
+            MediaColor = spare(h Mod (UBound(spare) + 1))
+    End Select
+End Function
 
 
 ' Double-clicking a heading of the table sorts by that column; again reverses the order.
@@ -262,17 +355,14 @@ End Sub
 
 ' Creates the sheets, table, names, button and page setup if they are missing. Formatting only, no data.
 Private Sub EnsureLayout()
-    Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, btn As Object
+    Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, btn As Object, co As ChartObject
 
+    ' Albums
     Set ws = GetOrAddSheet(SHEET_ALBUMS)
     ws.Unprotect
+    EnsureHeading ws, ""
 
     If ws.ListObjects.Count = 0 Then
-        ws.Range("A1").Value = HEADING_1
-        ws.Range("A1").Font.Size = 14
-        ws.Range("A1").Font.Bold = True
-        ws.Range("A2").Font.Size = 12
-        ws.Range("A3").Font.Italic = True
         cols = Array("Artist", "Album", "Year", "Media", "Borrowed", "Issues")
         For i = 0 To UBound(cols)
             ws.Cells(HEADER_ROW, i + 1).Value = cols(i)
@@ -284,29 +374,83 @@ Private Sub EnsureLayout()
         ws.Columns("C:E").ColumnWidth = 10
         ws.Columns("F").ColumnWidth = 50
         ws.Columns("E").HorizontalAlignment = xlCenter
-        Set btn = ws.Buttons.Add(ws.Range("H1").Left, ws.Range("H1").Top, 110, 28)
+    End If
+
+    ' The Refresh Data button lives on Start; remove the one earlier versions put here
+    For i = ws.Buttons.Count To 1 Step -1
+        If ws.Buttons(i).OnAction Like "*RefreshData" Then ws.Buttons(i).Delete
+    Next i
+    SetPageSetup ws, "$1:$" & HEADER_ROW
+
+    ' Summary
+    Set ws = GetOrAddSheet(SHEET_SUMMARY)
+    ws.Unprotect
+    If ws.Range("A3").Value = "Media" Then
+        ' Layout of earlier versions, with one heading row: start over, and drop the old data range
+        ws.Cells.Clear
+        On Error Resume Next
+        ThisWorkbook.Names("data_Summary").Delete
+        On Error GoTo 0
+    End If
+    EnsureHeading ws, SHEET_SUMMARY
+    If ws.Cells(HEADER_ROW, 1).Value <> "Media" Then
+        ws.Cells(HEADER_ROW, 1).Value = "Media"
+        ws.Cells(HEADER_ROW, 2).Value = "Albums"
+        ws.Range(ws.Cells(HEADER_ROW, 1), ws.Cells(HEADER_ROW, 2)).Font.Bold = True
+        ws.Columns("A").ColumnWidth = 20
+        ws.Columns("B").ColumnWidth = 10
+    End If
+    SetPageSetup ws, "$1:$" & HEADER_ROW
+
+    ' Start: the first sheet, with the Refresh Data button and the chart below it
+    Set ws = GetOrAddSheet(SHEET_START)
+    If ws.Index <> 1 Then ws.Move Before:=ThisWorkbook.Worksheets(1)
+    ws.Unprotect
+    EnsureHeading ws, SHEET_START
+    If ws.Buttons.Count = 0 Then
+        Set btn = ws.Buttons.Add(0, 0, 110, 28)
         btn.Caption = "Refresh Data"
         btn.OnAction = "RefreshData"
         btn.PrintObject = False
     End If
+    Set btn = ws.Buttons(1)
+    On Error Resume Next
+    Set co = ws.ChartObjects(CHART_MEDIA)
+    On Error GoTo 0
+    If co Is Nothing Then
+        Set co = ws.ChartObjects.Add(0, 0, 480, 420)
+        co.Name = CHART_MEDIA
+        co.Visible = False ' FillChart styles it once it has data
+    End If
+    ' Below the heading rows; moved only if an earlier version put them inside them
+    If btn.Top < ws.Cells(HEADER_ROW + 1, 1).Top Then
+        btn.Left = ws.Cells(HEADER_ROW + 1, 1).Left
+        btn.Top = ws.Cells(HEADER_ROW + 1, 1).Top
+        co.Left = btn.Left
+        co.Top = btn.Top + btn.Height + 12
+    End If
+End Sub
 
-    AddNameIfMissing "data_OwnerName", "='" & SHEET_ALBUMS & "'!$A$2"
-    AddNameIfMissing "data_Status", "='" & SHEET_ALBUMS & "'!$A$3"
-    SetPageSetup ws, "$1:$" & HEADER_ROW
 
-    Set ws = GetOrAddSheet(SHEET_SUMMARY)
-    ws.Unprotect
+' The three heading rows every sheet has: the title, the owner's name, and the status line.
+' Rows 2 and 3 are data_ names, emptied before every save. Albums keeps the names it always had.
+Private Sub EnsureHeading(ws As Worksheet, namePrefix As String)
+    Dim nm As Name
+
     If Len(ws.Range("A1").Value) = 0 Then
-        ws.Range("A1").Value = "Summary"
+        ws.Range("A1").Value = HEADING_1
         ws.Range("A1").Font.Size = 14
         ws.Range("A1").Font.Bold = True
-        ws.Range("A3").Value = "Media"
-        ws.Range("B3").Value = "Albums"
-        ws.Range("A3:B3").Font.Bold = True
-        ws.Columns("A").ColumnWidth = 20
-        ws.Columns("B").ColumnWidth = 10
     End If
-    SetPageSetup ws, ""
+    On Error Resume Next
+    Set nm = ThisWorkbook.Names("data_" & namePrefix & "Status")
+    On Error GoTo 0
+    If nm Is Nothing Then ' New heading rows: give them their default look once; later formatting is the user's
+        ws.Range("A2").Font.Size = 12
+        ws.Range("A3").Font.Italic = True
+    End If
+    AddNameIfMissing "data_" & namePrefix & "OwnerName", "='" & ws.Name & "'!$A$2"
+    AddNameIfMissing "data_" & namePrefix & "Status", "='" & ws.Name & "'!$A$3"
 End Sub
 
 
@@ -398,8 +542,14 @@ Private Sub AddNameIfMissing(nameText As String, refersTo As String)
 End Sub
 
 
+' Skips a name that does not exist yet: EnsureLayout adds it at the next start.
 Private Sub SetDataName(nameText As String, value As String)
-    ThisWorkbook.Names(nameText).RefersToRange.Value = value
+    Dim rng As Range
+
+    On Error Resume Next
+    Set rng = ThisWorkbook.Names(nameText).RefersToRange
+    On Error GoTo 0
+    If Not rng Is Nothing Then rng.Value = value
 End Sub
 
 

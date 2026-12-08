@@ -1,7 +1,8 @@
 # Authors: Bent, with Claude Opus 5.5 (Anthropic)
 #
 # Checks that an MCReporting workbook holds no Media Center data: every table must be empty below
-# its heading row, and every cell in a defined name starting with "data_" must be empty.
+# its heading row, every cell in a defined name starting with "data_" must be empty, and no chart
+# may keep a cached copy of the values it shows.
 # Exit code 0 if clean, 1 if data was found (each finding is printed), 2 if the file cannot be read.
 param(
     [Parameter(Mandatory)] [string] $Path,
@@ -103,6 +104,14 @@ try {
         if (-not $sheetFile.ContainsKey($sheetName)) { continue }
         $filled = @(Get-FilledCells (Get-Xml $zip $sheetFile[$sheetName]) (ConvertTo-Area $ref))
         if ($filled.Count -gt 0) { $findings.Add("name '$($dn.name)' ($sheetName!$ref) has a value in $($filled -join ', ')") }
+    }
+
+    # Charts: Excel saves the values a chart shows in its own cache, inside the file
+    foreach ($entry in $zip.Entries | Where-Object { $_.FullName -like 'xl/charts/chart*.xml' }) {
+        $chart = Get-Xml $zip $entry.FullName
+        $cached = @($chart.SelectNodes("//*[local-name()='numCache' or local-name()='strCache']/*[local-name()='pt']/*[local-name()='v']") |
+            Where-Object { $_.InnerText.Trim().Length -gt 0 })
+        if ($cached.Count -gt 0) { $findings.Add("chart '$($entry.FullName)' has $($cached.Count) cached values") }
     }
 } finally {
     $zip.Dispose()

@@ -28,7 +28,8 @@ workbook. Fill it in, save it, and open the workbook again.
 
 ## Using it
 
-- `Refresh Data` reads Media Center into a local database, `Documents\MCReporting\MCReporting.db`.
+- The workbook opens on `Start`, which shows a pie chart of the albums per media.
+- `Refresh Data` on `Start` reads Media Center into a local database, `Documents\MCReporting\MCReporting.db`.
   This takes a little while.
 - Opening the workbook fills the sheets from that database, without contacting Media Center.
 - Filter with the buttons in the table headings. To sort, **double-click a heading**; double-click
