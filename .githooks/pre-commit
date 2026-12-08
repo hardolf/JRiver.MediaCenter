@@ -1,0 +1,22 @@
+#!/bin/sh
+# Authors: Bent, with Claude Opus 5.5 (Anthropic)
+#
+# Rejects a commit that would put JRiver Media Center data into git through an MCReporting
+# workbook. Enable once per clone:  git config core.hooksPath .githooks
+# The check itself is in check-mcreporting.ps1; only staged MCReporting workbooks are checked.
+
+files=$(git diff --cached --name-only --diff-filter=ACMR -- 'MCReporting/*.xlsm' 'MCReporting/*.xlsx')
+[ -z "$files" ] && exit 0
+
+if command -v pwsh >/dev/null 2>&1; then ps=pwsh; else ps=powershell; fi
+
+status=0
+for f in $files; do
+    tmp=$(mktemp --suffix=.xlsm 2>/dev/null || mktemp)
+    git show ":$f" > "$tmp"
+    "$ps" -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/check-mcreporting.ps1" -Path "$tmp" -Name "$f" || status=1
+    rm -f "$tmp"
+done
+
+[ $status -ne 0 ] && echo "Commit rejected: open the workbook, let it save (that empties the data), and stage it again." >&2
+exit $status

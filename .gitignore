@@ -372,3 +372,7 @@ pdf-export/
 
 # Editor settings written by VS Code when it opens files in this repository.
 .vscode/
+
+# MCReporting: Media Center data and built add-ins never go into git (docs/MCReporting-design.md).
+*.db
+MCReporting/*.xll

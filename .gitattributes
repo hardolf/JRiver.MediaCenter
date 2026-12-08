@@ -61,3 +61,10 @@
 #*.PDF   diff=astextplain
 #*.rtf   diff=astextplain
 #*.RTF   diff=astextplain
+
+###############################################################################
+# VBA source files are imported by the VBA editor, which needs CRLF.
+###############################################################################
+*.bas    text eol=crlf
+*.cls    text eol=crlf
+*.doccls text eol=crlf
