@@ -369,3 +369,6 @@ MessageInspection.xml
 
 # Exported PDF versions of files by the 'Markdown PDF' extension.
 pdf-export/
+
+# Editor settings written by VS Code when it opens files in this repository.
+.vscode/
