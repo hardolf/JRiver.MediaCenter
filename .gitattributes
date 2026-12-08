@@ -68,3 +68,8 @@
 *.bas    text eol=crlf
 *.cls    text eol=crlf
 *.doccls text eol=crlf
+
+###############################################################################
+# Git hooks are run by sh, which fails on a CRLF shebang line.
+###############################################################################
+.githooks/pre-commit text eol=lf
