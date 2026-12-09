@@ -202,25 +202,39 @@ Agreed 2026-12-08.
 
 ## Distribution
 
-- Built through **GitHub Releases**, as LyricsFinder is: one zip containing the `.xlsm`, both
-  `.xll` files and the README. The built `.xll` files are not committed.
-- Office blocks macros and `.xll` add-ins in files downloaded from the internet (Mark of the
-  Web). The README tells the user to unblock the zip *before* extracting it, so the
-  extracted files inherit no block.
-- `MCReporting\README.md` sits next to the workbook. It covers download and unblocking, the
-  INI file and its plain-text tokens, the `Documents\MCReporting\` folder, and `core.hooksPath` for contributors.
+Agreed 2026-12-09.
 
-## Open
-
-- Release format and signing, to be decided when distribution is reached. Authenticode
-  cannot sign a `.zip`, but its contents can be signed with the Certum code-signing
-  certificate:
-  - Zip with signed contents: the `.xll` files signed with `signtool`, and the VBA project
-    signed via `Tools > Digital Signature`. The VBA signature must be redone after every VBA
-    change. Whether a trusted publisher signature lifts the Mark of the Web block still has
-    to be checked against Microsoft's documentation.
-  - A signed Inno Setup `setup.exe`, as LyricsFinder uses. Installed files carry no Mark of
-    the Web, so the unblock step disappears.
+- **One release repository per product.** The source of every product stays in
+  `JRiver.MediaCenter`, with the folders and solutions as they are. Each product is released
+  from a thin repository of its own, holding a README with a link back to the source, the
+  Releases and optionally Issues: `hardolf/JRiver.MediaCenter-MCReporting`, later
+  `hardolf/JRiver.MediaCenter-Visualizations`. Each gets its own front page, release list,
+  "Latest" and download count, which one shared repository cannot give: GitHub has a single
+  "Latest" per repository. Tags need no product prefix there: `v0.1.0`.
+  - Released with `gh release create --repo hardolf/JRiver.MediaCenter-MCReporting …`.
+  - Never release anything but LyricsFinder's bridge (below) in `JRiver.MediaCenter`: LyricsFinder
+    1.3.x clients ask its `releases/latest` for updates and would take any release there for a
+    new LyricsFinder.
+- **LyricsFinder moves too, from 1.4.0**, to `hardolf/JRiver.MediaCenter-LyricsFinder`. Its update
+  check and the MJP download URL point there. One bridge release, `LyricsFinder v1.4.0`, is made
+  in `JRiver.MediaCenter`, marked "Latest" and linking to the new repository, so 1.3.x clients
+  are told of the update. After that the old repository's releases are frozen.
+- **A signed Inno Setup installer**, as LyricsFinder uses, not a zip. Office blocks macros and
+  `.xll` add-ins in downloaded files (Mark of the Web) with no Enable button; files written by
+  an installer carry no such mark, so the unblock step disappears. A signed zip would not
+  help on first use, as the publisher is not trusted yet, and the VBA signature would have to
+  be redone after every VBA change.
+  - **Per user** (`PrivilegesRequired=lowest`), no admin rights, into `{userdocs}\MCReporting\`,
+    beside the INI file and the database. The workbook is saved, so it needs a writable folder.
+    `{userdocs}` follows a moved Documents folder as `GetFolderPath(MyDocuments)` does; a
+    hard-coded `%USERPROFILE%\Documents` would split the files over two folders.
+  - **An update never overwrites the user's workbook**: the old one is renamed
+    `MCReporting.<date>.xlsm` before the new one is installed, so the user's own changes survive.
+- Releases wait for the Certum code-signing certificate, which signs the installer and the `.xll`
+  files. Until then the Inno script can be built and tested unsigned.
+- `MCReporting\README.md` sits next to the workbook. It covers installing, the INI file and its
+  plain-text tokens, the `Documents\MCReporting\` folder, and `core.hooksPath` for contributors.
+  The download and unblock steps change when the installer arrives.
 
 ## Packages
 
