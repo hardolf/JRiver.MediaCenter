@@ -243,6 +243,8 @@ namespace MediaCenter.LyricsFinder.Forms
 
                 if (sender == ProjectLinkLabel)
                     path = Model.Helpers.Utility.RepositoryUrl.ToString();
+                else if (sender == DownloadsLinkLabel)
+                    path = Model.Helpers.Utility.DownloadsUrl.ToString();
                 else if (sender == ReleaseNotesLinkLabel)
                     path = Path.Combine(Path.GetDirectoryName(_assembly.Location), "ReleaseNotes.html");
 

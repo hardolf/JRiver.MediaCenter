@@ -31,7 +31,10 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
         // Private constants
         private const string UnInitializedPrivateSettingText = "YOUR_OWN_STRING";
-        private static readonly Uri LatestReleaseUrl = new UriBuilder("https://api.github.com/repos/hardolf/JRiver.MediaCenter/releases/latest").Uri;
+        // From v1.4.0, releases live in their own repository; the source stays in JRiver.MediaCenter.
+        // The list rather than releases/latest, and filtered by name, in case another product is ever released there.
+        private static readonly Uri ReleasesUrl = new UriBuilder("https://api.github.com/repos/hardolf/JRiver.MediaCenter-LyricsFinder/releases?per_page=100").Uri;
+        private const string ReleaseNamePrefix = "LyricsFinder v";
 
         // Public constants
 #pragma warning disable CS1591 // Missing XML comment for publicly visible type or member
@@ -40,6 +43,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         public const string PrivateConfigFileExt = ".private.config";
         public const string PrivateConfigTemplateFileExt = ".template.config";
         public static readonly Uri RepositoryUrl = new UriBuilder("https://github.com/hardolf/JRiver.MediaCenter").Uri;
+        public static readonly Uri DownloadsUrl = new UriBuilder("https://github.com/hardolf/JRiver.MediaCenter-LyricsFinder/releases").Uri;
 #pragma warning restore CS1591 // Missing XML comment for publicly visible type or member
 
 
@@ -202,7 +206,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         {
             if (currentVersion == null) throw new ArgumentNullException(nameof(currentVersion));
 
-            var req = WebRequest.Create(LatestReleaseUrl) as HttpWebRequest;
+            var req = WebRequest.Create(ReleasesUrl) as HttpWebRequest;
             var json = string.Empty;
 
             req.Method = "GET";
@@ -210,7 +214,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-            // Make the request for the latest release
+            // Make the request for the releases
             using (var rsp = req.GetResponse() as HttpWebResponse)
             {
                 if (rsp == null)
@@ -224,22 +228,32 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                 }
             }
 
-            // Deserialize the returned JSON
-            var searchDyn = JsonConvert.DeserializeObject<dynamic>(json);
-            var tagName = (string)searchDyn.tag_name;
-            var urlString = (string)searchDyn.html_url;
-            var sb = new StringBuilder();
+            // The newest published LyricsFinder release: the name tells the product, the tag the version
+            var releasesDyn = JsonConvert.DeserializeObject<dynamic>(json);
+            Version latestVersion = null;
+            var urlString = string.Empty;
 
-            for (int i = 0; i < tagName.Length; i++)
+            foreach (var releaseDyn in releasesDyn)
             {
-                var ch = tagName[i];
+                var name = (string)releaseDyn.name;
 
-                if ("0123456789.".Contains(ch))
-                    sb.Append(ch);
+                if ((bool)releaseDyn.draft || (bool)releaseDyn.prerelease
+                    || (name == null) || !name.StartsWith(ReleaseNamePrefix, StringComparison.Ordinal))
+                    continue;
+
+                var version = TagVersion((string)releaseDyn.tag_name);
+
+                if ((latestVersion == null) || (version > latestVersion))
+                {
+                    latestVersion = version;
+                    urlString = (string)releaseDyn.html_url;
+                }
             }
 
+            if (latestVersion == null)
+                throw new Exception($"No \"{ReleaseNamePrefix}...\" release found at {ReleasesUrl}.");
+
             // Compare the versions
-            var latestVersion = Version.Parse(sb.ToString());
             var cmp = currentVersion.CompareTo(latestVersion);
             var ret = (cmp >= 0);
 
@@ -265,6 +279,25 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
 
 
         /// <summary>
+        /// Gets the version from a release tag, such as "v1.3.6", by keeping only its digits and dots.
+        /// </summary>
+        /// <param name="tagName">The release tag.</param>
+        /// <returns>The version in the tag.</returns>
+        private static Version TagVersion(string tagName)
+        {
+            var sb = new StringBuilder();
+
+            foreach (var ch in tagName ?? string.Empty)
+            {
+                if ("0123456789.".Contains(ch))
+                    sb.Append(ch);
+            }
+
+            return Version.Parse(sb.ToString());
+        }
+
+
+        /// <summary>
         /// Check for updates and retries 5 times.
         /// </summary>
         /// <param name="currentVersion">The current version.</param>
@@ -274,7 +307,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         /// <returns>
         ///   <c>false</c> if a newer release is available; else <c>true</c>.
         /// </returns>
-        /// <exception cref="WebException">Error contacting the latest release site ({LatestReleaseUrl}): {ex.Message}</exception>
+        /// <exception cref="WebException">Error contacting the release site ({ReleasesUrl}): {ex.Message}</exception>
         /// <exception cref="NullReferenceException">Response is null</exception>
         /// <exception cref="Exception">Server error (HTTP {rsp.StatusCode}: {rsp.StatusDescription}</exception>
         public static async Task<bool> UpdateCheckWithRetriesAsync(Version currentVersion, Size maxWindowSize, bool isInteractive = false, int retryCount = 5)
@@ -297,7 +330,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                     if (i < retryCount - 1)
                         Thread.Sleep(retryInterval);
                     else
-                        throw new WebException($"Error contacting the latest release site ({LatestReleaseUrl}): {ex.Message}");
+                        throw new WebException($"Error contacting the release site ({ReleasesUrl}): {ex.Message}");
                 }
             }
 

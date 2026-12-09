@@ -41,6 +41,7 @@
             this.ReleaseNotesLinkLabel = new System.Windows.Forms.LinkLabel();
             this.BuildDateLabel = new System.Windows.Forms.Label();
             this.ProjectLinkLabel = new System.Windows.Forms.LinkLabel();
+            this.DownloadsLinkLabel = new System.Windows.Forms.LinkLabel();
             this.UpdateCheckButton = new System.Windows.Forms.Button();
             this.AboutToolTip = new System.Windows.Forms.ToolTip(this.components);
             this.AboutBoxPanel.SuspendLayout();
@@ -75,6 +76,7 @@
             this.AboutBoxLayoutPanel.Controls.Add(this.ReleaseNotesLinkLabel, 2, 1);
             this.AboutBoxLayoutPanel.Controls.Add(this.BuildDateLabel, 1, 2);
             this.AboutBoxLayoutPanel.Controls.Add(this.ProjectLinkLabel, 1, 3);
+            this.AboutBoxLayoutPanel.Controls.Add(this.DownloadsLinkLabel, 2, 2);
             this.AboutBoxLayoutPanel.Controls.Add(this.UpdateCheckButton, 1, 7);
             this.AboutBoxLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.AboutBoxLayoutPanel.Location = new System.Drawing.Point(5, 5);
@@ -193,6 +195,21 @@
             this.ReleaseNotesLinkLabel.Text = "Release notes";
             this.ReleaseNotesLinkLabel.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.LinkLabel_LinkClickedAsync);
             // 
+            // DownloadsLinkLabel
+            // 
+            this.DownloadsLinkLabel.AutoSize = true;
+            this.DownloadsLinkLabel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.DownloadsLinkLabel.ImageAlign = System.Drawing.ContentAlignment.MiddleRight;
+            this.DownloadsLinkLabel.Location = new System.Drawing.Point(356, 50);
+            this.DownloadsLinkLabel.Margin = new System.Windows.Forms.Padding(6, 0, 3, 0);
+            this.DownloadsLinkLabel.Name = "DownloadsLinkLabel";
+            this.DownloadsLinkLabel.Size = new System.Drawing.Size(165, 25);
+            this.DownloadsLinkLabel.TabIndex = 10;
+            this.DownloadsLinkLabel.TabStop = true;
+            this.DownloadsLinkLabel.Text = "Downloads";
+            this.AboutToolTip.SetToolTip(this.DownloadsLinkLabel, "https://github.com/hardolf/JRiver.MediaCenter-LyricsFinder/releases");
+            this.DownloadsLinkLabel.LinkClicked += new System.Windows.Forms.LinkLabelLinkClickedEventHandler(this.LinkLabel_LinkClickedAsync);
+            // 
             // BuildDateLabel
             // 
             this.BuildDateLabel.AutoSize = true;
@@ -273,6 +290,7 @@
         private System.Windows.Forms.LinkLabel ReleaseNotesLinkLabel;
         private System.Windows.Forms.Label BuildDateLabel;
         private System.Windows.Forms.LinkLabel ProjectLinkLabel;
+        private System.Windows.Forms.LinkLabel DownloadsLinkLabel;
         private System.Windows.Forms.ToolTip AboutToolTip;
         private System.Windows.Forms.Button UpdateCheckButton;
     }
