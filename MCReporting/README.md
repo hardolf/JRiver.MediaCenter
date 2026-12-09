@@ -5,12 +5,24 @@ filter, sort and print. It only reads from Media Center and never changes anythi
 
 ## Installing
 
-1. Download the release zip.
-2. **Before extracting it**, right-click the zip, choose `Properties`, tick `Unblock` and click
-   `OK`. Office blocks macros and add-ins in files downloaded from the internet; unblocking the
-   zip first means the extracted files are not blocked.
-3. Extract `MCReporting.xlsm`, `MCReporting.xll` and `MCReporting64.xll` into one folder.
-4. Open `MCReporting.xlsm` and allow macros.
+1. Download `MCReportingSetup.exe` from the newest release at
+   https://github.com/hardolf/JRiver.MediaCenter-MCReporting/releases and run it. It needs no
+   administrator rights.
+2. It installs `MCReporting.xlsm`, the add-ins `MCReporting.xll` and `MCReporting64.xll`, this
+   README and the release notes into `Documents\MCReporting\`, and adds MCReporting to the Start
+   menu.
+3. Open `MCReporting.xlsm` and click `Enable Content` in the yellow bar, so its macros can run.
+
+Excel asks again after each new installation, as the workbook is then a new file. To stop the
+question, you can make the folder a trusted location yourself: in Excel, `File > Options >
+Trust Center > Trust Center Settings... > Trusted Locations > Add new location...`, and choose
+`Documents\MCReporting`. Every macro workbook in that folder then runs without asking, so only
+do this if you keep nothing else there.
+
+Installing a new version keeps your old workbook as `MCReporting.<date>.xlsm`, so changes you
+made to it are not lost. Close Excel before installing. Uninstalling, in `Settings > Apps >
+Installed apps`, removes the workbook, the kept copies and the add-ins, but leaves the settings
+file and the database.
 
 ## Settings
 
@@ -51,3 +63,6 @@ workbook. Fill it in, save it, and open the workbook again.
   `ThisWorkbook.doccls` into the `ThisWorkbook` module.
 - Enable the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It rejects
   a commit if a staged MCReporting workbook holds any data.
+- `MCReporting\Installation\BuildSetup.cmd` builds the solution in Release and compiles
+  `Output\MCReportingSetup.exe`; the release steps are in `MCReporting\Installation\ReadMe - Release.txt`.
+  The version is `<Version>` in `MCReporting.AddIn.csproj`, and nowhere else.

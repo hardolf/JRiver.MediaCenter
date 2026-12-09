@@ -376,3 +376,4 @@ pdf-export/
 # MCReporting: Media Center data and built add-ins never go into git (docs/MCReporting-design.md).
 *.db
 MCReporting/*.xll
+/MCReporting/Installation/Output/

@@ -234,7 +234,11 @@ Agreed 2026-12-09.
   files. Until then the Inno script can be built and tested unsigned.
 - `MCReporting\README.md` sits next to the workbook. It covers installing, the INI file and its
   plain-text tokens, the `Documents\MCReporting\` folder, and `core.hooksPath` for contributors.
-  The download and unblock steps change when the installer arrives.
+- Built by `MCReporting\Installation\BuildSetup.cmd` (Release build, then `MCReporting.iss`;
+  signed with a thumbprint argument), released by `MCReporting\Installation\ReadMe - Release.txt`.
+  The version has one source, `<Version>` in `MCReporting.AddIn.csproj`; the installer reads it
+  from the built DLL. Uninstalling removes the workbook and its kept copies too, as they
+  are useless without the add-ins; the INI file and the database stay.
 
 ## Packages
 

@@ -6,10 +6,11 @@
     <RootNamespace>MediaCenter.MCReporting</RootNamespace>
     <Nullable>disable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The single source of MCReporting's version: the SDK derives AssemblyVersion and FileVersion
+         from it, and the installer reads it from the built DLL. -->
     <Version>0.1.0</Version>
-    <AssemblyVersion>0.1.0.0</AssemblyVersion>
-    <FileVersion>0.1.0.0</FileVersion>
     <Product>MCReporting</Product>
+    <Copyright>Copyright © Hardolf 2026</Copyright>
     <Description>JRiver Media Center reporting add-in for Excel.</Description>
 
     <!-- Excel-DNA: publish\MCReporting.xll and publish\MCReporting64.xll, each packed with every referenced assembly. -->
