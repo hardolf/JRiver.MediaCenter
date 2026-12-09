@@ -104,6 +104,9 @@ Public Sub FillData()
                 .Font.Color = RGB(156, 0, 6)
             End With
         End With
+        ' The user's filter criteria survive the emptying, but only apply to the new rows when re-applied
+        m_Step = "re-applying the filter"
+        If Not lo.AutoFilter Is Nothing Then lo.AutoFilter.ApplyFilter
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
         status = "Data from Media Center, read " & refreshed
     ElseIf Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then
@@ -169,7 +172,10 @@ Private Sub EmptyData()
 
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
     m_Step = "emptying the table (sheet protected: " & lo.Parent.ProtectContents & ")"
-    If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.Delete
+    ' Entire sheet rows: with a filter active, Excel can delete nothing less, and asks "Delete
+    ' entire sheet row?" if told to delete only the table's cells. The rows below the header
+    ' belong to the table, so nothing may be placed beside it. The filter criteria survive.
+    If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.EntireRow.Delete
     m_Step = "emptying the data_ cells"
 
     For Each nm In ThisWorkbook.Names
