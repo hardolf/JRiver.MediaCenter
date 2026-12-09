@@ -23,7 +23,7 @@ Prerequisites
 1b. The version number is set in LyricsFinder\Installation\Properties\SharedAssemblyInfo.cs
     (AssemblyVersion and AssemblyFileVersion). Setup.iss reads version and copyright from the built
     LyricsFinderCore.dll, so nothing else has to be changed.
-1c. ReleaseNotes.html (repository root), in the block of the new version:
+1c. LyricsFinder\ReleaseNotes.html, in the block of the new version:
     - Replace "Not released yet" with the release month and year.
     - Check the intro text and the "Known issues" list.
 
@@ -92,7 +92,7 @@ Prerequisites
 5e. 32-bit Media Center installation is not tested (the release notes say so).
 5f. Run the smoke test with the security software switched on. If Setup shows "You must be logged in
     as an administrator" before the UAC prompt (seen with Norton 360 on unknown, newly built files),
-    add this line under "Known issues" in ReleaseNotes.html:
+    add this line under "Known issues" in LyricsFinder\ReleaseNotes.html:
         With some security products, such as Norton 360, Setup may show "You must be logged in as an
         administrator" before the UAC prompt; click OK and installation continues.
     Background: Norton CyberCapture runs unknown, newly created programs in its analysis environment
@@ -115,17 +115,30 @@ Prerequisites
 
 7. Tag and GitHub release
 -------------------------
-7a. The tag must be "v<version>", e.g. v1.4.0. Installation\Program.cs builds download URLs from it.
-7b. Create the release "LyricsFinder v<version>" with these three assets:
+From v1.4.0, LyricsFinder is released in its own repository, hardolf/JRiver.MediaCenter-LyricsFinder;
+the source stays in hardolf/JRiver.MediaCenter. Never publish any other release in JRiver.MediaCenter:
+LyricsFinder 1.3.x asks its releases/latest for updates.
+7a. The tag must be "v<version>", e.g. v1.4.0. Installation\Program.cs builds download URLs from it,
+    and the update check reads the version from it. Tag the source in JRiver.MediaCenter:
+        git tag v<version>
+        git push origin v<version>
+7b. Create the release "LyricsFinder v<version>" in the release repository, with these three assets:
         LyricsFinder\Installation\Release\Setup.<version>.zip
         LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip
-        ReleaseNotes.html
+        LyricsFinder\ReleaseNotes.html
     e.g.:
-        gh release create v<version> --title "LyricsFinder v<version>" --notes "<summary>" ^
+        gh release create v<version> --repo hardolf/JRiver.MediaCenter-LyricsFinder ^
+            --title "LyricsFinder v<version>" --notes "<summary>" ^
             "LyricsFinder\Installation\Release\Setup.<version>.zip" ^
             "LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip" ^
-            "ReleaseNotes.html"
+            "LyricsFinder\ReleaseNotes.html"
+    The name must start with "LyricsFinder v": the update check ignores other releases.
     The tag and the release are public at once.
+7c. v1.4.0 only: the bridge release in JRiver.MediaCenter, so 1.3.x clients learn of the update.
+    It uses the source tag from 7a, has no assets and stays "Latest" for good:
+        gh release create v1.4.0 --repo hardolf/JRiver.MediaCenter --verify-tag --latest ^
+            --title "LyricsFinder v1.4.0" ^
+            --notes "LyricsFinder has moved. Download v1.4.0 and later from https://github.com/hardolf/JRiver.MediaCenter-LyricsFinder/releases"
 
 
 8. After the release
@@ -134,4 +147,4 @@ Prerequisites
 8b. Update the LyricsFinder wiki if it mentions a version:
     https://github.com/hardolf/JRiver.MediaCenter/wiki/LyricsFinder
 8c. Start the next version: raise the version in SharedAssemblyInfo.cs and add a "Not released yet"
-    block at the top of the version history in ReleaseNotes.html.
+    block at the top of the version history in LyricsFinder\ReleaseNotes.html.

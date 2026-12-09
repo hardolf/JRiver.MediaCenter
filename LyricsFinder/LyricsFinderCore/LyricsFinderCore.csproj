@@ -248,7 +248,7 @@
     <Folder Include="Properties\DataSources\" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="..\..\ReleaseNotes.html">
+    <Content Include="..\ReleaseNotes.html">
       <Link>ReleaseNotes.html</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

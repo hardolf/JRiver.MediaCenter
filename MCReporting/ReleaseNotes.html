@@ -1,0 +1,71 @@
+﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<html xmlns="http://www.w3.org/1999/xhtml">
+
+<head>
+    <title>MCReporting release notes</title>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <style>
+        div {
+            border-style: solid;
+            border-color: silver;
+            border-width: 1px;
+            margin: 10px 5px 5px 10px;
+            padding: 5px 5px 5px 5px;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>Release notes for MCReporting for JRiver Media Center</h1>
+
+    <h2>Table of Contents</h2>
+
+    <div>
+        <ul style="font-weight: bolder; line-height: 150%;">
+            <li><a href="#About">About MCReporting</a></li>
+            <li><a href="#VersionHistory">Version history</a></li>
+        </ul>
+    </div>
+
+
+    <p>Part of <a href="https://github.com/hardolf/JRiver.MediaCenter" target="_blank">JRiver.MediaCenter</a>, Hardolf extensions to the JRiver Media Center.</p>
+
+    <h2 id="About">About MCReporting</h2>
+
+    <p>
+        MCReporting is an Excel workbook that lists the music albums in your JRiver Media Center library, ready to filter, sort and print.<br />
+        It only reads from Media Center and never changes anything there.
+    </p>
+
+    <p>Visit the project repository on GitHub: <a href="https://github.com/hardolf/JRiver.MediaCenter" target="_blank">https://github.com/hardolf/JRiver.MediaCenter</a> (MCReporting.sln and MCReporting subfolder)</p>
+    <p>Bug reports: <a href="https://github.com/hardolf/JRiver.MediaCenter/issues" target="_blank">https://github.com/hardolf/JRiver.MediaCenter/issues</a></p>
+    <p>Download area: not released yet.</p>
+
+
+    <h1 id="VersionHistory">Version history</h1>
+
+    <p>The version history outlines the releases since the first version of MCReporting.</p>
+    <p>The versioning system used is:</p>
+    <ul>
+        <li>The first number is used for interface breaking changes.</li>
+        <li>The second number is used for feature changes.</li>
+        <li>The third number is used for bug fixes and minor improvements.</li>
+    </ul>
+
+    <div>
+        <h2>MCReporting version 0.1.0</h2>
+
+        <p>Not released yet. This will be the first release.</p>
+        <p>Changes:</p>
+        <ul>
+            <li>New: The Albums sheet lists every album with artist, year, media and whether it is borrowed, with a count of the albums shown; rows with a consistency problem are marked red.</li>
+            <li>New: The Summary sheet counts the albums per media, and the Start sheet shows them as a pie chart.</li>
+            <li>New: Refresh Data reads Media Center into a local database; opening the workbook fills the sheets from it without contacting Media Center.</li>
+            <li>New: The workbook never stores your data; it is emptied before every save and refilled afterwards.</li>
+        </ul>
+    </div>
+
+</body>
+
+</html>
