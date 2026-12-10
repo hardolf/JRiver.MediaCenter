@@ -3,7 +3,7 @@ MCReporting release procedure
 
 All paths are relative to the repository root unless stated otherwise.
 Steps marked (manual) cannot be automated, because code signing needs the Certum SimplySign
-Desktop app and a login confirmed on the phone.
+Desktop app, logged in with a one-time code from the SimplySign phone app.
 
 MCReporting is released in its own repository, hardolf/JRiver.MediaCenter-MCReporting; the source
 stays in hardolf/JRiver.MediaCenter. Never publish an MCReporting release in JRiver.MediaCenter:
@@ -21,11 +21,16 @@ section Distribution.
     - Check the intro text and the change list.
 1d. The VBA in MCReporting.xlsm matches MCReporting\VBA\ (the workbook is what gets installed),
     and the committed workbook holds no data (the pre-commit hook checks this).
+    No Excel work is needed for a release unless the VBA changed: BuildSetup.cmd builds the add-ins
+    afresh and packages the committed workbook. If the VBA did change, import it, compile, save and
+    commit first; the release build always comes last.
 
 
 2. Build and sign (manual)
 --------------------------
-2a. Start SimplySign Desktop and log in, confirming on the phone.
+2a. Start SimplySign Desktop if it is not running, right-click its tray icon and log in with the
+    account e-mail address and a one-time code from "Generate code" in the SimplySign phone app.
+    Signing itself asks for nothing more. The certificate then appears in the Windows certificate store.
 2b. Find the certificate thumbprint (PowerShell):
         Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert
 2c. In a Command Prompt, in MCReporting\Installation:

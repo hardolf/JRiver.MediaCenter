@@ -3,7 +3,7 @@ This file is for the maintainer; it is not installed with LyricsFinder.
 
 All paths are relative to the repository root unless stated otherwise.
 Steps marked (manual) cannot be automated, because code signing needs the Certum SimplySign
-Desktop app and a login confirmed on the phone.
+Desktop app, logged in with a one-time code from the SimplySign phone app.
 
 
 Prerequisites
@@ -43,8 +43,9 @@ Prerequisites
 
 3. Code signing (manual)
 ------------------------
-3a. Start SimplySign Desktop and log in, confirming on the phone. The certificate then appears in the
-    Windows certificate store.
+3a. Start SimplySign Desktop if it is not running, right-click its tray icon and log in with the
+    account e-mail address and a one-time code from "Generate code" in the SimplySign phone app.
+    Signing itself asks for nothing more. The certificate then appears in the Windows certificate store.
 3b. Find the certificate thumbprint (PowerShell):
         Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert
 3c. In a Command Prompt, in LyricsFinder\Installation, compile both setups again with signing on:

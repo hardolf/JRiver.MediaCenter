@@ -234,7 +234,7 @@ Agreed 2026-12-09.
   Releases and optionally Issues: `hardolf/JRiver.MediaCenter-MCReporting`, later
   `hardolf/JRiver.MediaCenter-Visualizations`. Each gets its own front page, release list,
   "Latest" and download count, which one shared repository cannot give: GitHub has a single
-  "Latest" per repository. Tags need no product prefix there: `v0.1.0`.
+  "Latest" per repository. Tags need no product prefix there: `v1.0.0`.
   - Released with `gh release create --repo hardolf/JRiver.MediaCenter-MCReporting …`.
   - Never release anything but LyricsFinder's bridge (below) in `JRiver.MediaCenter`: LyricsFinder
     1.3.x clients ask its `releases/latest` for updates and would take any release there for a
