@@ -131,6 +131,10 @@ Agreed 2026-12-08.
   album are separate rows. MC fills `Album Artist (auto)` from `Album Artist`, or from `Artist`
   when `Album Artist` is empty; MCWS only delivers it when it is named in `Fields=`.
 - **Year** is MC's `Date (year)`. `Date` itself is a day number; MC has no field named `Year`.
+  - When the tracks have different years, the column shows the range, such as `1965-1978`
+    (agreed 2026-12-10). Compilations and tapes legitimately carry each track's own year.
+  - The column is text, so a range and a single year sort together; four-digit years sort
+    correctly as text.
 - **Media** is the name of the source playlist a file is in: a direct child of the
   `[Playlists] SourceGroup` playlist group (`Organization\Source` by default).
   - The media names come from the playlists, not from a list in the code. A source playlist
@@ -142,9 +146,13 @@ Agreed 2026-12-08.
     row is flagged in `Issues`. Such files exist.
 - **Borrowed** comes from membership of `Organization\Situation\Borrowed`. The column shows
   `✓` or an empty cell. Excel 2024 has no in-cell checkboxes.
-- **Consistency checks:** every track of an album must agree on Borrowed and on Year. If they
-  do not, the row is marked red, and `Issues` says what is wrong. More checks will be added
-  as they turn up.
+- **Consistency checks:** the row is marked red, and `Issues` says what is wrong, when:
+  - the tracks of an album disagree on Borrowed;
+  - the year is missing on some tracks but not all, or a track has year `0`;
+  - exactly one track has another year than the rest, among at least three dated tracks. A
+    real spread of years is not an issue (agreed 2026-12-10).
+
+  More checks will be added as they turn up.
 - Video is out of scope for now. The library holds only music, and all of it is ripped.
 - Filtering and sorting come from an Excel Table.
 - **The data cells are locked:** the user can select and click, nothing else. Sheet protection

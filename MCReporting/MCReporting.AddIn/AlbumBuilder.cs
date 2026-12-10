@@ -19,7 +19,7 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the album.</summary>
         public string Album { get; set; }
 
-        /// <summary>Gets or sets the year; the most common one if the tracks disagree.</summary>
+        /// <summary>Gets or sets the year, or the range <c>first-last</c> if the tracks have several; empty if none has one.</summary>
         public string Year { get; set; }
 
         /// <summary>Gets or sets the media.</summary>
@@ -74,19 +74,9 @@ namespace MediaCenter.MCReporting
         private static AlbumRow CreateRow(string artist, string album, string media, IReadOnlyList<TrackInfo> tracks)
         {
             var issues = new List<string>();
-            var years = tracks
-                .GroupBy(t => t.Year ?? string.Empty)
-                .OrderByDescending(g => g.Count())
-                .ThenBy(g => g.Key, StringComparer.Ordinal)
-                .ToList();
             var borrowedCount = tracks.Count(t => t.Borrowed);
 
-            if (years.Count > 1)
-            {
-                var list = string.Join(", ", years.Select(g => (g.Key.Length == 0) ? "none" : g.Key).OrderBy(s => s, StringComparer.Ordinal));
-
-                issues.Add($"Year differs between tracks ({list})");
-            }
+            AddYearIssues(tracks, issues);
 
             if ((borrowedCount > 0) && (borrowedCount < tracks.Count))
                 issues.Add($"Borrowed on {borrowedCount} of {tracks.Count} tracks");
@@ -98,12 +88,70 @@ namespace MediaCenter.MCReporting
             {
                 Artist = artist,
                 Album = album,
-                Year = years.Select(g => g.Key).FirstOrDefault(y => y.Length > 0) ?? string.Empty,
+                Year = YearRange(tracks),
                 Media = media,
                 Borrowed = borrowedCount > 0,
                 Issues = string.Join("; ", issues),
                 TrackCount = tracks.Count,
             };
+        }
+
+
+        /// <summary>
+        /// Adds the year problems. Different years on different tracks are fine, since a compilation or a tape has
+        /// them; a single track that differs from all the others, year 0, and a year missing on only some tracks are not.
+        /// </summary>
+        private static void AddYearIssues(IReadOnlyList<TrackInfo> tracks, List<string> issues)
+        {
+            var missing = tracks.Count(t => YearOf(t).Length == 0);
+            var zero = tracks.Count(t => YearOf(t) == "0");
+            var years = tracks
+                .Select(YearOf)
+                .Where(IsValidYear)
+                .GroupBy(y => y)
+                .OrderBy(g => g.Count())
+                .ToList();
+
+            if ((missing > 0) && (missing < tracks.Count))
+                issues.Add($"Year missing on {missing} of {tracks.Count} tracks");
+
+            if (zero > 0)
+                issues.Add((zero == 1) ? "Year 0 on 1 track" : $"Year 0 on {zero} tracks");
+
+            // Two years where one of them is on a single track, among at least three tracks; with two tracks, neither is the odd one
+            var dated = years.Sum(g => g.Count());
+
+            if ((years.Count == 2) && (years[0].Count() == 1) && (dated >= 3))
+                issues.Add($"Year differs on 1 of {dated} tracks ({years[0].Key})");
+        }
+
+
+        /// <summary>
+        /// Gets the year, or the range <c>first-last</c> when the tracks have several. Missing years and year 0 are left out.
+        /// </summary>
+        private static string YearRange(IReadOnlyList<TrackInfo> tracks)
+        {
+            // Years are four digits, so ordinal order is numeric order
+            var years = tracks.Select(YearOf).Where(IsValidYear).Distinct().OrderBy(y => y, StringComparer.Ordinal).ToList();
+
+            switch (years.Count)
+            {
+                case 0: return string.Empty;
+                case 1: return years[0];
+                default: return $"{years[0]}-{years[years.Count - 1]}";
+            }
+        }
+
+
+        private static string YearOf(TrackInfo track)
+        {
+            return (track.Year ?? string.Empty).Trim();
+        }
+
+
+        private static bool IsValidYear(string year)
+        {
+            return (year.Length > 0) && (year != "0");
         }
 
 

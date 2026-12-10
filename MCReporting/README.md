@@ -51,7 +51,10 @@ workbook. Fill it in, save it, and open the workbook again.
 - The workbook itself never stores your data. It is emptied before every save and refilled
   afterwards.
 - Rows marked red have a consistency problem, described in the `Issues` column: tracks of one
-  album that disagree on year or on being borrowed, or that are in more than one source playlist.
+  album that disagree on being borrowed, a year that is missing on some tracks, year 0 or a
+  single track with another year than the rest, or tracks in more than one source playlist.
+- An album whose tracks have different years, such as a compilation, shows the range in
+  `Year`, for example `1965-1978`.
 - Albums whose tracks are in no source playlist show the media `(none)`.
 
 ## For contributors

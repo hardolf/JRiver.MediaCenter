@@ -35,17 +35,63 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        public void Build_YearsDiffer_ReportsIssue_AndUsesTheMostCommonYear()
+        public void Build_YearsSpread_IsNoIssue_AndShowsTheRange()
         {
             var row = AlbumBuilder.Build(new[]
             {
-                Track(1, "A", "B", "1976", "CD"),
-                Track(2, "A", "B", "1975", "CD"),
-                Track(3, "A", "B", "1975", "CD"),
+                Track(1, "A", "B", "1978", "CD"),
+                Track(2, "A", "B", "1965", "CD"),
+                Track(3, "A", "B", "1965", "CD"),
+                Track(4, "A", "B", "1978", "CD"),
+                Track(5, "A", "B", "1970", "CD"),
             }).Single();
 
-            Assert.AreEqual("1975", row.Year);
-            Assert.AreEqual("Year differs between tracks (1975, 1976)", row.Issues);
+            Assert.AreEqual("1965-1978", row.Year);
+            Assert.AreEqual(string.Empty, row.Issues);
+        }
+
+
+        [TestMethod]
+        public void Build_OneTrackWithAnotherYear_ReportsIssue()
+        {
+            var row = AlbumBuilder.Build(new[]
+            {
+                Track(1, "A", "B", "1963", "CD"),
+                Track(2, "A", "B", "1999", "CD"),
+                Track(3, "A", "B", "1999", "CD"),
+            }).Single();
+
+            Assert.AreEqual("1963-1999", row.Year);
+            Assert.AreEqual("Year differs on 1 of 3 tracks (1963)", row.Issues);
+        }
+
+
+        [TestMethod]
+        public void Build_TwoTracksWithTwoYears_IsNoIssue()
+        {
+            var row = AlbumBuilder.Build(new[]
+            {
+                Track(1, "A", "B", "1956", "78"),
+                Track(2, "A", "B", "1957", "78"),
+            }).Single();
+
+            Assert.AreEqual("1956-1957", row.Year);
+            Assert.AreEqual(string.Empty, row.Issues);
+        }
+
+
+        [TestMethod]
+        public void Build_YearZero_ReportsIssue_AndIsLeftOutOfTheYear()
+        {
+            var row = AlbumBuilder.Build(new[]
+            {
+                Track(1, "A", "B", "0", "CD"),
+                Track(2, "A", "B", "2009", "CD"),
+                Track(3, "A", "B", "2009", "CD"),
+            }).Single();
+
+            Assert.AreEqual("2009", row.Year);
+            Assert.AreEqual("Year 0 on 1 track", row.Issues);
         }
 
 
@@ -60,7 +106,21 @@ namespace MediaCenter.MCReporting.Tests
             }).Single();
 
             Assert.AreEqual("1980", row.Year);
-            Assert.AreEqual("Year differs between tracks (1980, none)", row.Issues);
+            Assert.AreEqual("Year missing on 2 of 3 tracks", row.Issues);
+        }
+
+
+        [TestMethod]
+        public void Build_YearMissingOnAllTracks_IsNoIssue()
+        {
+            var row = AlbumBuilder.Build(new[]
+            {
+                Track(1, "A", "B", "", "CD"),
+                Track(2, "A", "B", "", "CD"),
+            }).Single();
+
+            Assert.AreEqual(string.Empty, row.Year);
+            Assert.AreEqual(string.Empty, row.Issues);
         }
 
 

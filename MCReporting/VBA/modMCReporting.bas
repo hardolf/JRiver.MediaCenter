@@ -89,10 +89,10 @@ Public Sub FillData()
         rows = UBound(data, 1) - LBound(data, 1) + 1
         m_Step = "resizing the table to " & rows & " rows"
         lo.Resize lo.HeaderRowRange.Resize(rows + 1)
-        ' Text columns as text, so a title such as "3/4" or "=1" is never turned into a date or formula
+        ' All columns as text, so a title such as "3/4" or "=1" is never turned into a date or formula. Year too:
+        ' it can be a range such as "1965-1978", and four-digit years sort correctly as text.
         m_Step = "formatting the table"
         lo.DataBodyRange.NumberFormat = "@"
-        lo.ListColumns("Year").DataBodyRange.NumberFormat = "General"
         m_Step = "writing the albums"
         lo.DataBodyRange.Value = data
         ' Rows with consistency problems are red. Re-added on every fill, since emptying the table removes it.
