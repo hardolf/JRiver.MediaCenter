@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 
 namespace MediaCenter.MCReporting
@@ -42,7 +43,8 @@ namespace MediaCenter.MCReporting
     /// </summary>
     /// <remarks>
     /// The album key is <c>Album Artist (auto)</c> + <c>Album</c> + Media, compared exactly, so a CD and a vinyl copy
-    /// are separate rows and differently spelled names stay visible as separate rows.
+    /// are separate rows and differently spelled names stay visible as separate rows. Without the Media column the
+    /// album's folder takes the place of Media, so two copies of an album still count as two.
     /// </remarks>
     internal static class AlbumBuilder
     {
@@ -50,20 +52,30 @@ namespace MediaCenter.MCReporting
         /// <summary>The text shown for an empty artist, album or media.</summary>
         public const string None = "(none)";
 
+        private static readonly char[] _separators = { '\\', '/' };
+        private static readonly Regex _discFolder = new Regex(@"^(CD|Disc|Disk)\s*\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
 
         /// <summary>
         /// Builds the album rows, sorted by artist, album and media.
         /// </summary>
         /// <param name="tracks">The tracks.</param>
+        /// <param name="columns">The optional columns in use; a column not in use stays empty and has no issues.</param>
         /// <returns>The album rows.</returns>
         /// <exception cref="ArgumentNullException">tracks</exception>
-        public static IReadOnlyList<AlbumRow> Build(IEnumerable<TrackInfo> tracks)
+        public static IReadOnlyList<AlbumRow> Build(IEnumerable<TrackInfo> tracks, OptionalColumns columns = OptionalColumns.All)
         {
             if (tracks is null) throw new ArgumentNullException(nameof(tracks));
 
+            var useMedia = (columns & OptionalColumns.Media) != 0;
+            var useBorrowed = (columns & OptionalColumns.Borrowed) != 0;
+
             return tracks
-                .GroupBy(t => (Artist: OrNone(t.AlbumArtist), Album: OrNone(t.Album), Media: OrNone(t.Media)))
-                .Select(g => CreateRow(g.Key.Artist, g.Key.Album, g.Key.Media, g.ToList()))
+                .GroupBy(t => (
+                    Artist: OrNone(t.AlbumArtist),
+                    Album: OrNone(t.Album),
+                    Copy: useMedia ? OrNone(t.Media) : AlbumFolder(t.Folder).ToUpperInvariant()))
+                .Select(g => CreateRow(g.Key.Artist, g.Key.Album, useMedia ? g.Key.Copy : string.Empty, useBorrowed, g.ToList()))
                 .OrderBy(r => r.Artist, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(r => r.Album, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(r => r.Media, StringComparer.CurrentCultureIgnoreCase)
@@ -71,10 +83,28 @@ namespace MediaCenter.MCReporting
         }
 
 
-        private static AlbumRow CreateRow(string artist, string album, string media, IReadOnlyList<TrackInfo> tracks)
+        /// <summary>
+        /// Gets the folder that holds one copy of an album: the file's folder, or its parent if the folder is a disc
+        /// folder such as <c>CD1</c>, <c>CD 2</c>, <c>Disc 1</c> or <c>Disk2</c>, so a multi-disc album stays one row.
+        /// </summary>
+        /// <param name="folder">The file's folder, MediaCenter's <c>Filename (path)</c>.</param>
+        /// <returns>The album folder without a trailing separator; empty if the folder is empty.</returns>
+        internal static string AlbumFolder(string folder)
+        {
+            var path = (folder ?? string.Empty).Trim().TrimEnd(_separators);
+            var pos = path.LastIndexOfAny(_separators);
+
+            if ((pos > 0) && _discFolder.IsMatch(path.Substring(pos + 1)))
+                path = path.Substring(0, pos);
+
+            return path;
+        }
+
+
+        private static AlbumRow CreateRow(string artist, string album, string media, bool useBorrowed, IReadOnlyList<TrackInfo> tracks)
         {
             var issues = new List<string>();
-            var borrowedCount = tracks.Count(t => t.Borrowed);
+            var borrowedCount = useBorrowed ? tracks.Count(t => t.Borrowed) : 0;
 
             // Gaps in the tagging; the report is also a check of the Media Center data
             if (artist == None)
@@ -84,7 +114,7 @@ namespace MediaCenter.MCReporting
                 issues.Add("Album missing");
 
             if (media == None)
-                issues.Add("In no source playlist");
+                issues.Add("No media");
 
             AddYearIssues(tracks, issues);
 
@@ -92,7 +122,7 @@ namespace MediaCenter.MCReporting
                 issues.Add($"Borrowed on {borrowedCount} of {tracks.Count} tracks");
 
             if (media.Contains(" + "))
-                issues.Add("Tracks in more than one source playlist");
+                issues.Add("More than one media");
 
             return new AlbumRow
             {

@@ -178,6 +178,10 @@ namespace MediaCenter.McWs
                     sb.Append($"/Files/Search?Token={McWsToken.UrlEncoded()}&Action=MPL&Query={value.UrlEncoded()}&Fields={field.UrlEncoded()}");
                     break;
 
+                case McCommandEnum.LibraryFields:
+                    sb.Append($"/Library/Fields?Token={McWsToken.UrlEncoded()}");
+                    break;
+
                 case McCommandEnum.PlaylistList:
                     sb.Append($"/Playlists/List?Token={McWsToken.UrlEncoded()}");
                     break;
@@ -377,6 +381,37 @@ namespace MediaCenter.McWs
             var rsp = await Utility.HttpGetStringAsync(requestUrl, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             return ParseMplFields(rsp);
+        }
+
+
+        /// <summary>
+        /// Gets the definitions of every field in the library, standard and user-defined.
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>
+        /// One case-insensitive attribute dictionary per field, as MCWS delivers them: <c>Name</c>, <c>DisplayName</c>,
+        /// <c>DataType</c>, <c>EditType</c> and <c>Type</c>.
+        /// </returns>
+        public static async Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetLibraryFieldsAsync(CancellationToken cancellationToken)
+        {
+            var requestUrl = CreateRequestUrl(McCommandEnum.LibraryFields);
+            var rsp = await Utility.HttpGetStringAsync(requestUrl, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var ret = new List<IReadOnlyDictionary<string, string>>();
+
+            foreach (var field in XDocument.Parse(rsp).Descendants("Field"))
+            {
+                var dict = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var attribute in field.Attributes())
+                {
+                    if (!dict.ContainsKey(attribute.Name.LocalName))
+                        dict.Add(attribute.Name.LocalName, attribute.Value);
+                }
+
+                ret.Add(dict);
+            }
+
+            return ret;
         }
 
 

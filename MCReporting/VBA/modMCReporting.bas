@@ -130,7 +130,7 @@ End Sub
 ' Database and INI file -> sheets. Leaves the workbook marked as unchanged.
 Public Sub FillData()
     Dim ws As Worksheet, lo As ListObject, data As Variant, refreshed As String, rows As Long
-    Dim owner As String, status As String, prefix As Variant, filters As Collection
+    Dim owner As String, status As String, prefix As Variant, filters As Collection, unused As String
 
     If Not LayoutExists() Then Exit Sub ' Not started yet, e.g. saved right after importing this module
     If Not LoadAddIn() Then Exit Sub
@@ -162,12 +162,21 @@ Public Sub FillData()
         m_Step = "adding the red marking": AddRedMarking lo
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
         status = "Data from Media Center, read " & refreshed
+        If CStr(Application.Run("MCR_GetColumnSourcesChanged")) = "1" Then
+            status = status & vbLf & "Media or Borrowed settings changed since then. Click Refresh Data."
+        End If
     ElseIf Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then
         status = CStr(data)
     Else
         status = "No data yet. Click Refresh Data."
     End If
     m_Step = "re-applying the filter": RestoreFilters lo, filters
+
+    ' Media and Borrowed are shown only if the last refresh had a source for them
+    m_Step = "showing the optional columns"
+    unused = CStr(Application.Run("MCR_GetUnusedColumns"))
+    If Left$(unused, Len(ERROR_PREFIX)) = ERROR_PREFIX Then unused = ""
+    ShowOptionalColumns lo, unused
 
     ' The same heading on every sheet; only Albums gets the sorting hint as a second line
     m_Step = "filling the headings"
@@ -179,7 +188,7 @@ Public Sub FillData()
     If IsArray(data) Then SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
 
     m_Step = "filling the Summary sheet"
-    FillSummary
+    FillSummary Not IsListed(unused, "Media")
     ThisWorkbook.Saved = True
 Finally:
     ReraiseAfterProtect
@@ -330,16 +339,39 @@ Private Sub SetProtection(locked As Boolean)
 End Sub
 
 
+' Hides the optional columns the last refresh had no source for, and shows the others. A filter on a
+' column about to be hidden is removed first, or rows would be missing for a reason nobody can see.
+Private Sub ShowOptionalColumns(ByVal lo As ListObject, ByVal unused As String)
+    Dim heading As Variant, col As ListColumn, hide As Boolean
+
+    For Each heading In Array("Media", "Borrowed")
+        Set col = lo.ListColumns(heading)
+        hide = IsListed(unused, CStr(heading))
+        If hide And Not lo.AutoFilter Is Nothing Then
+            If lo.AutoFilter.Filters(col.Index).On Then lo.Range.AutoFilter Field:=col.Index
+        End If
+        col.Range.EntireColumn.Hidden = hide
+    Next heading
+End Sub
+
+
+' True if item is in the comma-separated list, ignoring case.
+Private Function IsListed(ByVal list As String, ByVal item As String) As Boolean
+    IsListed = InStr(1, "," & list & ",", "," & item & ",", vbTextCompare) > 0
+End Function
+
+
 ' Media names come from the data, so only media that have albums are listed (the same goes for
 ' the Media filter of the table). The counts cover the whole collection, whatever the filter shows.
-Private Sub FillSummary()
-    Dim ws As Worksheet, media As Object, data As Variant, i As Long, r As Long, key As Variant
+' Without the Media column only the total is shown, and FillChart hides the chart.
+Private Sub FillSummary(ByVal mediaUsed As Boolean)
+    Dim ws As Worksheet, media As Object, data As Variant, i As Long, r As Long, key As Variant, oldTotal As Long
 
     Set ws = ThisWorkbook.Worksheets(SHEET_SUMMARY)
     Set media = CreateObject("Scripting.Dictionary")
 
     With ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
-        If Not .DataBodyRange Is Nothing Then
+        If mediaUsed And Not .DataBodyRange Is Nothing Then
             data = .ListColumns("Media").DataBodyRange.Value
             If IsArray(data) Then
                 For i = LBound(data, 1) To UBound(data, 1)
@@ -351,6 +383,13 @@ Private Sub FillSummary()
         End If
     End With
 
+    ' No "Media" heading above a column that holds only Total
+    ws.Cells(HEADER_ROW, 1).Value = IIf(mediaUsed, "Media", "")
+
+    ' The Total row comes right below the media; its look moves with it before anything is written
+    oldTotal = SummaryTotalRow()
+    MoveTotalFormat ws, oldTotal, SUMMARY_FIRST_ROW + media.Count
+
     r = SUMMARY_FIRST_ROW
     For Each key In SortedKeys(media)
         ws.Cells(r, 1).Value = key
@@ -358,14 +397,42 @@ Private Sub FillSummary()
         r = r + 1
     Next key
     ws.Cells(r, 1).Value = "Total"
-    ws.Cells(r, 1).Font.Bold = True
     ws.Cells(r, 2).Formula = "=COUNTA(" & TABLE_ALBUMS & "[Artist])"
-    ws.Cells(r, 2).Font.Bold = True
+    If oldTotal = 0 Then ws.Range(ws.Cells(r, 1), ws.Cells(r, 2)).Font.Bold = True ' First fill: a default look
 
     ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$B$" & r
 
     m_Step = "drawing the chart"
     FillChart ws, SUMMARY_FIRST_ROW, r - 1
+End Sub
+
+
+' The row the last fill put Total in: the last row of data_Summary, or 0 before the first fill.
+Private Function SummaryTotalRow() As Long
+    Dim rng As Range
+
+    On Error Resume Next
+    Set rng = ThisWorkbook.Names("data_Summary").RefersToRange
+    On Error GoTo 0
+    If Not rng Is Nothing Then SummaryTotalRow = rng.Row + rng.Rows.Count - 1
+End Function
+
+
+' The Total row is formatted by the user, and the number of media decides where it goes: with
+' fewer media than last time it moves up, with more it moves down. Its formatting is copied to the
+' new row; rows left below it lose theirs, and a former Total row among the media gets the look of
+' the first media row. The cells are empty here (EmptyData ran first), so only formats are moved.
+Private Sub MoveTotalFormat(ws As Worksheet, ByVal oldRow As Long, ByVal newRow As Long)
+    If (oldRow < SUMMARY_FIRST_ROW) Or (oldRow = newRow) Then Exit Sub
+
+    ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2)).Copy Destination:=ws.Range(ws.Cells(newRow, 1), ws.Cells(newRow, 2))
+    If oldRow > newRow Then
+        ws.Range(ws.Cells(newRow + 1, 1), ws.Cells(oldRow, 2)).ClearFormats
+    ElseIf oldRow > SUMMARY_FIRST_ROW Then
+        ws.Range(ws.Cells(SUMMARY_FIRST_ROW, 1), ws.Cells(SUMMARY_FIRST_ROW, 2)).Copy Destination:=ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2))
+    Else
+        ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2)).ClearFormats
+    End If
 End Sub
 
 
@@ -517,7 +584,8 @@ Private Sub EnsureLayout()
         On Error GoTo 0
     End If
     EnsureHeading ws, SHEET_SUMMARY
-    If ws.Cells(HEADER_ROW, 1).Value <> "Media" Then
+    ' Albums marks a laid-out sheet: A4 is empty when the Media column is not used (FillSummary)
+    If ws.Cells(HEADER_ROW, 2).Value <> "Albums" Then
         ws.Cells(HEADER_ROW, 1).Value = "Media"
         ws.Cells(HEADER_ROW, 2).Value = "Albums"
         ws.Range(ws.Cells(HEADER_ROW, 1), ws.Cells(HEADER_ROW, 2)).Font.Bold = True

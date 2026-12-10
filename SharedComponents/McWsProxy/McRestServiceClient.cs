@@ -52,6 +52,10 @@ namespace MediaCenter.McWs
             => McRestService.GetPlaylistFieldsAsync(playlistId, fields, cancellationToken);
 
         /// <inheritdoc/>
+        public Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetLibraryFieldsAsync(CancellationToken cancellationToken)
+            => McRestService.GetLibraryFieldsAsync(cancellationToken);
+
+        /// <inheritdoc/>
         public Task<McPlayListsResponse> GetPlayListsAsync() => McRestService.GetPlayListsAsync();
 
         /// <inheritdoc/>

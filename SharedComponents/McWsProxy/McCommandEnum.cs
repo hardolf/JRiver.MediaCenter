@@ -33,7 +33,8 @@ namespace MediaCenter.McWs
         Stop,
         SetInfo,
         PlaylistFields,
-        SearchFields
+        SearchFields,
+        LibraryFields
 
     }
 

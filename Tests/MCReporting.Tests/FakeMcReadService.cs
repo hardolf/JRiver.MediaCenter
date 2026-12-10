@@ -31,6 +31,18 @@ namespace MediaCenter.MCReporting.Tests
 
         public List<string> SearchQueries { get; } = new List<string>();
 
+        public List<List<string>> SearchFields { get; } = new List<List<string>>();
+
+        public int PlaylistListRequests { get; private set; }
+
+        /// <summary>The library's field definitions, as (Name, DisplayName). Starts with the standard ones MCReporting uses.</summary>
+        public List<(string Name, string DisplayName)> LibraryFields { get; } = new List<(string, string)>
+        {
+            ("Album", "Album"),
+            ("Media Sub Type", "Media Sub Type"),
+            ("Filename (path)", "Filename (path)"),
+        };
+
 
         public FakeMcReadService AddPlaylist(int id, string path, params int[] keys)
         {
@@ -41,15 +53,24 @@ namespace MediaCenter.MCReporting.Tests
         }
 
 
-        public FakeMcReadService AddFile(int key, string albumArtist, string album, string year)
+        public FakeMcReadService AddFile(int key, string albumArtist, string album, string year, string folder = null)
         {
             var file = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Key"] = key.ToString() };
 
             if (albumArtist != null) file["Album Artist (auto)"] = albumArtist;
             if (album != null) file["Album"] = album;
             if (year != null) file["Date (year)"] = year;
+            if (folder != null) file["Filename (path)"] = folder;
 
             AudioFiles.Add(file);
+
+            return this;
+        }
+
+
+        public FakeMcReadService SetField(int key, string field, string value)
+        {
+            AudioFiles.Single(f => f["Key"] == key.ToString())[field] = value;
 
             return this;
         }
@@ -65,6 +86,8 @@ namespace MediaCenter.MCReporting.Tests
 
         public async Task<McPlayListsResponse> GetPlayListsAsync()
         {
+            PlaylistListRequests++;
+
             var sb = new StringBuilder("<Response Status=\"OK\">");
 
             foreach (var (id, path) in _playlists)
@@ -92,8 +115,28 @@ namespace MediaCenter.MCReporting.Tests
         public Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> SearchFieldsAsync(string query, IEnumerable<string> fields, CancellationToken cancellationToken)
         {
             SearchQueries.Add(query);
+            SearchFields.Add(fields.ToList());
 
-            IReadOnlyList<IReadOnlyDictionary<string, string>> ret = AudioFiles.Cast<IReadOnlyDictionary<string, string>>().ToList();
+            // Like MCWS: only the fields asked for, and only those with a value
+            var wanted = new HashSet<string>(fields, StringComparer.OrdinalIgnoreCase);
+            IReadOnlyList<IReadOnlyDictionary<string, string>> ret = AudioFiles
+                .Select(f => (IReadOnlyDictionary<string, string>)f
+                    .Where(kv => wanted.Contains(kv.Key) && !string.IsNullOrEmpty(kv.Value))
+                    .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+
+            return Task.FromResult(ret);
+        }
+
+        public Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetLibraryFieldsAsync(CancellationToken cancellationToken)
+        {
+            IReadOnlyList<IReadOnlyDictionary<string, string>> ret = LibraryFields
+                .Select(f => (IReadOnlyDictionary<string, string>)new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Name"] = f.Name,
+                    ["DisplayName"] = f.DisplayName,
+                })
+                .ToList();
 
             return Task.FromResult(ret);
         }

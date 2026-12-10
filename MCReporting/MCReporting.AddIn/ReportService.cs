@@ -82,15 +82,19 @@ namespace MediaCenter.MCReporting
             if (CheckSettings(out var settings, out _) != SettingsState.Ok)
                 throw new InvalidOperationException($"MCReporting.ini is not filled in: {_files.IniPath}");
 
+            // Before connecting: a contradiction in the file needs no Media Center to be found
+            settings.CheckColumnSources();
+
             var reader = new McLibraryReader(_mcFactory(settings), settings);
 
             await reader.ConnectAsync().ConfigureAwait(false);
 
             var tracks = await reader.ReadTracksAsync(cancellationToken).ConfigureAwait(false);
+            var columns = settings.Columns;
 
-            new ReportDatabase(_files.DatabasePath).ReplaceTracks(tracks, DateTime.UtcNow);
+            new ReportDatabase(_files.DatabasePath).ReplaceTracks(tracks, DateTime.UtcNow, columns, settings.ColumnSourcesKey);
 
-            return (tracks.Count, AlbumBuilder.Build(tracks).Count);
+            return (tracks.Count, AlbumBuilder.Build(tracks, columns).Count);
         }
 
 
@@ -100,7 +104,8 @@ namespace MediaCenter.MCReporting
         /// <returns>A rows x <see cref="AlbumColumns"/> array, or <c>null</c> if there is no database or it holds no albums.</returns>
         public object[,] GetAlbumTable()
         {
-            var rows = AlbumBuilder.Build(new ReportDatabase(_files.DatabasePath).LoadTracks());
+            var db = new ReportDatabase(_files.DatabasePath);
+            var rows = AlbumBuilder.Build(db.LoadTracks(), GetColumns(db.GetRefreshInfo()));
 
             if (rows.Count == 0)
                 return null;
@@ -120,6 +125,50 @@ namespace MediaCenter.MCReporting
             }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the optional columns that the last refresh had no source for, so the workbook can hide them.
+        /// </summary>
+        /// <returns>The headings of the unused optional columns; empty if there has been no refresh.</returns>
+        public IReadOnlyList<string> GetUnusedColumns()
+        {
+            var info = new ReportDatabase(_files.DatabasePath).GetRefreshInfo();
+            var ret = new List<string>();
+
+            if (info is null)
+                return ret;
+
+            var columns = GetColumns(info);
+
+            if ((columns & OptionalColumns.Media) == 0)
+                ret.Add("Media");
+
+            if ((columns & OptionalColumns.Borrowed) == 0)
+                ret.Add("Borrowed");
+
+            return ret;
+        }
+
+
+        /// <summary>
+        /// Gets a value indicating whether the column sources in the settings file differ from those of the last refresh.
+        /// </summary>
+        /// <returns>
+        /// <c>true</c> if they differ; <c>false</c> if they are the same, or there is nothing to compare: no refresh,
+        /// a database from before they were recorded, or no settings file.
+        /// </returns>
+        public bool ColumnSourcesChanged()
+        {
+            var stored = new ReportDatabase(_files.DatabasePath).GetRefreshInfo()?.ColumnSourcesKey;
+
+            if ((stored is null) || !File.Exists(_files.IniPath))
+                return false;
+
+            var current = ReportSettings.FromIni(IniFile.Parse(File.ReadAllText(_files.IniPath)), out _).ColumnSourcesKey;
+
+            return !string.Equals(stored, current, StringComparison.Ordinal);
         }
 
 
@@ -150,6 +199,13 @@ namespace MediaCenter.MCReporting
         /// Gets the settings file path.
         /// </summary>
         public string IniPath => _files.IniPath;
+
+
+        private static OptionalColumns GetColumns(ReportDatabase.RefreshInfo info)
+        {
+            // A database from before the columns became optional always had both
+            return info?.Columns ?? OptionalColumns.All;
+        }
 
 
         private static IMcReadService CreateMcReadService(ReportSettings settings)

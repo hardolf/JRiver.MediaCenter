@@ -76,6 +76,20 @@ namespace MediaCenter.McWs
         Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> SearchFieldsAsync(string query, IEnumerable<string> fields, CancellationToken cancellationToken);
 
         /// <summary>
+        /// Gets the definitions of every field in the library, standard and user-defined.
+        /// </summary>
+        /// <remarks>
+        /// Use it to check that a field name exists before asking for its values: a search or playlist request for an
+        /// unknown field just leaves it out, as it does for a field without a value.
+        /// </remarks>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>
+        /// One case-insensitive attribute dictionary per field: <c>Name</c>, <c>DisplayName</c>, <c>DataType</c>,
+        /// <c>EditType</c> and <c>Type</c>.
+        /// </returns>
+        Task<IReadOnlyList<IReadOnlyDictionary<string, string>>> GetLibraryFieldsAsync(CancellationToken cancellationToken);
+
+        /// <summary>
         /// Gets the list of playlists from the MC server.
         /// </summary>
         /// <returns><see cref="McPlayListsResponse"/> object.</returns>

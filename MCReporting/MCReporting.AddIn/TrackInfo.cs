@@ -22,13 +22,20 @@ namespace MediaCenter.MCReporting
         public string Year { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the media: the name of the source playlist the file is in, the names joined with
-        /// <c>" + "</c> if it is in several, or <see cref="AlbumBuilder.None"/> if it is in none.
+        /// Gets or sets the media: the name of the source playlist the file is in, or the value of the source field;
+        /// several names joined with <c>" + "</c>; <see cref="AlbumBuilder.None"/> if it has none. Empty when the
+        /// Media column is not used.
         /// </summary>
         public string Media { get; set; } = string.Empty;
 
-        /// <summary>Gets or sets a value indicating whether the file is in the borrowed playlist.</summary>
+        /// <summary>Gets or sets a value indicating whether the file is borrowed, by the borrowed playlist or field.</summary>
         public bool Borrowed { get; set; }
+
+        /// <summary>
+        /// Gets or sets the folder of the file, MediaCenter's <c>Filename (path)</c>. It keeps two copies of an album
+        /// apart when the Media column is not used.
+        /// </summary>
+        public string Folder { get; set; } = string.Empty;
 
     }
 

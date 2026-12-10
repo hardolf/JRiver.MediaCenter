@@ -106,6 +106,42 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
+        /// Gets the optional columns of the <c>Albums</c> table that the last refresh had no source for.
+        /// </summary>
+        /// <returns>Their headings separated by commas, such as "Media,Borrowed"; an empty string if all are used.</returns>
+        [ExcelFunction(Name = "MCR_GetUnusedColumns", IsHidden = true)]
+        public static string GetUnusedColumns()
+        {
+            try
+            {
+                return string.Join(",", ReportService.Default.GetUnusedColumns());
+            }
+            catch (Exception ex)
+            {
+                return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
+        /// Tells whether the Media and Borrowed sources in <c>MCReporting.ini</c> have changed since the last refresh.
+        /// </summary>
+        /// <returns>"1" if they have changed; otherwise an empty string.</returns>
+        [ExcelFunction(Name = "MCR_GetColumnSourcesChanged", IsHidden = true)]
+        public static string GetColumnSourcesChanged()
+        {
+            try
+            {
+                return ReportService.Default.ColumnSourcesChanged() ? "1" : string.Empty;
+            }
+            catch (Exception ex)
+            {
+                return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
         /// Gets the owner's name for Heading 2.
         /// </summary>
         /// <returns>The name, or an empty string.</returns>

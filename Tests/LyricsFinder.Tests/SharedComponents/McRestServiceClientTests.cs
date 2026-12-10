@@ -81,7 +81,7 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
         {
             AssertMethodNames(typeof(IMcReadService), new[]
             {
-                "GetAliveAsync", "GetAuthenticationAsync", "GetImageAsync", "GetInfoAsync", "GetPlaylistFieldsAsync",
+                "GetAliveAsync", "GetAuthenticationAsync", "GetImageAsync", "GetInfoAsync", "GetLibraryFieldsAsync", "GetPlaylistFieldsAsync",
                 "GetPlaylistFilesAsync", "GetPlayListsAsync", "GetPlayListsForItemAsync", "GetPlayNowListAsync", "InfoAsync",
                 "SearchFieldsAsync",
             });

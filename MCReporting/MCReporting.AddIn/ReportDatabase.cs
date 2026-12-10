@@ -45,12 +45,14 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Replaces all tracks in one transaction and records the refresh time.
+        /// Replaces all tracks in one transaction and records the refresh time and the columns in use.
         /// </summary>
         /// <param name="tracks">The tracks.</param>
         /// <param name="refreshedUtc">The refresh time, UTC.</param>
+        /// <param name="columns">The optional columns the tracks were read with.</param>
+        /// <param name="columnSourcesKey">The column sources from the settings, see <see cref="ReportSettings.ColumnSourcesKey"/>.</param>
         /// <exception cref="ArgumentNullException">tracks</exception>
-        public void ReplaceTracks(IEnumerable<TrackInfo> tracks, DateTime refreshedUtc)
+        public void ReplaceTracks(IEnumerable<TrackInfo> tracks, DateTime refreshedUtc, OptionalColumns columns, string columnSourcesKey)
         {
             if (tracks is null) throw new ArgumentNullException(nameof(tracks));
 
@@ -64,7 +66,13 @@ namespace MediaCenter.MCReporting
 
                 col.DeleteAll();
                 col.InsertBulk(tracks);
-                db.GetCollection<RefreshInfo>(_metaCollection).Upsert(new RefreshInfo { Id = _metaId, RefreshedUtc = refreshedUtc });
+                db.GetCollection<RefreshInfo>(_metaCollection).Upsert(new RefreshInfo
+                {
+                    Id = _metaId,
+                    RefreshedUtc = refreshedUtc,
+                    Columns = columns,
+                    ColumnSourcesKey = columnSourcesKey,
+                });
                 db.Commit();
             }
         }
@@ -90,11 +98,21 @@ namespace MediaCenter.MCReporting
         /// <returns>The refresh time, UTC, or <c>null</c> if there has been none.</returns>
         public DateTime? GetRefreshedUtc()
         {
+            return GetRefreshInfo()?.RefreshedUtc;
+        }
+
+
+        /// <summary>
+        /// Gets what was recorded at the last refresh.
+        /// </summary>
+        /// <returns>The refresh record, or <c>null</c> if there has been no refresh.</returns>
+        public RefreshInfo GetRefreshInfo()
+        {
             if (!Exists)
                 return null;
 
             using (var db = Open())
-                return db.GetCollection<RefreshInfo>(_metaCollection).FindById(_metaId)?.RefreshedUtc;
+                return db.GetCollection<RefreshInfo>(_metaCollection).FindById(_metaId);
         }
 
 
@@ -115,6 +133,15 @@ namespace MediaCenter.MCReporting
 
             /// <summary>Gets or sets the refresh time, UTC.</summary>
             public DateTime RefreshedUtc { get; set; }
+
+            /// <summary>
+            /// Gets or sets the optional columns the tracks were read with; <c>null</c> in a database from before
+            /// the columns became optional, which always had both.
+            /// </summary>
+            public OptionalColumns? Columns { get; set; }
+
+            /// <summary>Gets or sets the column sources at the refresh; <c>null</c> in a database from before they were recorded.</summary>
+            public string ColumnSourcesKey { get; set; }
 
         }
 

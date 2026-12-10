@@ -97,10 +97,19 @@ which is public: anyone must be able to download and use it.
   same happens, and the message names the missing keys. The owner's name and the Discogs
   token are optional in phase 1; without a name, Heading 2 is empty.
 - Tokens in the file are plain text, which is accepted. This must be stated in the README.
-- Sections: `[Owner]` Name, `[McWs]` AccessKey / Url / Username / Password, `[Discogs]` Token, and
-  `[Playlists]` with the Source group path and the Borrowed playlist path. Other users'
-  libraries are organised differently, so these paths are configurable. The defaults are
-  `Organization\Source` and `Organization\Situation\Borrowed`.
+- Sections: `[Owner]` Name, `[McWs]` AccessKey / Url / Username / Password, `[Discogs]` Token,
+  `[Playlists]` SourcePlaylistGroup / BorrowedPlaylist, and `[Fields]` SourceField / BorrowedField.
+- **Media and Borrowed are optional** (agreed 2026-12-10, before 1.0.0). They are the owner's
+  own organisation of the library, which other users do not have, so there are no defaults: a
+  key that is empty, missing or commented out means "not used", and the column is hidden.
+  - Each column takes its values from a playlist or from a field, which may be the user's own
+    (`Tools > Options > Library & Folders > Manage Library Fields`). A playlist for one column
+    and a field for the other is fine; both for the same column stops Refresh Data with an error.
+  - A playlist group without children, a playlist or a field that does not exist also stops
+    Refresh Data, so a typing error never silently empties a column. Field names are checked
+    against MCWS `Library/Fields`, by name or display name, in any case.
+  - A borrowed field means borrowed unless it is empty or `0`. A media field's list values are
+    joined like playlist names, such as `CD + Vinyl`.
 - The add-in contains a small INI parser of its own, so no package is needed for it.
 - `AccessKey` is required (agreed 2026-12-08). After `Alive`, the access key MC reports must
   match it, as LyricsFinder checks: it proves the report is reading the intended MC server.
@@ -129,31 +138,36 @@ Agreed 2026-12-08.
 ## Phase 1 - sheet `Albums`
 
 - Heading 1: `JRiver MediaCenter Music and Video Collection`. Heading 2: the owner's name.
-- Columns: `Artist`, `Album`, `Year`, `Media`, `Borrowed`, `Issues`.
+- Columns: `Artist`, `Album`, `Year`, `Media`, `Borrowed`, `Issues`. `Media` and `Borrowed` are
+  hidden when the last refresh had no source for them; the database records which were used, so
+  the sheets follow the data, not the INI file. A changed INI file shows in the status line until
+  the next refresh.
 - **Album key:** `[Album Artist (auto)]` + `[Album]` + Media. A CD and a vinyl copy of the same
-  album are separate rows. MC fills `Album Artist (auto)` from `Album Artist`, or from `Artist`
+  album are separate rows. Without Media the album's folder (`Filename (path)`) takes its place,
+  with a disc folder such as `CD1` or `Disc 2` counted as its parent, so two copies still count
+  as two (agreed 2026-12-10). MC fills `Album Artist (auto)` from `Album Artist`, or from `Artist`
   when `Album Artist` is empty; MCWS only delivers it when it is named in `Fields=`.
 - **Year** is MC's `Date (year)`. `Date` itself is a day number; MC has no field named `Year`.
   - When the tracks have different years, the column shows the range, such as `1965-1978`
     (agreed 2026-12-10). Compilations and tapes legitimately carry each track's own year.
   - The column is text, so a range and a single year sort together; four-digit years sort
     correctly as text.
-- **Media** is the name of the source playlist a file is in: a direct child of the
-  `[Playlists] SourceGroup` playlist group (`Organization\Source` by default).
+- **Media** is the name of the source playlist a file is in, a direct child of the
+  `[Playlists] SourcePlaylistGroup` playlist group, or the value of `[Fields] SourceField`.
   - The media names come from the playlists, not from a list in the code. A source playlist
     without audio files never appears, so the `Media` filter and the summary only show media
     that have albums (agreed 2026-12-08).
   - Media is determined per file and then grouped.
-  - Files in no source playlist get `(none)`, and the row is flagged in `Issues`, so gaps in
-    the tagging become visible.
+  - Files without media get `(none)`, and the row is flagged `No media` in `Issues`, so gaps
+    in the tagging become visible.
   - A file in several source playlists gets their names joined, such as `CD + Vinyl`, and the
-    row is flagged in `Issues`. Such files exist.
-- **Borrowed** comes from membership of `Organization\Situation\Borrowed`. The column shows
+    row is flagged `More than one media` in `Issues`. Such files exist.
+- **Borrowed** comes from membership of `[Playlists] BorrowedPlaylist`, or from
+  `[Fields] BorrowedField`. The column shows
   `✓` or an empty cell. Excel 2024 has no in-cell checkboxes.
 - **Consistency checks:** the workbook is also a quality check of the MC data. The row is
   marked red, and `Issues` says what is wrong, when:
-  - the artist or the album is missing, or the files are in no source playlist (agreed
-    2026-12-10);
+  - the artist or the album is missing, or the files have no media (agreed 2026-12-10);
   - the tracks of an album disagree on Borrowed;
   - the year is missing on some tracks but not all, or a track has year `0`;
   - exactly one track has another year than the rest, among at least three dated tracks. A

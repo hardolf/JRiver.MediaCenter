@@ -35,8 +35,17 @@ workbook. Fill it in, save it, and open the workbook again.
   Library Server. You find them under `Tools > Options > Media Network` in Media Center.
 - **The values are stored as plain text, the password included.** Keep the file private.
 - `[Owner] Name` is printed at the top of every page. It is optional.
-- `[Playlists]` names the playlist group whose child playlists give each album its media (CD,
-  Vinyl, ...) and the playlist of borrowed albums. Change them to match your library.
+- `Media` and `Borrowed` are optional columns. Leave their settings empty, and the columns are
+  not shown. Each column takes its values either from a playlist or from a Media Center field,
+  never both:
+  - `[Playlists] SourcePlaylistGroup` is a playlist group whose child playlists name the media:
+    a file in its child playlist `CD` is a CD. `[Playlists] BorrowedPlaylist` holds the borrowed
+    files.
+  - `[Fields] SourceField` is a field that holds the media; `[Fields] BorrowedField` a field
+    that marks borrowed files (empty or `0` means not borrowed). They can be fields of your own,
+    added under `Tools > Options > Library & Folders > Manage Library Fields` in Media Center.
+  - A playlist or field that does not exist stops `Refresh Data` with a message naming it.
+    Changes take effect at the next `Refresh Data`.
 
 ## Using it
 
@@ -50,15 +59,18 @@ workbook. Fill it in, save it, and open the workbook again.
   it again to reverse the order. The sort commands in the filter menus do not work, because the
   sheet is protected.
 - `Summary` counts the albums per media for the whole collection, whatever the filter shows.
+  Without the `Media` column it shows only the total, and `Start` has no pie chart.
+- Two copies of an album are two rows: they differ in `Media`, or, without that column, in the
+  folder they are in.
 - The workbook itself never stores your data. It is emptied before every save and refilled
   afterwards.
 - Rows marked red have a consistency problem, described in the `Issues` column: a missing
-  artist or album, files in no source playlist, tracks of one album that disagree on being
-  borrowed, a year that is missing on some tracks, year 0 or a single track with another year
-  than the rest, or tracks in more than one source playlist.
+  artist or album, files without media, tracks of one album that disagree on being borrowed,
+  a year that is missing on some tracks, year 0 or a single track with another year than the
+  rest, or tracks with more than one media.
 - An album whose tracks have different years, such as a compilation, shows the range in
   `Year`, for example `1965-1978`.
-- Albums whose tracks are in no source playlist show the media `(none)`.
+- Albums whose tracks have no media show the media `(none)`.
 
 ## For contributors
 

@@ -98,7 +98,7 @@ namespace MediaCenter.MCReporting.Tests
             var service = Service(mc);
 
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+            File.WriteAllText(service.IniPath, SettingsTests.PlaylistIni);
 
             var (tracks, albums) = await service.RefreshAsync(CancellationToken.None);
             var table = service.GetAlbumTable();
@@ -126,7 +126,7 @@ namespace MediaCenter.MCReporting.Tests
             var service = Service(mc);
 
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+            File.WriteAllText(service.IniPath, SettingsTests.PlaylistIni);
 
             await service.RefreshAsync(CancellationToken.None);
             mc.AudioFiles.RemoveAt(1);
@@ -140,6 +140,65 @@ namespace MediaCenter.MCReporting.Tests
         public async Task Refresh_IncompleteSettings_Throws()
         {
             await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => Service().RefreshAsync(CancellationToken.None));
+        }
+
+
+        [TestMethod]
+        public async Task Refresh_WithoutColumnSources_LeavesMediaAndBorrowedOut_AndSplitsCopiesByFolder()
+        {
+            var mc = new FakeMcReadService()
+                .AddFile(1, "Artist", "Album", "1975", @"D:\Music\CD\Artist\Album\")
+                .AddFile(2, "Artist", "Album", "1975", @"D:\Music\Vinyl\Artist\Album\");
+            var service = Service(mc);
+
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+
+            var (_, albums) = await service.RefreshAsync(CancellationToken.None);
+            var table = service.GetAlbumTable();
+
+            Assert.AreEqual(2, albums, "Two copies of an album count as two, also without Media.");
+            Assert.AreEqual(string.Empty, table[0, 3]);
+            Assert.AreEqual(string.Empty, table[0, 4]);
+            Assert.AreEqual(string.Empty, table[0, 5]);
+            CollectionAssert.AreEqual(new[] { "Media", "Borrowed" }, service.GetUnusedColumns().ToArray());
+            Assert.IsFalse(service.ColumnSourcesChanged());
+        }
+
+
+        [TestMethod]
+        public async Task ColumnSourcesChanged_AfterTheIniChanges_UntilTheNextRefresh()
+        {
+            var mc = new FakeMcReadService()
+                .AddPlaylist(10, @"Organization\Source\CD", 1)
+                .AddPlaylist(20, @"Organization\Situation\Borrowed")
+                .AddFile(1, "Artist", "Album", "1975");
+            var service = Service(mc);
+
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(service.IniPath, SettingsTests.PlaylistIni);
+            await service.RefreshAsync(CancellationToken.None);
+
+            Assert.AreEqual(0, service.GetUnusedColumns().Count);
+            Assert.IsFalse(service.ColumnSourcesChanged());
+
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+
+            Assert.IsTrue(service.ColumnSourcesChanged());
+            Assert.AreEqual(0, service.GetUnusedColumns().Count, "The columns follow the data until the next refresh.");
+
+            await service.RefreshAsync(CancellationToken.None);
+
+            Assert.IsFalse(service.ColumnSourcesChanged());
+            Assert.AreEqual(2, service.GetUnusedColumns().Count);
+        }
+
+
+        [TestMethod]
+        public void GetUnusedColumns_NoDatabase_IsEmpty()
+        {
+            Assert.AreEqual(0, Service().GetUnusedColumns().Count);
+            Assert.IsFalse(Service().ColumnSourcesChanged());
         }
 
     }
