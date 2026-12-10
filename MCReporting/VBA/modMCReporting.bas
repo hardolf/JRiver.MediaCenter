@@ -45,11 +45,13 @@ Public Function StartUp() As Boolean
 End Function
 
 
-' The Refresh Data button: Media Center -> database -> sheets.
+' The Refresh Data buttons on Start and Albums: Media Center -> database -> sheets.
 Public Sub RefreshData()
-    Dim msg As String
+    Dim msg As String, origin As Object
 
     If Not LoadAddIn() Then Exit Sub
+
+    Set origin = ActiveSheet ' The sheet whose button was clicked
 
     Application.Cursor = xlWait
     Application.StatusBar = "Reading JRiver Media Center..."
@@ -60,8 +62,68 @@ Finally:
     Application.StatusBar = False
     Application.Cursor = xlDefault
     If Err.Number <> 0 Then msg = ERROR_PREFIX & Err.Description
-    ThisWorkbook.Worksheets(SHEET_START).Activate ' The result is shown on Start, which stays selected
+    origin.Activate ' Stay where the button was clicked; every sheet's status line shows the result
     MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
+End Sub
+
+
+' The Print Complete button: Start, Albums and Summary in their tab order, as one print job.
+Public Sub PrintComplete()
+    PrintReport False
+End Sub
+
+
+' The Print Pretty button: the same without the Issues column and the red marking.
+Public Sub PrintPretty()
+    PrintReport True
+End Sub
+
+
+' Shows the classic Print Preview of the three sheets, grouped so the page numbers run on across them.
+' It waits until the preview closes, which the File > Print page does not, so a pretty print can hide
+' Issues and the red marking and always put them back, also on cancel or error.
+Private Sub PrintReport(ByVal pretty As Boolean)
+    Dim lo As ListObject, ws As Worksheet, sheetNames() As String, n As Long
+    Dim errNumber As Long, errDescription As String
+
+    Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
+    For Each ws In ThisWorkbook.Worksheets
+        Select Case ws.Name
+            Case SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY
+                ReDim Preserve sheetNames(n)
+                sheetNames(n) = ws.Name
+                n = n + 1
+        End Select
+    Next ws
+
+    On Error GoTo Finally
+    If pretty Then
+        m_Step = "hiding the Issues column"
+        SetProtection False
+        lo.ListColumns("Issues").Range.EntireColumn.Hidden = True
+        If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.FormatConditions.Delete
+    End If
+    m_Step = "printing"
+    ThisWorkbook.Worksheets(sheetNames).Select
+    ActiveWindow.SelectedSheets.PrintPreview
+Finally:
+    ' Saved first, since On Error Resume Next clears it
+    errNumber = Err.Number: errDescription = Err.Description
+    On Error Resume Next
+    ' Albums is put back while it is the active sheet, then Start is shown: changing Albums behind
+    ' Start made Excel draw Albums' button on Start and leave out Start's own buttons
+    Application.ScreenUpdating = False
+    ThisWorkbook.Worksheets(SHEET_ALBUMS).Select ' Also ungroups the sheets
+    If pretty Then
+        SetProtection False
+        lo.ListColumns("Issues").Range.EntireColumn.Hidden = False
+        AddRedMarking lo
+        SetProtection True
+    End If
+    ThisWorkbook.Worksheets(SHEET_START).Select
+    Application.ScreenUpdating = True
+    On Error GoTo 0
+    If errNumber <> 0 Then MsgBox ERROR_PREFIX & errDescription & vbNewLine & vbNewLine & "(While " & m_Step & ".)", vbCritical, ADDIN_NAME
 End Sub
 
 
@@ -97,15 +159,7 @@ Public Sub FillData()
         lo.DataBodyRange.NumberFormat = "@"
         m_Step = "writing the albums"
         lo.DataBodyRange.Value = data
-        ' Rows with consistency problems are red. Re-added on every fill, since emptying the table removes it.
-        m_Step = "adding the red marking"
-        With lo.DataBodyRange
-            .FormatConditions.Delete
-            With .FormatConditions.Add(Type:=xlExpression, Formula1:="=$F" & .Row & "<>""""")
-                .Interior.Color = RGB(255, 199, 206)
-                .Font.Color = RGB(156, 0, 6)
-            End With
-        End With
+        m_Step = "adding the red marking": AddRedMarking lo
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
         status = "Data from Media Center, read " & refreshed
     ElseIf Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then
@@ -120,16 +174,9 @@ Public Sub FillData()
     For Each prefix In Array("", SHEET_START, SHEET_SUMMARY)
         SetDataName "data_" & prefix & "OwnerName", owner
         SetDataName "data_" & prefix & "Status", status
+        FormatStatusRow "data_" & prefix & "Status"
     Next prefix
-    If IsArray(data) Then
-        SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
-        ' Two lines; a merged cell cannot auto-fit its height, so it is set here
-        With ThisWorkbook.Names("data_Status").RefersToRange
-            .MergeArea.WrapText = True
-            .MergeArea.VerticalAlignment = xlTop
-            .EntireRow.RowHeight = 2 * ws.StandardHeight + 2
-        End With
-    End If
+    If IsArray(data) Then SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
 
     m_Step = "filling the Summary sheet"
     FillSummary
@@ -200,6 +247,21 @@ Private Sub EmptyData()
             End If
         End If
     Next nm
+End Sub
+
+
+' Rows with consistency problems are red. Re-added on every fill, since emptying the table removes it,
+' and after a pretty print, which takes it off.
+Private Sub AddRedMarking(ByVal lo As ListObject)
+    If lo.DataBodyRange Is Nothing Then Exit Sub
+
+    With lo.DataBodyRange
+        .FormatConditions.Delete
+        With .FormatConditions.Add(Type:=xlExpression, Formula1:="=$F" & .Row & "<>""""")
+            .Interior.Color = RGB(255, 199, 206)
+            .Font.Color = RGB(156, 0, 6)
+        End With
+    End With
 End Sub
 
 
@@ -414,7 +476,8 @@ End Sub
 
 ' Creates the sheets, table, names, button and page setup if they are missing. Formatting only, no data.
 Private Sub EnsureLayout()
-    Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, btn As Object, co As ChartObject
+    Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, co As ChartObject
+    Dim btn As Object, btnPrint As Object, btnPretty As Object, created As Boolean
 
     ' Albums
     Set ws = GetOrAddSheet(SHEET_ALBUMS)
@@ -435,10 +498,12 @@ Private Sub EnsureLayout()
         ws.Columns("E").HorizontalAlignment = xlCenter
     End If
 
-    ' The Refresh Data button lives on Start; remove the one earlier versions put here
-    For i = ws.Buttons.Count To 1 Step -1
-        If ws.Buttons(i).OnAction Like "*RefreshData" Then ws.Buttons(i).Delete
-    Next i
+    ' A Refresh Data button of its own in G1, beside the frozen heading rows and outside the table
+    Set btn = EnsureButton(ws, "Refresh Data", "RefreshData", created)
+    If created Then
+        btn.Left = ws.Range("G1").Left
+        btn.Top = ws.Range("G1").Top
+    End If
     SetPageSetup ws, "$1:$" & HEADER_ROW
 
     ' Summary
@@ -461,18 +526,13 @@ Private Sub EnsureLayout()
     End If
     SetPageSetup ws, "$1:$" & HEADER_ROW
 
-    ' Start: the first sheet, with the Refresh Data button and the chart below it
+    ' Start: the first sheet, with the Refresh Data and print buttons and the chart below them
     Set ws = GetOrAddSheet(SHEET_START)
     If ws.Index <> 1 Then ws.Move Before:=ThisWorkbook.Worksheets(1)
     ws.Unprotect
     EnsureHeading ws, SHEET_START
-    If ws.Buttons.Count = 0 Then
-        Set btn = ws.Buttons.Add(0, 0, 110, 28)
-        btn.Caption = "Refresh Data"
-        btn.OnAction = "RefreshData"
-        btn.PrintObject = False
-    End If
-    Set btn = ws.Buttons(1)
+    SetPageSetup ws, ""
+    Set btn = EnsureButton(ws, "Refresh Data", "RefreshData", created)
     On Error Resume Next
     Set co = ws.ChartObjects(CHART_MEDIA)
     On Error GoTo 0
@@ -488,7 +548,40 @@ Private Sub EnsureLayout()
         co.Left = btn.Left
         co.Top = btn.Top + btn.Height + 12
     End If
+    ' The print buttons always in the same row as Refresh Data, to its right
+    Set btnPrint = EnsureButton(ws, "Print Complete", "PrintComplete", created)
+    btnPrint.Left = btn.Left + btn.Width + 8
+    btnPrint.Top = btn.Top
+    Set btnPretty = EnsureButton(ws, "Print Pretty", "PrintPretty", created)
+    btnPretty.Left = btnPrint.Left + btnPrint.Width + 8
+    btnPretty.Top = btn.Top
 End Sub
+
+
+' Returns the sheet's button that runs the macro, adding it if missing; created tells which.
+' Added buttons are not printed. Every button moves with the cells, so a heading row that grows
+' takes them all down together, but keeps its size.
+Private Function EnsureButton(ws As Worksheet, caption As String, macro As String, ByRef created As Boolean) As Object
+    Dim i As Long
+
+    created = False
+    For i = 1 To ws.Buttons.Count
+        If ws.Buttons(i).OnAction Like "*" & macro Then
+            Set EnsureButton = ws.Buttons(i)
+            EnsureButton.Placement = xlMove ' Earlier versions made them free-floating
+            Exit Function
+        End If
+    Next i
+
+    Set EnsureButton = ws.Buttons.Add(0, 0, 110, 28)
+    With EnsureButton
+        .Caption = caption
+        .OnAction = macro
+        .PrintObject = False
+        .Placement = xlMove
+    End With
+    created = True
+End Function
 
 
 ' The three heading rows every sheet has: the title, the owner's name, and the status line.
@@ -609,6 +702,24 @@ Private Sub AddNameIfMissing(nameText As String, refersTo As String)
     Set nm = ThisWorkbook.Names(nameText)
     On Error GoTo 0
     If nm Is Nothing Then ThisWorkbook.Names.Add Name:=nameText, RefersTo:=refersTo
+End Sub
+
+
+' The status line is centred in a row four lines high, for air above and below; Albums' has two
+' lines of text. A merged cell cannot auto-fit its height, so it is set here. Skips a missing name.
+Private Sub FormatStatusRow(nameText As String)
+    Dim rng As Range
+
+    On Error Resume Next
+    Set rng = ThisWorkbook.Names(nameText).RefersToRange
+    On Error GoTo 0
+    If rng Is Nothing Then Exit Sub
+
+    With rng.MergeArea
+        .WrapText = True
+        .VerticalAlignment = xlCenter
+    End With
+    rng.EntireRow.RowHeight = 4 * rng.Worksheet.StandardHeight + 2
 End Sub
 
 

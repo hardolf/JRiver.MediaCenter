@@ -109,8 +109,11 @@ which is public: anyone must be able to download and use it.
 
 Agreed 2026-12-08.
 
-- The first sheet, and the one shown whenever the workbook opens and after `Refresh Data`. It
-  holds the `Refresh Data` button with a pie chart below it; the result of a refresh is shown here.
+- The first sheet, and the one shown whenever the workbook opens. It holds the `Refresh Data`,
+  `Print Complete` and `Print Pretty` buttons in one row, with a pie chart below them.
+- `Albums` has its own `Refresh Data` button in `G1`, beside the frozen heading rows (agreed
+  2026-12-10). A refresh stays on the sheet whose button was clicked; the status line on every
+  sheet shows the result.
 - All three sheets share the same three heading rows: the title, the owner's name, and a status
   line with the time of the last refresh. Rows 2 and 3 are `data_*` names. Only `Albums` adds a
   second status line explaining that a double-click on a heading sorts.
@@ -172,8 +175,14 @@ Agreed 2026-12-08.
     total, always for the whole collection, whatever the filter on `Albums` shows (agreed
     2026-12-08). Printed after `Albums` in the same job; the page numbers run on across both
     sheets (checked in Print Preview 2026-12-08).
+  - Two buttons on `Start` print all three sheets in their tab order, as one job, through
+    Excel's classic Print Preview (agreed 2026-12-10). The `File > Print` page cannot be used:
+    VBA does not wait for it, so a pretty print would be undone before it was printed.
+    - `Print Complete`: everything.
+    - `Print Pretty`: without the `Issues` column and the red marking, which come back
+      afterwards, also on cancel.
 - **Layout from code:** `EnsureLayout` in the VBA creates the sheets, the table `tblAlbums`, the
-  `data_*` names, the `Refresh Data` button and the page setup when they are missing. The
+  `data_*` names, the buttons and the page setup when they are missing. The
   workbook in git therefore holds formatting only.
 
 ## Phase 2 - prices (sketch)

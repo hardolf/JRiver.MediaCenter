@@ -41,7 +41,9 @@ workbook. Fill it in, save it, and open the workbook again.
 ## Using it
 
 - The workbook opens on `Start`, which shows a pie chart of the albums per media.
-- `Refresh Data` on `Start` reads Media Center into a local database, `Documents\MCReporting\MCReporting.db`.
+- `Refresh Data` on `Start` or `Albums` reads Media Center into a local database, `Documents\MCReporting\MCReporting.db`.
+- `Print Complete` on `Start` prints all three sheets as one job; `Print Pretty` does the same
+  without the `Issues` column and the red marking.
   This takes a little while.
 - Opening the workbook fills the sheets from that database, without contacting Media Center.
 - Filter with the buttons in the table headings. To sort, **double-click a heading**; double-click
