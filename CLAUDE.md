@@ -31,6 +31,9 @@
   MSBuild.exe LyricsFinder.sln -nologo -v:m -m -t:Build -p:Configuration=Debug -p:OutputPath=<scratchpad>\compilecheck\ -p:PreBuildEvent= -p:PostBuildEvent= -p:RegisterForComInterop=false
   ```
 
+  The same command with `MCReporting.sln` in place of `LyricsFinder.sln` is pre-approved too
+  (added 2026-12-10). Its own projects are SDK-style; the solution name is the only thing to change.
+
   Every switch is load-bearing, so run it verbatim and change nothing:
   - `OutputPath` into the scratchpad keeps `Build\`, `Output\` and `Release\` untouched, and
     neutralises the `del /s /q "$(TargetDir)*.*"` pre-build events because TargetDir derives from it.
