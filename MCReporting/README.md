@@ -61,7 +61,8 @@ workbook. Fill it in, save it, and open the workbook again.
 
 - Build `MCReporting.sln` in the repository root. The add-ins land in
   `MCReporting\MCReporting.AddIn\bin\<Configuration>\net48\publish\`, where the workbook finds
-  them during development.
+  them during development. When both Debug and Release exist, it loads the newer one. Excel
+  keeps an add-in loaded until it closes, so restart Excel after a rebuild.
 - The VBA code lives in `MCReporting\VBA\`: import `modMCReporting.bas`, and paste
   `ThisWorkbook.doccls` into the `ThisWorkbook` module.
 - Enable the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It rejects

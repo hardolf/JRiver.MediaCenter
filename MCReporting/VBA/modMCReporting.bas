@@ -487,7 +487,7 @@ End Sub
 
 
 Private Function LoadAddIn() As Boolean
-    Dim candidates As Variant, path As Variant, file As String
+    Dim candidates As Variant, path As Variant, file As String, release As String, debugBuild As String
 
     If m_AddInLoaded Then LoadAddIn = True: Exit Function
 
@@ -497,10 +497,15 @@ Private Function LoadAddIn() As Boolean
     file = ADDIN_NAME & ".xll"
 #End If
 
-    ' Next to the workbook when installed; the build output when developing
-    candidates = Array(ThisWorkbook.Path, _
-        ThisWorkbook.Path & "\MCReporting.AddIn\bin\Release\net48\publish", _
-        ThisWorkbook.Path & "\MCReporting.AddIn\bin\Debug\net48\publish")
+    ' Next to the workbook when installed; else the newest build output when developing, so an old
+    ' Release build left over from packaging never hides a fresh Debug build, or the other way round
+    release = ThisWorkbook.Path & "\MCReporting.AddIn\bin\Release\net48\publish"
+    debugBuild = ThisWorkbook.Path & "\MCReporting.AddIn\bin\Debug\net48\publish"
+    If FileTime(debugBuild & "\" & file) > FileTime(release & "\" & file) Then
+        candidates = Array(ThisWorkbook.Path, debugBuild, release)
+    Else
+        candidates = Array(ThisWorkbook.Path, release, debugBuild)
+    End If
 
     For Each path In candidates
         If Len(Dir$(path & "\" & file)) > 0 Then
@@ -514,6 +519,12 @@ Private Function LoadAddIn() As Boolean
 
     MsgBox "The MCReporting add-in (" & file & ") could not be loaded." & vbNewLine & vbNewLine _
         & "It must be in the same folder as this workbook:" & vbNewLine & ThisWorkbook.Path, vbCritical, ADDIN_NAME
+End Function
+
+
+' The file's last write time, or 0 if it does not exist.
+Private Function FileTime(ByVal file As String) As Date
+    If Len(Dir$(file)) > 0 Then FileTime = FileDateTime(file)
 End Function
 
 
