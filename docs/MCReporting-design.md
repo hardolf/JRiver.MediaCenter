@@ -155,6 +155,9 @@ Agreed 2026-12-08.
   More checks will be added as they turn up.
 - Video is out of scope for now. The library holds only music, and all of it is ripped.
 - Filtering and sorting come from an Excel Table.
+  - Excel deletes and writes only the visible rows of a filtered table. Emptying and filling
+    therefore lift the filter, keep its criteria, and put them back afterwards, so a filter
+    survives Refresh Data and a save (found 2026-12-10, when a filter made rows go missing).
 - **The data cells are locked:** the user can select and click, nothing else. Sheet protection
   with `UserInterfaceOnly:=True` lets VBA write while the user cannot. Selection must stay
   allowed, because the sheet synchronisation in phase 2 depends on it.

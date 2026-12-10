@@ -68,7 +68,7 @@ End Sub
 ' Database and INI file -> sheets. Leaves the workbook marked as unchanged.
 Public Sub FillData()
     Dim ws As Worksheet, lo As ListObject, data As Variant, refreshed As String, rows As Long
-    Dim owner As String, status As String, prefix As Variant
+    Dim owner As String, status As String, prefix As Variant, filters As Collection
 
     If Not LayoutExists() Then Exit Sub ' Not started yet, e.g. saved right after importing this module
     If Not LoadAddIn() Then Exit Sub
@@ -78,6 +78,8 @@ Public Sub FillData()
     Application.ScreenUpdating = False
     On Error GoTo Finally
     m_Step = "unprotecting the sheets": SetProtection False
+    ' Lifted until the new rows are written: Excel writes only the visible rows of a filtered table
+    m_Step = "lifting the filter": Set filters = LiftFilters(lo)
     EmptyData
 
     m_Step = "filling the owner's name"
@@ -104,9 +106,6 @@ Public Sub FillData()
                 .Font.Color = RGB(156, 0, 6)
             End With
         End With
-        ' The user's filter criteria survive the emptying, but only apply to the new rows when re-applied
-        m_Step = "re-applying the filter"
-        If Not lo.AutoFilter Is Nothing Then lo.AutoFilter.ApplyFilter
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
         status = "Data from Media Center, read " & refreshed
     ElseIf Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then
@@ -114,6 +113,7 @@ Public Sub FillData()
     Else
         status = "No data yet. Click Refresh Data."
     End If
+    m_Step = "re-applying the filter": RestoreFilters lo, filters
 
     ' The same heading on every sheet; only Albums gets the sorting hint as a second line
     m_Step = "filling the headings"
@@ -168,14 +168,18 @@ End Sub
 
 ' The emptying itself. The caller unprotects the sheets first and protects them again after.
 Private Sub EmptyData()
-    Dim lo As ListObject, nm As Name, rng As Range, cell As Range
+    Dim lo As ListObject, nm As Name, rng As Range, cell As Range, filters As Collection
 
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
+    ' With a filter active, Excel deletes only the visible rows, and the hidden ones would be
+    ' saved with the file. The criteria go back on the empty table, so they survive a save.
+    m_Step = "lifting the filter": Set filters = LiftFilters(lo)
     m_Step = "emptying the table (sheet protected: " & lo.Parent.ProtectContents & ")"
-    ' Entire sheet rows: with a filter active, Excel can delete nothing less, and asks "Delete
+    ' Entire sheet rows: with filter buttons on, Excel can delete nothing less, and asks "Delete
     ' entire sheet row?" if told to delete only the table's cells. The rows below the header
-    ' belong to the table, so nothing may be placed beside it. The filter criteria survive.
+    ' belong to the table, so nothing may be placed beside it.
     If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.EntireRow.Delete
+    m_Step = "re-applying the filter": RestoreFilters lo, filters
     m_Step = "emptying the data_ cells"
 
     For Each nm In ThisWorkbook.Names
@@ -196,6 +200,55 @@ Private Sub EmptyData()
             End If
         End If
     Next nm
+End Sub
+
+
+' Saves the criteria of every filtered column and shows all rows. Excel deletes and writes only the
+' visible rows of a filtered range, so the table is emptied and filled with the filter lifted.
+' Each item is Array(field, Criteria1, Operator, Criteria2); Criteria1 is Empty if it cannot be saved.
+Private Function LiftFilters(ByVal lo As ListObject) As Collection
+    Dim saved As New Collection, i As Long, f As Excel.Filter, crit1 As Variant, crit2 As Variant
+
+    Set LiftFilters = saved
+    If lo.AutoFilter Is Nothing Then Exit Function
+
+    For i = 1 To lo.AutoFilter.Filters.Count
+        Set f = lo.AutoFilter.Filters(i)
+        If f.On Then
+            crit1 = Empty: crit2 = Empty
+            On Error Resume Next ' An icon criterion is an object that cannot be kept; crit1 stays Empty
+            If (f.Operator = xlFilterCellColor) Or (f.Operator = xlFilterFontColor) Then
+                crit1 = f.Criteria1.Color
+            Else
+                crit1 = f.Criteria1
+            End If
+            If (f.Operator = xlAnd) Or (f.Operator = xlOr) Then crit2 = f.Criteria2
+            On Error GoTo 0
+            saved.Add Array(i, crit1, f.Operator, crit2)
+        End If
+    Next i
+
+    If lo.AutoFilter.FilterMode Then lo.AutoFilter.ShowAllData
+End Function
+
+
+' Puts back the criteria saved by LiftFilters. A criterion Excel does not take back leaves its column unfiltered.
+Private Sub RestoreFilters(ByVal lo As ListObject, ByVal saved As Collection)
+    Dim s As Variant
+
+    If saved Is Nothing Then Exit Sub
+
+    For Each s In saved
+        If Not IsEmpty(s(1)) Then
+            On Error Resume Next
+            Select Case s(2)
+                Case 0: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1)
+                Case xlAnd, xlOr: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2), Criteria2:=s(3)
+                Case Else: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2)
+            End Select
+            On Error GoTo 0
+        End If
+    Next s
 End Sub
 
 
