@@ -144,12 +144,16 @@ Agreed 2026-12-08.
     without audio files never appears, so the `Media` filter and the summary only show media
     that have albums (agreed 2026-12-08).
   - Media is determined per file and then grouped.
-  - Files in no source playlist get `(none)`, so gaps in the tagging become visible.
+  - Files in no source playlist get `(none)`, and the row is flagged in `Issues`, so gaps in
+    the tagging become visible.
   - A file in several source playlists gets their names joined, such as `CD + Vinyl`, and the
     row is flagged in `Issues`. Such files exist.
 - **Borrowed** comes from membership of `Organization\Situation\Borrowed`. The column shows
   `✓` or an empty cell. Excel 2024 has no in-cell checkboxes.
-- **Consistency checks:** the row is marked red, and `Issues` says what is wrong, when:
+- **Consistency checks:** the workbook is also a quality check of the MC data. The row is
+  marked red, and `Issues` says what is wrong, when:
+  - the artist or the album is missing, or the files are in no source playlist (agreed
+    2026-12-10);
   - the tracks of an album disagree on Borrowed;
   - the year is missing on some tracks but not all, or a track has year `0`;
   - exactly one track has another year than the rest, among at least three dated tracks. A

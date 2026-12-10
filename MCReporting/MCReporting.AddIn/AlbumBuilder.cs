@@ -76,6 +76,16 @@ namespace MediaCenter.MCReporting
             var issues = new List<string>();
             var borrowedCount = tracks.Count(t => t.Borrowed);
 
+            // Gaps in the tagging; the report is also a check of the Media Center data
+            if (artist == None)
+                issues.Add("Artist missing");
+
+            if (album == None)
+                issues.Add("Album missing");
+
+            if (media == None)
+                issues.Add("In no source playlist");
+
             AddYearIssues(tracks, issues);
 
             if ((borrowedCount > 0) && (borrowedCount < tracks.Count))

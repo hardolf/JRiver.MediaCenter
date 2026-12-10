@@ -139,7 +139,7 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        public void Build_EmptyValues_BecomeNone()
+        public void Build_EmptyValues_BecomeNone_AndAreReported()
         {
             var row = AlbumBuilder.Build(new[] { Track(1, " ", "", "", AlbumBuilder.None) }).Single();
 
@@ -147,6 +147,7 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual(AlbumBuilder.None, row.Album);
             Assert.AreEqual(AlbumBuilder.None, row.Media);
             Assert.AreEqual(string.Empty, row.Year);
+            Assert.AreEqual("Artist missing; Album missing; In no source playlist", row.Issues);
         }
 
 
