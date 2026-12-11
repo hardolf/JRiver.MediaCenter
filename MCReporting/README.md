@@ -11,7 +11,8 @@ filter, sort and print. It only reads from Media Center and never changes anythi
 2. It installs `MCReporting.xlsm`, the add-ins `MCReporting.xll` and `MCReporting64.xll`, this
    README and the release notes into `Documents\MCReporting\`, and adds MCReporting to the Start
    menu.
-3. Open `MCReporting.xlsm` and click `Enable Content` in the yellow bar, so its macros can run.
+3. Open `MCReporting.xlsm` - leave `Open MCReporting` ticked on the installer's last page, or use
+   the Start menu - and click `Enable Content` in the yellow bar, so its macros can run.
 
 Excel asks again after each new installation, as the workbook is then a new file. To stop the
 question, you can make the folder a trusted location yourself: in Excel, `File > Options >
@@ -20,9 +21,21 @@ Trust Center > Trust Center Settings... > Trusted Locations > Add new location..
 do this if you keep nothing else there.
 
 Installing a new version keeps your old workbook as `MCReporting.<date>.xlsm`, so changes you
-made to it are not lost. Close Excel before installing. Uninstalling, in `Settings > Apps >
-Installed apps`, removes the workbook, the kept copies and the add-ins, but leaves the settings
-file and the database.
+made to it are not lost. Close Excel before installing.
+
+Some security programs, such as Norton's Ransomware Protection, do not let the installer change a
+workbook in Documents. The installer then leaves your old `MCReporting.xlsm` as it is and installs
+the new one beside it as `MCReporting <version>.xlsm`, which its last page tells you. In
+`Documents\MCReporting`, rename or delete the old `MCReporting.xlsm`, then rename the new one to
+`MCReporting.xlsm`; the Start menu opens that name.
+
+Norton may show "We've just protected your file" during an upgrade, as the installer tries to
+replace your workbook `MCReporting.xlsm`. Choose `Keep blocking`: the installer then puts the new
+workbook beside the old one, as described above.
+
+Uninstalling, in `Settings > Apps > Installed apps`, removes the workbook, the kept copies and the
+add-ins, but leaves the settings file and the database. Such security programs may make it leave
+the workbooks too; delete them yourself.
 
 ## Settings
 

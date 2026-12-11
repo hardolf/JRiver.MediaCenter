@@ -268,6 +268,17 @@ Agreed 2026-12-09.
     hard-coded `%USERPROFILE%\Documents` would split the files over two folders.
   - **An update never overwrites the user's workbook**: the old one is renamed
     `MCReporting.<date>.xlsm` before the new one is installed, so the user's own changes survive.
+    Added 2026-12-11 for 1.1.0: security software such as Norton's Ransomware Protection forbids an
+    unknown program, signed or not, to rename, overwrite or delete an existing `.xlsm` in Documents,
+    though it may create a new one (`.xll` files are not protected). The installer then leaves the
+    old workbook alone, writes the new one beside it as `MCReporting <version>.xlsm` and tells the
+    user on its last page to rename them. Excel holding the file is told apart by its Windows error
+    (sharing violation) and still asks the user to close Excel.
+  - **The workbook's VBA project is signed too** (decided 2026-12-11, from 1.1.0), on a staged copy
+    in `Installation\Output\Staging`, so the committed workbook stays unsigned. It does not remove
+    the Enable Content bar, but lets a user trust the publisher once for all later versions, and
+    satisfies a "signed macros only" policy. `signtool` signs it through Microsoft's Office SIP
+    (`msosipx.dll`), three times for the legacy, agile and V3 signatures.
 - Releases wait for the Certum code-signing certificate, which signs the installer and the `.xll`
   files. Until then the Inno script can be built and tested unsigned.
 - `MCReporting\README.md` sits next to the workbook. It covers installing, the INI file and its

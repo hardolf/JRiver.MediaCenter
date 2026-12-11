@@ -28,6 +28,12 @@ section Distribution.
 
 2. Build and sign (manual)
 --------------------------
+Once per PC: signing the workbook's VBA project needs Microsoft's Office Subject Interface Packages
+(https://www.microsoft.com/download/details.aspx?id=56617, the x64 package to match the x64
+signtool). Extract it to D:\App\OfficeSIP\ and register the OOXML SIP in an elevated prompt:
+    regsvr32 "D:\App\OfficeSIP\msosipx.dll"
+vbe7.dll must stay next to it. It needs the VC++ 2010 and 2015+ x64 runtimes.
+
 2a. Start SimplySign Desktop if it is not running, right-click its tray icon and log in with the
     account e-mail address and a one-time code from "Generate code" in the SimplySign phone app.
     Signing itself asks for nothing more. The certificate then appears in the Windows certificate store.
@@ -37,18 +43,27 @@ section Distribution.
 
         BuildSetup.cmd <thumbprint>
 
-    It builds MCReporting.sln in Release and compiles Output\MCReportingSetup.exe, signing both add-ins,
-    the uninstaller and the setup program with an RFC 3161 timestamp. Without a thumbprint it builds
+    It builds MCReporting.sln in Release, copies the workbook to Output\Staging and signs its VBA
+    project there three times (legacy, agile and V3 signature), then compiles
+    Output\MCReportingSetup.exe, signing both add-ins, the uninstaller and the setup program; all
+    with an RFC 3161 timestamp. The committed workbook stays unsigned. Without a thumbprint it builds
     an unsigned setup, for testing.
+    Norton's Behavioral Protection may quarantine BuildSetup.cmd (IDP.Generic) for running signtool
+    on the workbook several times; the script then stops silently halfway. Restore it from Norton's
+    quarantine with an exclusion for its path.
 2d. Verify the signatures:
         signtool verify /pa /v Output\MCReportingSetup.exe
+        signtool verify /pa Output\Staging\MCReporting.xlsm
+    The workbook holds xl\vbaProjectSignature.bin, vbaProjectSignatureAgile.bin and
+    vbaProjectSignatureV3.bin; signtool verify checks the newest of them only.
 
 
 3. Smoke test
 -------------
 3a. Install from the signed setup: no UAC prompt, files in Documents\MCReporting, a Start menu entry.
 3b. Open the workbook from the Start menu: macros run without an "Unblock" step, the add-in loads,
-    and Refresh Data reads Media Center.
+    and Refresh Data reads Media Center. In the VBA editor, Tools > Digital Signature... shows the
+    certificate.
 3c. Install again over it: the old workbook is kept as MCReporting.<date>.xlsm. With Excel open,
     the setup must ask you to close it.
 3d. Uninstall in Settings > Apps > Installed apps: the workbook, the kept MCReporting.<date>.xlsm
