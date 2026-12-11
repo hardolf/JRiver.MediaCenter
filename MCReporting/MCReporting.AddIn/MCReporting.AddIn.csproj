@@ -8,7 +8,7 @@
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <!-- The single source of MCReporting's version: the SDK derives AssemblyVersion and FileVersion
          from it, and the installer reads it from the built DLL. -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>MCReporting</Product>
     <Copyright>Copyright © Hardolf 2026</Copyright>
     <Description>JRiver Media Center reporting add-in for Excel.</Description>

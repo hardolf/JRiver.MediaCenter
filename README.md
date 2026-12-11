@@ -12,7 +12,7 @@ Development environment: Microsoft Visual Studio, C#, .NET Framework 4.8.
 Product            | Solution             | Folder                                       | Downloads                                                                     | Release notes
 -------------------|----------------------|----------------------------------------------|-------------------------------------------------------------------------------|-------------------------------------------------------------------------------
 LyricsFinder       | `LyricsFinder.sln`   | [LyricsFinder](LyricsFinder)                 | [JRiver.MediaCenter-LyricsFinder](https://github.com/hardolf/JRiver.MediaCenter-LyricsFinder/releases) | [ReleaseNotes.html](LyricsFinder/ReleaseNotes.html)
-MCReporting        | `MCReporting.sln`    | [MCReporting](MCReporting)                   | Not released yet                                                              | [ReleaseNotes.html](MCReporting/ReleaseNotes.html)
+MCReporting        | `MCReporting.sln`    | [MCReporting](MCReporting)                   | [JRiver.MediaCenter-MCReporting](https://github.com/hardolf/JRiver.MediaCenter-MCReporting/releases) | [ReleaseNotes.html](MCReporting/ReleaseNotes.html)
 CoverDetailsLyrics | `Visualizations.sln` | [Visualizations/Track info/CoverDetailsLyrics](Visualizations/Track%20info/CoverDetailsLyrics) | The folder itself                                                             | [ReleaseNotes.html](Visualizations/Track%20info/CoverDetailsLyrics/ReleaseNotes.html)
 
 - **LyricsFinder** finds lyrics in public lyric services for the songs in Media Center's Playing

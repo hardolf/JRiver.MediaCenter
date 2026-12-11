@@ -66,12 +66,14 @@ section Distribution.
 5a. First release only: create the release repository on GitHub (SHA-1, public, Issues and Wiki off;
     see docs\MCReporting-design.md) with a README linking back to the source.
 5b. Tag the source in JRiver.MediaCenter as "mcreporting-v<version>", so it does not collide with
-    LyricsFinder's v<version> tags:
-        git tag mcreporting-v<version>
+    LyricsFinder's v<version> tags. Make it an annotated tag, which records who tagged it and when:
+        git tag -a mcreporting-v<version> <commit> -m "MCReporting <version>"
         git push origin mcreporting-v<version>
-5c. Create the release "MCReporting v<version>" in the release repository, tag "v<version>":
-        gh release create v<version> --repo hardolf/JRiver.MediaCenter-MCReporting ^
-            --title "MCReporting v<version>" --notes "<summary>" ^
+5c. Create the release "MCReporting v<version>" in the release repository, tag "v<version>" on its
+    main branch. Write the release text to a Markdown file first: the "Changes" lines from
+    ReleaseNotes.html, the download line, the setup's SHA-256 and the source tag from 5b.
+        gh release create v<version> --repo hardolf/JRiver.MediaCenter-MCReporting --target main ^
+            --title "MCReporting v<version>" --notes-file "<release text>.md" ^
             "MCReporting\Installation\Output\MCReportingSetup.exe" ^
             "MCReporting\ReleaseNotes.html"
     The tag and the release are public at once.
