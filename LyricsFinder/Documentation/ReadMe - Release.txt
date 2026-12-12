@@ -26,6 +26,10 @@ Prerequisites
 1c. LyricsFinder\ReleaseNotes.html, in the block of the new version:
     - Replace "Not released yet" with the release month and year.
     - Check the intro text and the "Known issues" list.
+    - Keep the Norton line from 5f under "Known issues" unless it is known to be no longer needed.
+      The release notes are packed into the zip files, so a change after step 2 means building and
+      signing again.
+1d. Commit and push these changes: the tag in 7a must point to the commit that was built.
 
 
 2. Release build
@@ -93,7 +97,7 @@ Prerequisites
 5e. 32-bit Media Center installation is not tested (the release notes say so).
 5f. Run the smoke test with the security software switched on. If Setup shows "You must be logged in
     as an administrator" before the UAC prompt (seen with Norton 360 on unknown, newly built files),
-    add this line under "Known issues" in LyricsFinder\ReleaseNotes.html:
+    this line must be under "Known issues" in LyricsFinder\ReleaseNotes.html (see 1c):
         With some security products, such as Norton 360, Setup may show "You must be logged in as an
         administrator" before the UAC prompt; click OK and installation continues.
     Background: Norton CyberCapture runs unknown, newly created programs in its analysis environment
@@ -120,16 +124,19 @@ From v1.4.0, LyricsFinder is released in its own repository, hardolf/JRiver.Medi
 the source stays in hardolf/JRiver.MediaCenter. Never publish any other release in JRiver.MediaCenter:
 LyricsFinder 1.3.x asks its releases/latest for updates.
 7a. The tag must be "v<version>", e.g. v1.4.0. Installation\Program.cs builds download URLs from it,
-    and the update check reads the version from it. Tag the source in JRiver.MediaCenter:
-        git tag v<version>
+    and the update check reads the version from it. Tag the source in JRiver.MediaCenter on the
+    commit from 1d. Make it an annotated tag, which records who tagged it and when:
+        git tag -a v<version> <commit> -m "LyricsFinder <version>"
         git push origin v<version>
-7b. Create the release "LyricsFinder v<version>" in the release repository, with these three assets:
+7b. Create the release "LyricsFinder v<version>" in the release repository, tag "v<version>" on its
+    main branch, with these three assets:
         LyricsFinder\Installation\Release\Setup.<version>.zip
         LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip
         LyricsFinder\ReleaseNotes.html
-    e.g.:
-        gh release create v<version> --repo hardolf/JRiver.MediaCenter-LyricsFinder ^
-            --title "LyricsFinder v<version>" --notes "<summary>" ^
+    Write the release text to a Markdown file first: the "Changes" lines from ReleaseNotes.html, the
+    SHA-256 of both zip files and the source tag from 7a. e.g.:
+        gh release create v<version> --repo hardolf/JRiver.MediaCenter-LyricsFinder --target main ^
+            --title "LyricsFinder v<version>" --notes-file "<release text>.md" ^
             "LyricsFinder\Installation\Release\Setup.<version>.zip" ^
             "LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip" ^
             "LyricsFinder\ReleaseNotes.html"
