@@ -145,6 +145,15 @@ namespace MediaCenter.LyricsFinder.Model
         [XmlIgnore]
         public static List<Type> XmlKnownTypes { get; } = new List<Type>();
 
+        /// <summary>
+        /// Gets the lyric service types that <see cref="Load"/> left out of the data file, because this version does not include them.
+        /// </summary>
+        /// <value>
+        /// The <c>xsi:type</c> names, e.g. "ApiseedsService"; empty if none.
+        /// </value>
+        [XmlIgnore]
+        public IList<string> RemovedLyricServiceTypes { get; private set; } = new List<string>();
+
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LyricsFinderDataType"/> class.
@@ -255,19 +264,31 @@ namespace MediaCenter.LyricsFinder.Model
         /// </summary>
         /// <param name="xmlFilePath">The full XML file path.</param>
         /// <returns></returns>
+        /// <exception cref="FileNotFoundException">The data file does not exist.</exception>
+        /// <remarks>
+        /// Lyric services that this version does not include, e.g. Apiseeds that 1.3.x still added, are left out,
+        /// as the serializer cannot read the whole file otherwise; see <see cref="RemovedLyricServiceTypes"/>.
+        /// </remarks>
         public static LyricsFinderDataType Load(string xmlFilePath)
         {
             xmlFilePath = SharedComponents.Utility.ExpandPath(xmlFilePath);
 
+            if (!File.Exists(xmlFilePath))
+                throw new FileNotFoundException($"File not found: \"{xmlFilePath}\"", xmlFilePath);
+
+            string xml;
+            using (var reader = new StreamReader(xmlFilePath, true))
+                xml = reader.ReadToEnd();
+
             // Conversion from v1.1 to v1.2
-            var dict = new Dictionary<string, string>
-            {
-                { "<Service ", "<LyricService " },
-                { "</Service>", "</LyricService>" }
-            };
+            xml = xml.Replace("<Service ", "<LyricService ").Replace("</Service>", "</LyricService>");
 
-            var ret = Serialize.XmlDeserializeFromFile<LyricsFinderDataType>(xmlFilePath, OnUnknownElement, dict, XmlKnownTypes.ToArray());
+            var knownTypeNames = XmlKnownTypes.Select(t => t.Name);
+            xml = xml.RemoveElementsOfUnknownXsiType("LyricService", knownTypeNames, out var removedTypeNames);
 
+            var ret = Serialize.XmlDeserializeFromString<LyricsFinderDataType>(xml, OnUnknownElement, null, XmlKnownTypes.ToArray());
+
+            ret.RemovedLyricServiceTypes = removedTypeNames;
             ret.DataFilePath = xmlFilePath;
             ret.InitialXml = Serialize.XmlSerializeToString(ret, XmlKnownTypes.ToArray());
 

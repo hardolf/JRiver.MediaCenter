@@ -470,6 +470,15 @@ namespace MediaCenter.LyricsFinder
 
                     // Before the save at the end of this method can overwrite it
                     await LyricsFinderData.BackupAsync();
+
+                    if (LyricsFinderData.RemovedLyricServiceTypes.Count > 0)
+                    {
+                        await Logging.LogAsync(_progressPercentage, "Removed lyric services that this version does not include: "
+                            + string.Join(", ", LyricsFinderData.RemovedLyricServiceTypes) + ".");
+
+                        // Keep the file as it was, as the next save leaves those services out
+                        await LyricsFinderData.EnsureMigrationBackupAsync();
+                    }
                 }
                 catch (FileNotFoundException ex)
                 {
@@ -485,11 +494,11 @@ namespace MediaCenter.LyricsFinder
                     LyricsFinderData = new LyricsFinderDataType(dataFile);
 
                     var result = MessageBox.Show(this, $"LyricsFinder data file " + Constants.NewLine
-                        + "\"{dataFile}\"" + Constants.NewLine
+                        + $"\"{dataFile}\"" + Constants.NewLine
                         + "was found but could not be loaded, error: " + Constants.NewLine
                         + $"\"{ex.Message}\"" + Constants.NewLine
                         + "Will you initialize and save a new set of services?",
-                        "LyricsFinder datafile not found", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+                        "LyricsFinder data file could not be loaded", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
 
                     if (result == DialogResult.Yes)
                     {

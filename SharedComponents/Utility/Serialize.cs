@@ -1,4 +1,4 @@
-﻿// Authors: Bent, with Claude Opus 5 (Anthropic)
+﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -269,6 +269,57 @@ namespace MediaCenter.SharedComponents
             }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Removes the elements with the specified name whose <c>xsi:type</c> attribute names a type that is not known.
+        /// </summary>
+        /// <param name="xml">The XML text.</param>
+        /// <param name="elementName">The local name of the elements to check, e.g. "LyricService".</param>
+        /// <param name="knownTypeNames">The type names that are kept, compared case-sensitively without namespace prefix.</param>
+        /// <param name="removedTypeNames">The <c>xsi:type</c> names of the removed elements, in document order; empty if none.</param>
+        /// <returns>
+        /// The XML text without the unknown elements, or <paramref name="xml"/> itself, unchanged, if nothing was removed.
+        /// </returns>
+        /// <remarks>
+        /// <see cref="XmlSerializer"/> fails on the whole document when an <c>xsi:type</c> names a type it does not know,
+        /// e.g. a lyric service that a later version no longer includes. Elements without an <c>xsi:type</c> attribute are kept.
+        /// </remarks>
+        /// <exception cref="ArgumentNullException">xml, elementName or knownTypeNames</exception>
+        /// <exception cref="XmlException">The XML text is not well-formed.</exception>
+        public static string RemoveElementsOfUnknownXsiType(this string xml, string elementName, IEnumerable<string> knownTypeNames, out IList<string> removedTypeNames)
+        {
+            if (xml.IsNullOrEmptyTrimmed()) throw new ArgumentNullException(nameof(xml));
+            if (elementName.IsNullOrEmptyTrimmed()) throw new ArgumentNullException(nameof(elementName));
+            if (knownTypeNames == null) throw new ArgumentNullException(nameof(knownTypeNames));
+
+            XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+            var known = new HashSet<string>(knownTypeNames, StringComparer.Ordinal);
+            var doc = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+            var unknownElements = doc.Descendants()
+                .Where(e => e.Name.LocalName == elementName)
+                .Select(e => new { Element = e, TypeName = e.Attribute(xsi + "type")?.Value })
+                .Where(x => x.TypeName != null && !known.Contains(x.TypeName.Substring(x.TypeName.IndexOf(':') + 1)))
+                .ToList();
+
+            removedTypeNames = unknownElements.Select(x => x.TypeName).ToList();
+
+            if (unknownElements.Count == 0)
+                return xml;
+
+            foreach (var x in unknownElements)
+            {
+                // Take the indentation before the element along, so no empty line is left behind
+                if (x.Element.PreviousNode is XText indentation && indentation.Value.IsNullOrEmptyTrimmed())
+                    indentation.Remove();
+
+                x.Element.Remove();
+            }
+
+            var declaration = doc.Declaration?.ToString() ?? string.Empty;
+
+            return declaration + doc.ToString(SaveOptions.DisableFormatting);
         }
 
 
