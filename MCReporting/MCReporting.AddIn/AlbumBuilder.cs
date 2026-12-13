@@ -35,6 +35,15 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the number of tracks.</summary>
         public int TrackCount { get; set; }
 
+        /// <summary>The separator inside <see cref="PriceKey"/>: a control character that never occurs in names.</summary>
+        public const char KeySeparator = '\u001F';
+
+        /// <summary>
+        /// Gets the key that ties the album to its prices: artist, album and media. Without the Media column, two
+        /// copies of an album share their prices, as they are the same album to a price site.
+        /// </summary>
+        public string PriceKey => string.Join(KeySeparator.ToString(), Artist, Album, Media);
+
     }
 
 

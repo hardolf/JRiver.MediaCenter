@@ -1,0 +1,350 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+
+namespace MediaCenter.MCReporting.Tests
+{
+
+    /// <summary>
+    /// Tests of <see cref="PriceReport"/>, <see cref="MasterData"/> and the price data of <see cref="ReportService"/>.
+    /// </summary>
+    [TestClass]
+    public class PriceReportTests
+    {
+
+        private static readonly CultureInfo _danish = CultureInfo.GetCultureInfo("da-DK");
+        private static readonly DateTime _now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+
+        private static readonly IReadOnlyDictionary<string, ExchangeRate> _rates = new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["EUR"] = new ExchangeRate { Id = "EUR", Name = "Euro", DkkPerUnit = 7.5m, RateDate = "2026-12-11" },
+            ["DKK"] = new ExchangeRate { Id = "DKK", Name = "Danish kroner", DkkPerUnit = 1m, RateDate = "2026-12-11" },
+        };
+
+        private string _folder;
+
+
+        [TestInitialize]
+        public void Initialize()
+        {
+            _folder = Path.Combine(Path.GetTempPath(), "MCReporting.Tests." + Guid.NewGuid().ToString("N"));
+        }
+
+
+        [TestCleanup]
+        public void Cleanup()
+        {
+            if (Directory.Exists(_folder))
+                Directory.Delete(_folder, true);
+        }
+
+
+        private static AlbumRow Album(string title, string media = "LP") => new AlbumRow { Artist = "Artist", Album = title, Media = media };
+
+
+        private static PriceMatch Match(AlbumRow album, string issue = "", string note = "")
+            => new PriceMatch { Id = PriceMatch.CreateId("Discogs", album.PriceKey), Site = "Discogs", AlbumKey = album.PriceKey, Url = "u/" + album.Album, Issue = issue, Note = note, CheckedUtc = _now };
+
+
+        private static PriceQuote Quote(AlbumRow album, decimal value, string currency = "EUR")
+            => new PriceQuote { Site = "Discogs", AlbumKey = album.PriceKey, ReleaseId = 1, Condition = "VG+", Value = value, Currency = currency, FetchedUtc = _now };
+
+
+        private static IReadOnlyDictionary<string, IReadOnlyDictionary<string, PriceMatch>> Matches(params PriceMatch[] matches)
+        {
+            return new Dictionary<string, IReadOnlyDictionary<string, PriceMatch>>
+            {
+                ["Discogs"] = matches.ToDictionary(m => m.AlbumKey),
+            };
+        }
+
+
+        /// <summary>A priced LP (100 - 1000 kr.), a priced CD (75 kr.), and an LP not found.</summary>
+        private static IReadOnlyList<AlbumPrices> Collection()
+        {
+            var lp = Album("Dark Side");
+            var cd = Album("Desire", "CD");
+            var missing = Album("Unknown");
+
+            return PriceReport.Build(new[] { lp, cd, missing },
+                Matches(Match(lp, note: "no release from 1965-1982, used others"), Match(cd), Match(missing, "no match")),
+                new[] { Quote(lp, 100m / 7.5m * 1m), Quote(lp, 1000m / 7.5m), Quote(lp, 5m, "SEK"), Quote(cd, 75m, "DKK") },
+                _rates);
+        }
+
+
+        [TestMethod]
+        public void Build_JoinsAlbumsMatchesAndPrices_InKroner()
+        {
+            var albums = Collection();
+
+            Assert.HasCount(3, albums);
+            Assert.HasCount(3, albums[0].Sites[0].Quotes);
+            Assert.HasCount(2, albums[0].Sites[0].Dkk, "SEK has no rate");
+            Assert.AreEqual("100 - 1.000", PriceSpan.Format(albums[0].Dkk, _danish));
+            Assert.AreEqual("u/Dark Side", albums[0].Sites[0].Url);
+            Assert.AreEqual("no release from 1965-1982, used others", albums[0].Sites[0].Issue);
+            Assert.IsTrue(albums[1].IsPriced);
+            Assert.IsFalse(albums[2].IsPriced);
+            Assert.AreEqual("no match", albums[2].Sites[0].Issue);
+        }
+
+
+        [TestMethod]
+        public void Build_LeavesOutSitesWithoutAMatch()
+        {
+            var albums = PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _rates);
+
+            Assert.IsEmpty(albums[0].Sites);
+            Assert.AreEqual(string.Empty, albums[0].Span);
+        }
+
+
+        [TestMethod]
+        public void Sum_AddsEachAlbumsLowestAndHighest()
+        {
+            var (low, high, priced, total) = PriceReport.Sum(Collection().ToList());
+
+            Assert.AreEqual(175m, low);
+            Assert.AreEqual(1075m, high);
+            Assert.AreEqual(2, priced);
+            Assert.AreEqual(3, total);
+        }
+
+
+        [TestMethod]
+        public void ValueLine_SaysTheSpanTheShareAndTheRates()
+        {
+            Assert.AreEqual("Collection value: 175 - 1.075 DKK (2 of 3 albums priced on Discogs, VG+; exchange rates of 11-12-2026)",
+                PriceReport.ValueLine(Collection().ToList(), DiscogsCondition.VeryGoodPlus, _rates, _danish));
+        }
+
+
+        [TestMethod]
+        public void ValueLine_SaysWhatIsMissing()
+        {
+            var album = Album("A");
+            var unpriced = PriceReport.Build(new[] { album }, Matches(Match(album, "no match")), Array.Empty<PriceQuote>(), _rates).ToList();
+            var noRates = PriceReport.Build(new[] { album }, Matches(Match(album)), new[] { Quote(album, 10m) }, new Dictionary<string, ExchangeRate>()).ToList();
+
+            Assert.AreEqual("Collection value: no prices yet. Click Get Prices.", PriceReport.ValueLine(unpriced, DiscogsCondition.VeryGoodPlus, _rates));
+            Assert.AreEqual("Collection value: no exchange rates yet. Click Get Prices.", PriceReport.ValueLine(noRates, DiscogsCondition.VeryGoodPlus, _rates));
+        }
+
+
+        [TestMethod]
+        public void SpansByMedia_SumsEachMedia()
+        {
+            var spans = PriceReport.SpansByMedia(Collection(), _danish);
+
+            CollectionAssert.AreEqual(new[] { "CD", "LP" }, spans.Select(s => s.Media).ToList());
+            Assert.AreEqual("75", spans[0].Span);
+            Assert.AreEqual("100 - 1.000", spans[1].Span, "The LP not found adds nothing");
+        }
+
+
+        [TestMethod]
+        public void Table_GivesSpansLinkAndScreenTipPerSite_AndCollectsIssues()
+        {
+            var lp = Album("Dark Side");
+            var missing = Album("Unknown");
+            var match = Match(lp);
+
+            match.ReleaseIds = new List<int> { 367104, 7722180 };
+            match.ReleaseLabels = new List<string> { "US 1973", string.Empty };
+
+            var q1 = Quote(lp, 32.4m);
+            var q2 = Quote(lp, 131.9m);
+
+            q1.ReleaseId = 367104;
+            q2.ReleaseId = 7722180;
+
+            var rows = PriceReport.Table(PriceReport.Build(new[] { lp, missing }, Matches(match, Match(missing, "no match")), new[] { q1, q2 }, _rates), _danish);
+
+            CollectionAssert.AreEqual(new object[] { "Artist", "Dark Side", null, "LP", "32 - 132", "243 - 989", "u/Dark Side" }, rows[0].Take(7).ToList());
+            Assert.HasCount(4 + PriceReport.Sites.Count * PriceReport.ColumnsPerSite + 1, rows[0]);
+            Assert.AreEqual(string.Empty, rows[0][8], "No issues");
+
+            var tip = (string)rows[0][7];
+
+            Assert.StartsWith("Fetched ", tip);
+            Assert.Contains("\nUS 1973 (367104): 32,40 EUR", tip);
+            Assert.Contains("\nRelease (7722180): 131,90 EUR", tip);
+
+            Assert.AreEqual(string.Empty, rows[1][4]);
+            Assert.AreEqual("No price: no match", rows[1][7]);
+            Assert.AreEqual("Discogs: no match", rows[1][8]);
+        }
+
+
+        [TestMethod]
+        public void Table_LeavesTheSiteEmpty_WithoutAMatch()
+        {
+            var row = PriceReport.Table(PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _rates)).Single();
+
+            CollectionAssert.AreEqual(new object[] { string.Empty, string.Empty, string.Empty, string.Empty, string.Empty }, row.Skip(4).ToList());
+        }
+
+
+        [TestMethod]
+        public void ScreenTip_IsCutAtExcelsLimit()
+        {
+            var prices = new SitePrices
+            {
+                Site = "Discogs",
+                Quotes = Enumerable.Range(1, 20).Select(i => new PriceQuote { ReleaseId = i, Value = i, Currency = "EUR", FetchedUtc = _now }).ToList(),
+            };
+
+            Assert.HasCount(PriceReport.MaxScreenTip, PriceReport.ScreenTip(prices, _danish));
+        }
+
+
+        [TestMethod]
+        public void Headings_GiveEachSiteItsCurrency_EurUntilPriced()
+        {
+            var lp = Album("A");
+
+            Assert.AreEqual("EUR", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(), Array.Empty<PriceQuote>(), _rates)).Single()[1]);
+            Assert.AreEqual("USD", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(Match(lp)), new[] { Quote(lp, 1m, "USD") }, _rates)).Single()[1]);
+            Assert.AreEqual("Discogs", PriceReport.Headings(Array.Empty<AlbumPrices>()).Single()[0]);
+        }
+
+
+        // MasterData
+
+        private static ReportSettings Settings(string ini = "")
+            => ReportSettings.FromIni(IniFile.Parse(SettingsTests.CompleteIni + ini), out _);
+
+
+        private static Dictionary<string, object> AsDictionary(IEnumerable<object[]> rows) => rows.ToDictionary(r => (string)r[0], r => r[1]);
+
+
+        [TestMethod]
+        public void MasterData_Settings_ShowTheValuesInEffect()
+        {
+            var rows = AsDictionary(MasterData.Settings(Settings("[Discogs]\nReleases.Vinyl=US, Denmark\nSkipKinds=-\n")));
+
+            Assert.AreEqual(50, rows["[Discogs] CallsPerMinute"]);
+            Assert.AreEqual("US, Denmark", rows["[Discogs] Releases.Vinyl"]);
+            Assert.AreEqual("1965-1982", rows["[Discogs] Years.Vinyl"]);
+            Assert.AreEqual("Denmark, Europe, UK", rows["[Discogs] Releases"]);
+            Assert.AreEqual("any year", rows["[Discogs] Years"]);
+            Assert.AreEqual("-", rows["[Discogs] SkipKinds"]);
+            Assert.AreEqual("Yes", rows["[Discogs] SkipCollectorsItems"]);
+            Assert.AreEqual("VG+", rows["[Prices] Condition"]);
+            Assert.AreEqual("prices kept", rows["[Prices] PriceMaxAgeHours"]);
+            Assert.Contains("LP:Vinyl/LP", (string)rows["[Discogs] Formats"]);
+        }
+
+
+        [TestMethod]
+        public void MasterData_Currencies_AreThoseThePricesAreIn()
+        {
+            var rows = MasterData.Currencies(Collection(), _rates);
+
+            CollectionAssert.AreEqual(new[] { "DKK", "EUR", "SEK" }, rows.Select(r => (string)r[0]).ToList());
+            Assert.AreEqual(7.5, rows[1][2]);
+            Assert.AreEqual("no rate yet", rows[2][3]);
+            Assert.AreEqual(NationalbankRates.Source, rows[1][4]);
+        }
+
+
+        [TestMethod]
+        public void MasterData_Sources_CountPricedAndNotFound()
+        {
+            var row = MasterData.Sources(Collection().ToList(), Settings()).Single();
+
+            Assert.AreEqual("Discogs", row[0]);
+            Assert.AreEqual("https://www.discogs.com", row[1]);
+            Assert.AreEqual("Very Good Plus (VG+)", row[3]);
+            Assert.AreEqual(2, row[6]);
+            Assert.AreEqual(1, row[7]);
+        }
+
+
+        [TestMethod]
+        public void MasterData_Conditions_MarkTheOneUsed()
+        {
+            var rows = MasterData.Conditions(Settings("[Prices]\nCondition=NM\n"));
+
+            Assert.HasCount(DiscogsCondition.All.Count, rows);
+            Assert.AreEqual(ReportService.BorrowedMark, rows.Single(r => (string)r[0] == "NM")[3]);
+            Assert.AreEqual("Mycket gott skick", rows.Single(r => (string)r[0] == "VG+")[2]);
+            Assert.AreEqual(1, rows.Count(r => (string)r[3] == ReportService.BorrowedMark));
+        }
+
+
+        [TestMethod]
+        public void MasterData_Notice_HasDiscogsWording()
+        {
+            Assert.Contains("not affiliated with, sponsored or endorsed by Discogs", (string)MasterData.Notice()[0][0]);
+        }
+
+
+        // ReportService
+
+        private ReportService Service()
+        {
+            var service = new ReportService(new ReportFiles(_folder), _ => new FakeMcReadService());
+            var db = new ReportDatabase(Path.Combine(_folder, "MCReporting.db"));
+            var lp = new AlbumRow { Artist = "A", Album = "X", Media = "LP" };
+
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+            db.ReplaceTracks(new[] { new TrackInfo { Id = 1, AlbumArtist = "A", Album = "X", Media = "LP" } }, _now, OptionalColumns.All, string.Empty);
+            db.SaveExchangeRates(_rates.Values);
+            db.SavePriceResult(new AlbumPriceResult { Match = Match(lp), Quotes = new[] { Quote(lp, 10m), Quote(lp, 20m) } });
+
+            return service;
+        }
+
+
+        [TestMethod]
+        public void Service_GivesThePriceSpanOnAlbums_AndTheTotals()
+        {
+            var service = Service();
+            var table = service.GetAlbumTable();
+
+            Assert.AreEqual("Price Span [DKK]", ReportService.AlbumColumns[5]);
+            Assert.AreEqual(PriceSpan.Format(new[] { 75m, 150m }), table[0, 5]);
+            Assert.StartsWith("Collection value: ", service.GetPriceTotals());
+            Assert.Contains("(1 of 1 albums priced on Discogs, VG+", service.GetPriceTotals());
+            var byMedia = service.GetPriceSpansByMedia();
+
+            Assert.AreEqual("LP", byMedia[0, 0]);
+            Assert.AreEqual(string.Empty, byMedia[1, 0], "The total");
+            Assert.AreEqual(byMedia[0, 1], byMedia[1, 1]);
+        }
+
+
+        [TestMethod]
+        public void Service_GivesEachMasterDataTable_AndRefusesOthers()
+        {
+            var service = Service();
+
+            foreach (var table in new[] { "Settings", "currencies", "Sources", "Conditions", "Notice" })
+                Assert.IsNotNull(service.GetMasterData(table), table);
+
+            Assert.ThrowsExactly<ArgumentException>(() => service.GetMasterData("Albums"));
+        }
+
+
+        [TestMethod]
+        public void Service_WithoutAlbums_GivesNoTotals()
+        {
+            var service = new ReportService(new ReportFiles(_folder), _ => new FakeMcReadService());
+
+            Assert.AreEqual(string.Empty, service.GetPriceTotals());
+            Assert.IsNull(service.GetPriceSpansByMedia());
+            Assert.IsNull(service.GetMasterData("Currencies"));
+        }
+
+    }
+
+}

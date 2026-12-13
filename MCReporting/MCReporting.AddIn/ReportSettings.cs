@@ -1,6 +1,8 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
 
 
 namespace MediaCenter.MCReporting
@@ -53,8 +55,93 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets the MCWS password.</summary>
         public string McWsPassword { get; private set; }
 
-        /// <summary>Gets the Discogs token. Optional; phase 2.</summary>
+        /// <summary>Gets the Discogs personal access token; empty if prices are not fetched from Discogs.</summary>
         public string DiscogsToken { get; private set; }
+
+        /// <summary>Gets the most Discogs calls per minute; never above <see cref="DiscogsMaxCallsPerMinute"/>.</summary>
+        public int DiscogsCallsPerMinute { get; private set; }
+
+        /// <summary>
+        /// Gets the Discogs format of each media name, case-insensitive: the defaults, overridden and extended by
+        /// <c>[Discogs] Formats</c>. A media name without a format is not priced.
+        /// </summary>
+        public IReadOnlyDictionary<string, DiscogsFormat> DiscogsFormats { get; private set; }
+
+        /// <summary>
+        /// Gets the format descriptions of the special releases left out when there are others, such as
+        /// <c>Limited Edition</c>; empty to leave none out.
+        /// </summary>
+        public IReadOnlyList<string> DiscogsSkipKinds { get; private set; }
+
+        /// <summary>
+        /// Gets whether collectors' items, wanted by more Discogs users than own them, are left out when there are others.
+        /// </summary>
+        public bool DiscogsSkipCollectorsItems { get; private set; }
+
+        /// <summary>Gets the most releases priced per album.</summary>
+        public int DiscogsMaxReleases { get; private set; }
+
+        /// <summary>Gets the Discogs condition the prices are for.</summary>
+        public DiscogsCondition PriceCondition { get; private set; }
+
+        /// <summary>Gets the age in hours after which a price is cleared; <c>null</c> keeps prices.</summary>
+        public int? PriceMaxAgeHours { get; private set; }
+
+        /// <summary>Gets the settings problems found when reading the price keys, as messages; empty if none.</summary>
+        public IReadOnlyList<string> PriceSettingErrors { get; private set; }
+
+        /// <summary>Discogs' own limit for an authenticated client.</summary>
+        public const int DiscogsMaxCallsPerMinute = 60;
+
+        /// <summary>The default for <see cref="DiscogsCallsPerMinute"/>, safely below Discogs' limit.</summary>
+        public const int DefaultDiscogsCallsPerMinute = 50;
+
+        /// <summary>The default for <see cref="DiscogsMaxReleases"/>.</summary>
+        public const int DefaultDiscogsMaxReleases = 3;
+
+        /// <summary>The default for <see cref="DiscogsSkipKinds"/>: the special editions an owner rarely has.</summary>
+        public static readonly IReadOnlyList<string> DefaultDiscogsSkipKinds = new[]
+        {
+            "Limited Edition", "Picture Disc", "Quadraphonic", "Promo", "Test Pressing", "White Label", "Misprint", "Mispress", "Unofficial Release",
+        };
+
+        /// <summary>The default media names and their Discogs formats.</summary>
+        public static readonly IReadOnlyDictionary<string, DiscogsFormat> DefaultDiscogsFormats = new Dictionary<string, DiscogsFormat>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CD"] = new DiscogsFormat("CD"),
+            ["SACD"] = new DiscogsFormat("SACD"),
+            ["Vinyl"] = new DiscogsFormat("Vinyl"),
+            ["LP"] = new DiscogsFormat("Vinyl", "LP"),
+            ["Single"] = new DiscogsFormat("Vinyl", "7\""),
+            ["MC"] = new DiscogsFormat("Cassette"),
+            ["Tape"] = new DiscogsFormat("Cassette"),
+            ["Cassette"] = new DiscogsFormat("Cassette"),
+            ["78"] = new DiscogsFormat("Shellac"),
+        };
+
+        /// <summary>
+        /// The default countries whose releases are priced, by Discogs format, as Discogs names the countries. The
+        /// empty key is for every other format, and for albums without a Media column.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> DefaultDiscogsReleaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            [string.Empty] = new[] { "Denmark", "Europe", "UK" },
+            ["Vinyl"] = new[] { "US", "Denmark", "UK" },
+            ["CD"] = new[] { "Europe", "Denmark", "Germany" },
+        };
+
+        /// <summary>
+        /// The default release years priced, by Discogs format: the years the owner bought that format in. A format
+        /// without one takes any year.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, YearRange> DefaultDiscogsReleaseYears = new Dictionary<string, YearRange>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Vinyl"] = new YearRange(1965, 1982),
+            ["CD"] = new YearRange(1982, null),
+        };
+
+        private IReadOnlyDictionary<string, IReadOnlyList<string>> _releaseCountries;
+        private IReadOnlyDictionary<string, YearRange> _releaseYears;
 
         /// <summary>Gets the path of the playlist group whose child playlists name the media; empty if not used.</summary>
         public string SourcePlaylistGroup { get; private set; }
@@ -113,6 +200,111 @@ namespace MediaCenter.MCReporting
                 return ini.Get(section, key);
             }
 
+            var errors = new List<string>();
+
+            int Number(string section, string key, int fallback, int min, int max)
+            {
+                var value = ini.Get(section, key);
+
+                if (value.Length == 0)
+                    return fallback;
+
+                if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && (number >= min) && (number <= max))
+                    return number;
+
+                errors.Add($"[{section}] {key} must be a whole number from {min} to {max}, not \"{value}\".");
+
+                return fallback;
+            }
+
+            var conditionText = ini.Get("Prices", "Condition");
+            var condition = DiscogsCondition.VeryGoodPlus;
+
+            if ((conditionText.Length > 0) && !DiscogsCondition.TryParse(conditionText, out condition))
+            {
+                errors.Add($"[Prices] Condition must be one of {string.Join(", ", DiscogsCondition.All.Select(c => c.Code))}, not \"{conditionText}\".");
+                condition = DiscogsCondition.VeryGoodPlus;
+            }
+
+            var formats = new Dictionary<string, DiscogsFormat>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var pair in DefaultDiscogsFormats)
+                formats[pair.Key] = pair.Value;
+
+            foreach (var item in ini.Get("Discogs", "Formats").Split(',').Select(i => i.Trim()).Where(i => i.Length > 0))
+            {
+                var pos = item.IndexOf(':');
+
+                if ((pos <= 0) || !DiscogsFormat.TryParse(item.Substring(pos + 1), out var format))
+                {
+                    errors.Add($"[Discogs] Formats needs Media:Format or Media:Format/Kind pairs separated by commas, such as \"MC:Cassette\" or \"LP:Vinyl/LP\", not \"{item}\".");
+                    continue;
+                }
+
+                formats[item.Substring(0, pos).Trim()] = format;
+            }
+
+            // Releases and Years apply to formats without their own Releases.<Format> and Years.<Format>
+            var formatNames = new[] { string.Empty }
+                .Concat(DefaultDiscogsReleaseCountries.Keys)
+                .Concat(DefaultDiscogsReleaseYears.Keys)
+                .Concat(formats.Values.Select(f => f.Format))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var releaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+            var releaseYears = new Dictionary<string, YearRange>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var name in formatNames)
+            {
+                var countriesKey = (name.Length == 0) ? "Releases" : "Releases." + name;
+                var countries = ini.Get("Discogs", countriesKey)
+                    .Split(',')
+                    .Select(c => c.Trim())
+                    .Where(c => c.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                if (countries.Count > 0)
+                    releaseCountries[name] = countries;
+                else if (DefaultDiscogsReleaseCountries.TryGetValue(name, out var defaultCountries))
+                    releaseCountries[name] = defaultCountries;
+
+                var yearsKey = (name.Length == 0) ? "Years" : "Years." + name;
+                var yearsText = ini.Get("Discogs", yearsKey);
+                DefaultDiscogsReleaseYears.TryGetValue(name, out var years);
+
+                if ((yearsText.Length > 0) && !YearRange.TryParse(yearsText, out years))
+                {
+                    errors.Add($"[Discogs] {yearsKey} must be years such as \"1965-1982\", \"1982-\" or \"-\" for any, not \"{yearsText}\".");
+                    DefaultDiscogsReleaseYears.TryGetValue(name, out years);
+                }
+
+                if (years != null)
+                    releaseYears[name] = years;
+            }
+
+            var skipKindsText = ini.Get("Discogs", "SkipKinds");
+            var skipKinds = (skipKindsText.Length == 0) ? DefaultDiscogsSkipKinds
+                : (skipKindsText == "-") ? Array.Empty<string>()
+                : skipKindsText.Split(',').Select(k => k.Trim()).Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+            var skipCollectorsText = ini.Get("Discogs", "SkipCollectorsItems");
+            var skipCollectors = true;
+
+            if (skipCollectorsText.Length > 0)
+            {
+                if (new[] { "yes", "true", "1" }.Contains(skipCollectorsText, StringComparer.OrdinalIgnoreCase))
+                    skipCollectors = true;
+                else if (new[] { "no", "false", "0" }.Contains(skipCollectorsText, StringComparer.OrdinalIgnoreCase))
+                    skipCollectors = false;
+                else
+                    errors.Add($"[Discogs] SkipCollectorsItems must be Yes or No, not \"{skipCollectorsText}\".");
+            }
+
+            var maxAge = ini.Get("Prices", "PriceMaxAgeHours").Length > 0
+                ? Number("Prices", "PriceMaxAgeHours", 0, 1, 100000)
+                : (int?)null;
+
             var ret = new ReportSettings
             {
                 OwnerName = Optional("Owner", "Name"),
@@ -125,11 +317,60 @@ namespace MediaCenter.MCReporting
                 BorrowedPlaylist = Optional("Playlists", "BorrowedPlaylist").Trim('\\'),
                 SourceField = Optional("Fields", "SourceField"),
                 BorrowedField = Optional("Fields", "BorrowedField"),
+                DiscogsCallsPerMinute = Number("Discogs", "CallsPerMinute", DefaultDiscogsCallsPerMinute, 1, DiscogsMaxCallsPerMinute),
+                DiscogsFormats = formats,
+                _releaseCountries = releaseCountries,
+                _releaseYears = releaseYears,
+                DiscogsSkipKinds = skipKinds,
+                DiscogsSkipCollectorsItems = skipCollectors,
+                DiscogsMaxReleases = Number("Discogs", "MaxReleases", DefaultDiscogsMaxReleases, 1, 10),
+                PriceCondition = condition,
+                PriceMaxAgeHours = (maxAge > 0) ? maxAge : null,
+                PriceSettingErrors = errors,
             };
 
             missingKeys = missing;
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the Discogs formats with countries or years of their own, sorted; the empty name, for the others, first.
+        /// </summary>
+        public IReadOnlyList<string> DiscogsFormatNames
+            => new[] { string.Empty }
+                .Concat(_releaseCountries.Keys.Concat(_releaseYears.Keys)
+                    .Where(k => k.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
+                .ToList();
+
+
+        /// <summary>
+        /// Gets the countries whose Discogs releases are priced for a format, in order of preference:
+        /// <c>[Discogs] Releases.&lt;Format&gt;</c>, else <c>[Discogs] Releases</c>, else the defaults.
+        /// </summary>
+        /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
+        /// <returns>The countries, as Discogs names them.</returns>
+        public IReadOnlyList<string> GetReleaseCountries(string format)
+        {
+            return _releaseCountries.TryGetValue(format ?? string.Empty, out var ret) ? ret : _releaseCountries[string.Empty];
+        }
+
+
+        /// <summary>
+        /// Gets the release years priced for a format: <c>[Discogs] Years.&lt;Format&gt;</c>, else
+        /// <c>[Discogs] Years</c>, else the defaults.
+        /// </summary>
+        /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
+        /// <returns>The years; <c>null</c> for any year.</returns>
+        public YearRange GetReleaseYears(string format)
+        {
+            if (!_releaseYears.TryGetValue(format ?? string.Empty, out var ret))
+                _releaseYears.TryGetValue(string.Empty, out ret);
+
+            return ((ret is null) || ret.IsAny) ? null : ret;
         }
 
 

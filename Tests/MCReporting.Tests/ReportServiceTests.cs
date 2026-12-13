@@ -160,7 +160,8 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual(2, albums, "Two copies of an album count as two, also without Media.");
             Assert.AreEqual(string.Empty, table[0, 3]);
             Assert.AreEqual(string.Empty, table[0, 4]);
-            Assert.AreEqual(string.Empty, table[0, 5]);
+            Assert.AreEqual(string.Empty, table[0, 5], "No price yet");
+            Assert.AreEqual(string.Empty, table[0, 6]);
             CollectionAssert.AreEqual(new[] { "Media", "Borrowed" }, service.GetUnusedColumns().ToArray());
             Assert.IsFalse(service.ColumnSourcesChanged());
         }

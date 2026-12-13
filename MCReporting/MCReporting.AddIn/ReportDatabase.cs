@@ -22,6 +22,9 @@ namespace MediaCenter.MCReporting
 
         private const string _tracksCollection = "tracks";
         private const string _metaCollection = "meta";
+        private const string _priceMatchesCollection = "priceMatches";
+        private const string _priceQuotesCollection = "priceQuotes";
+        private const string _exchangeRatesCollection = "exchangeRates";
         private const int _metaId = 1;
 
         private readonly string _path;
@@ -113,6 +116,121 @@ namespace MediaCenter.MCReporting
 
             using (var db = Open())
                 return db.GetCollection<RefreshInfo>(_metaCollection).FindById(_metaId);
+        }
+
+
+        /// <summary>
+        /// Gets every album's match on a price site.
+        /// </summary>
+        /// <param name="site">The site, such as <c>Discogs</c>.</param>
+        /// <returns>The matches by album key; empty if the database does not exist.</returns>
+        public IReadOnlyDictionary<string, PriceMatch> LoadPriceMatches(string site)
+        {
+            if (!Exists)
+                return new Dictionary<string, PriceMatch>();
+
+            using (var db = Open())
+                return db.GetCollection<PriceMatch>(_priceMatchesCollection)
+                    .Find(m => m.Site == site)
+                    .ToDictionary(m => m.AlbumKey, StringComparer.Ordinal);
+        }
+
+
+        /// <summary>
+        /// Loads all prices.
+        /// </summary>
+        /// <returns>The prices; empty if the database does not exist.</returns>
+        public IReadOnlyList<PriceQuote> LoadPriceQuotes()
+        {
+            if (!Exists)
+                return Array.Empty<PriceQuote>();
+
+            using (var db = Open())
+                return db.GetCollection<PriceQuote>(_priceQuotesCollection).FindAll().ToList();
+        }
+
+
+        /// <summary>
+        /// Saves one album's result from one site in one transaction: the match, and its prices in place of the old ones.
+        /// </summary>
+        /// <param name="result">The result.</param>
+        /// <exception cref="ArgumentNullException">result</exception>
+        public void SavePriceResult(AlbumPriceResult result)
+        {
+            if (result?.Match is null) throw new ArgumentNullException(nameof(result));
+
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+
+            var match = result.Match;
+
+            using (var db = Open())
+            {
+                var quotes = db.GetCollection<PriceQuote>(_priceQuotesCollection);
+
+                quotes.EnsureIndex(q => q.AlbumKey); // Outside the transaction; a no-op once the index exists
+                db.BeginTrans();
+                db.GetCollection<PriceMatch>(_priceMatchesCollection).Upsert(match);
+                quotes.DeleteMany(q => (q.Site == match.Site) && (q.AlbumKey == match.AlbumKey));
+
+                if (result.Quotes.Count > 0)
+                    quotes.InsertBulk(result.Quotes);
+
+                db.Commit();
+            }
+        }
+
+
+        /// <summary>
+        /// Deletes the prices fetched before a time; the matches stay.
+        /// </summary>
+        /// <param name="olderThanUtc">The time, UTC.</param>
+        /// <returns>The number of prices deleted.</returns>
+        public int DeletePriceQuotes(DateTime olderThanUtc)
+        {
+            if (!Exists)
+                return 0;
+
+            using (var db = Open())
+                return db.GetCollection<PriceQuote>(_priceQuotesCollection).DeleteMany(q => q.FetchedUtc < olderThanUtc);
+        }
+
+
+        /// <summary>
+        /// Replaces the exchange rates with newly fetched ones in one transaction.
+        /// </summary>
+        /// <param name="rates">The rates.</param>
+        /// <exception cref="ArgumentNullException">rates</exception>
+        public void SaveExchangeRates(IEnumerable<ExchangeRate> rates)
+        {
+            if (rates is null) throw new ArgumentNullException(nameof(rates));
+
+            Directory.CreateDirectory(Path.GetDirectoryName(_path));
+
+            using (var db = Open())
+            {
+                var col = db.GetCollection<ExchangeRate>(_exchangeRatesCollection);
+
+                db.BeginTrans();
+                col.DeleteAll();
+                col.InsertBulk(rates);
+                db.Commit();
+            }
+        }
+
+
+        /// <summary>
+        /// Loads the exchange rates last saved.
+        /// </summary>
+        /// <returns>The rates by currency code; empty if there are none.</returns>
+        public IReadOnlyDictionary<string, ExchangeRate> LoadExchangeRates()
+        {
+            if (!Exists)
+                return new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase);
+
+            using (var db = Open())
+                return db.GetCollection<ExchangeRate>(_exchangeRatesCollection)
+                    .FindAll()
+                    .ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
         }
 
 

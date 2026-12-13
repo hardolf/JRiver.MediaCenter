@@ -6,7 +6,7 @@ Attribute VB_Name = "modMCReporting"
 '
 ' Hard rule: no MC data is ever saved in this workbook. Every cell filled from the database or
 ' the INI file is either in the table tblAlbums or in a named range starting with "data_".
-' ClearData empties exactly those before each save; FillData refills them after.
+' ClearData empties exactly those before each save, hyperlinks included; FillData refills them after.
 Option Explicit
 
 Private Const ADDIN_NAME As String = "MCReporting"
@@ -14,13 +14,38 @@ Private Const ERROR_PREFIX As String = "Error: "
 Private Const SHEET_ALBUMS As String = "Albums"
 Private Const SHEET_SUMMARY As String = "Summary"
 Private Const SHEET_START As String = "Start"
+Private Const SHEET_PRICES As String = "Prices"
+Private Const SHEET_MASTER As String = "Master Data"
+Private Const NAME_MASTER As String = "MasterData" ' Its prefix in data_ names, which cannot hold a space
 Private Const CHART_MEDIA As String = "chtMedia"
 Private Const TABLE_ALBUMS As String = "tblAlbums"
 Private Const HEADING_1 As String = "JRiver MediaCenter Music and Video Collection"
-Private Const HEADER_ROW As Long = 4
-Private Const SUMMARY_FIRST_ROW As Long = 5 ' Below the Media/Albums heading in HEADER_ROW
+Private Const HEADER_ROW As Long = 5 ' Below the three heading rows and the collection value in row 4
+Private Const VALUE_ROW As Long = 4 ' The collection value, on Albums, Summary and Prices
+Private Const START_FIRST_ROW As Long = 5 ' Start has no value row: its buttons go right below the heading
+Private Const SUMMARY_FIRST_ROW As Long = 6 ' Below the Media/Albums heading in HEADER_ROW
+Private Const SUMMARY_COLUMNS As Long = 3 ' Media, Albums, Price Span [DKK]
+Private Const PRICES_SITE_ROW As Long = 5 ' The site names, each over its pair of columns
+Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [DKK] ... Issues
+Private Const PRICES_FIXED_COLUMNS As Long = 4 ' Artist, Album, Year, Media
+Private Const PRICES_COLUMNS_PER_SITE As Long = 4 ' From MCR_GetPriceTable: span, span in DKK, address, ScreenTip
+Private Const MASTER_FIRST_ROW As Long = 5
+Private Const PRICE_SPAN_HEADING As String = "Price Span [DKK]"
+Private Const NO_PRICE As String = "-" ' Shown, as a link to the site, where an album was found but has no price
+Private Const BUTTON_WIDTH As Single = 110 ' Every button, so they line up; fits the longest caption
+Private Const BUTTON_HEIGHT As Single = 28
+Private Const SHAPE_GET_PRICES As String = "btnGetPrices"
+Private Const PRICES_CAPTION As String = "Get Prices"
+Private Const COLOR_BUTTON As Long = &HF0F0F0 ' The grey of a form button, Windows' button face
+Private Const COLOR_BUTTON_LINE As Long = &HA0A0A0
+Private Const COLOR_BUTTON_SHADOW As Long = &H696969
+Private Const COLOR_PROGRESS As Long = &H50D092 ' Green, RGB(146, 208, 80)
+' data_ names whose rows are deleted, not emptied, before a save: their size changes with the data
+Private Const ROW_NAMES As String = "data_Prices,data_MasterData"
 
 Private m_AddInLoaded As Boolean
+Private m_Refreshing As Boolean ' Refresh Data is running: Get Prices must wait
+Private m_PriceJobActive As Boolean ' Get Prices started a job whose end PriceJobProgress has not handled yet
 Private m_Step As String ' What FillData/ClearData was doing; added to their error messages
 Private m_SortColumn As Long ' Column last sorted by double-clicking its heading, and in which order
 Private m_SortAscending As Boolean
@@ -39,6 +64,7 @@ Public Function StartUp() As Boolean
     End If
 
     EnsureLayout
+    ShowPriceProgress PRICES_CAPTION, 0 ' In case it was saved while a job ran
     FillData
     ThisWorkbook.Worksheets(SHEET_START).Activate
     StartUp = True
@@ -55,15 +81,92 @@ Public Sub RefreshData()
 
     Application.Cursor = xlWait
     Application.StatusBar = "Reading JRiver Media Center..."
+    m_Refreshing = True
     On Error GoTo Finally
     msg = Application.Run("MCR_RefreshData")
     FillData
 Finally:
+    m_Refreshing = False
     Application.StatusBar = False
     Application.Cursor = xlDefault
     If Err.Number <> 0 Then msg = ERROR_PREFIX & Err.Description
     origin.Activate ' Stay where the button was clicked; every sheet's status line shows the result
     MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
+End Sub
+
+
+' The Get Prices buttons on Start and Prices: starts fetching prices in the background, or, while it
+' runs, asks whether to pause, resume or stop it. PriceJobProgress gets the progress.
+Public Sub GetPrices()
+    Dim msg As String
+
+    If Not LoadAddIn() Then Exit Sub
+    If m_Refreshing Then
+        MsgBox "Get Prices is unavailable while Refresh Data runs. Wait for it to finish.", vbInformation, ADDIN_NAME
+        Exit Sub
+    End If
+
+    msg = CStr(Application.Run("MCR_GetPrices", "'" & ThisWorkbook.Name & "'!PriceJobProgress"))
+    If Len(msg) = 0 Then m_PriceJobActive = True ' Started, or the dialog was shown for the running one
+    If Len(msg) > 0 Then MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
+End Sub
+
+
+' Called from Workbook_BeforeClose: stops a running price job. What it fetched is kept.
+Public Sub StopPrices()
+    If Not m_AddInLoaded Then Exit Sub
+    On Error Resume Next ' Closing must never fail
+    Application.Run "MCR_StopPrices"
+End Sub
+
+
+' Run by the add-in, without arguments, after each album and on every change of state: shows the progress on
+' the Get Prices buttons, and once the job has ended, fills the sheets with the new prices and tells how it went.
+' MCR_GetPriceProgress gives the state (Running, Paused, Finished, Stopped or Failed), the text, such as
+' "Discogs 312 / 850 (36 %)" with "Paused - " in front while paused, the share done from 0 to 1, and the summary.
+Public Sub PriceJobProgress()
+    Dim p As Variant, c As Long, state As String, caption As String, pos As Long
+
+    On Error GoTo Failed
+    p = As2D(Application.Run("MCR_GetPriceProgress"))
+    If Not IsArray(p) Then Exit Sub
+    c = LBound(p, 2)
+    state = CStr(p(LBound(p, 1), c))
+    Select Case state
+        Case "Running", "Paused"
+            ' The button is too narrow for the site's name, and with several sites its fill is the whole job
+            caption = CStr(p(LBound(p, 1), c + 1))
+            If Left$(caption, 9) = "Paused - " Then caption = Mid$(caption, 10)
+            pos = InStr(caption, " ")
+            If pos > 0 Then caption = Mid$(caption, pos + 1)
+            ' Two lines, such as "Running (6 %)" over "62 / 963"
+            caption = state & " " & Mid$(caption, InStr(caption, "(")) & vbLf & Trim$(Left$(caption, InStr(caption, "(") - 1))
+            ShowPriceProgress caption, CDbl(p(LBound(p, 1), c + 2))
+        Case Else
+            ' Calls queued before the end read the end as well: only the first one acts on it
+            If Not m_PriceJobActive Then Exit Sub
+            m_PriceJobActive = False
+            ShowPriceProgress PRICES_CAPTION, 0
+            PriceJobEnded state, CStr(p(LBound(p, 1), c + 3))
+    End Select
+    Exit Sub
+Failed:
+    MsgBox ERROR_PREFIX & Err.Description & vbNewLine & vbNewLine & "(While showing the progress of Get Prices.)", vbCritical, ADDIN_NAME
+End Sub
+
+
+' The job has ended: fills the sheets with the new prices and tells how it went.
+Private Sub PriceJobEnded(state As String, message As String)
+    Dim origin As Object
+
+    Set origin = ActiveSheet
+    On Error GoTo Failed
+    FillData
+    origin.Activate
+    If Len(message) > 0 Then MsgBox message, IIf(state = "Failed", vbCritical, vbInformation), ADDIN_NAME
+    Exit Sub
+Failed:
+    MsgBox ERROR_PREFIX & Err.Description & vbNewLine & vbNewLine & "(Get Prices ended: " & message & ")", vbCritical, ADDIN_NAME
 End Sub
 
 
@@ -131,8 +234,12 @@ End Sub
 Public Sub FillData()
     Dim ws As Worksheet, lo As ListObject, data As Variant, refreshed As String, rows As Long
     Dim owner As String, status As String, prefix As Variant, filters As Collection, unused As String
+    Dim totals As String
 
     If Not LayoutExists() Then Exit Sub ' Not started yet, e.g. saved right after importing this module
+    ' Saved right after importing a new version of this module: EnsureLayout brings the sheets up to date
+    ' at the next start, and until then nothing is written into the old layout
+    If Not LayoutIsCurrent() Then Exit Sub
     If Not LoadAddIn() Then Exit Sub
     Set ws = ThisWorkbook.Worksheets(SHEET_ALBUMS)
     Set lo = ws.ListObjects(TABLE_ALBUMS)
@@ -148,7 +255,7 @@ Public Sub FillData()
     owner = CStr(Application.Run("MCR_GetOwnerName"))
 
     m_Step = "reading the albums from the add-in"
-    data = Application.Run("MCR_GetAlbums")
+    data = As2D(Application.Run("MCR_GetAlbums"))
     If IsArray(data) Then
         rows = UBound(data, 1) - LBound(data, 1) + 1
         m_Step = "resizing the table to " & rows & " rows"
@@ -180,15 +287,25 @@ Public Sub FillData()
 
     ' The same heading on every sheet; only Albums gets the sorting hint as a second line
     m_Step = "filling the headings"
-    For Each prefix In Array("", SHEET_START, SHEET_SUMMARY)
+    For Each prefix In Array("", SHEET_START, SHEET_SUMMARY, SHEET_PRICES, NAME_MASTER)
         SetDataName "data_" & prefix & "OwnerName", owner
         SetDataName "data_" & prefix & "Status", status
         FormatStatusRow "data_" & prefix & "Status"
     Next prefix
     If IsArray(data) Then SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
 
+    ' The collection value, on every sheet but Start and Master Data
+    m_Step = "reading the collection value"
+    totals = CStr(Application.Run("MCR_GetPriceTotals"))
+    For Each prefix In Array("", SHEET_SUMMARY, SHEET_PRICES)
+        SetDataName "data_" & prefix & "Value", totals
+        FormatValueRow "data_" & prefix & "Value"
+    Next prefix
+
     m_Step = "filling the Summary sheet"
     FillSummary Not IsListed(unused, "Media")
+    m_Step = "filling the Prices sheet": FillPrices
+    m_Step = "filling the Master Data sheet": FillMasterData
     ThisWorkbook.Saved = True
 Finally:
     ReraiseAfterProtect
@@ -222,6 +339,26 @@ Private Sub ReraiseAfterProtect()
 End Sub
 
 
+' Application.Run hands a one-row 2-D array from the add-in to VBA as a 1-D array. This makes it a
+' 1 x n 2-D array again, so callers can index (row, column) whatever the row count. Anything else is
+' returned unchanged.
+Private Function As2D(ByVal v As Variant) As Variant
+    Dim ret() As Variant, c As Long, n As Long
+
+    If Not IsArray(v) Then As2D = v: Exit Function
+    On Error Resume Next
+    n = LBound(v, 2) ' Error 9 if v has one dimension
+    If Err.Number = 0 Then As2D = v: Exit Function
+    On Error GoTo 0
+
+    ReDim ret(1 To 1, 1 To UBound(v) - LBound(v) + 1)
+    For c = LBound(v) To UBound(v)
+        ret(1, c - LBound(v) + 1) = v(c)
+    Next c
+    As2D = ret
+End Function
+
+
 ' The emptying itself. The caller unprotects the sheets first and protects them again after.
 Private Sub EmptyData()
     Dim lo As ListObject, nm As Name, rng As Range, cell As Range, filters As Collection
@@ -245,14 +382,20 @@ Private Sub EmptyData()
             Set rng = nm.RefersToRange
             On Error GoTo 0
             If Not rng Is Nothing Then
-                ' Cell by cell, so a data_ cell the user has merged with its neighbours is emptied too
-                For Each cell In rng.Cells
-                    If Not cell.MergeCells Then
-                        cell.ClearContents
-                    ElseIf cell.Address = cell.MergeArea.Cells(1, 1).Address Then
-                        cell.MergeArea.ClearContents
-                    End If
-                Next cell
+                ' A price link holds the album's address on the site: it goes too
+                If rng.Hyperlinks.Count > 0 Then rng.Hyperlinks.Delete
+                If IsListed(ROW_NAMES, nm.Name) Then
+                    rng.EntireRow.Delete
+                Else
+                    ' Cell by cell, so a data_ cell the user has merged with its neighbours is emptied too
+                    For Each cell In rng.Cells
+                        If Not cell.MergeCells Then
+                            cell.ClearContents
+                        ElseIf cell.Address = cell.MergeArea.Cells(1, 1).Address Then
+                            cell.MergeArea.ClearContents
+                        End If
+                    Next cell
+                End If
             End If
         End If
     Next nm
@@ -262,11 +405,14 @@ End Sub
 ' Rows with consistency problems are red. Re-added on every fill, since emptying the table removes it,
 ' and after a pretty print, which takes it off.
 Private Sub AddRedMarking(ByVal lo As ListObject)
+    Dim issues As String
+
     If lo.DataBodyRange Is Nothing Then Exit Sub
+    issues = Split(lo.ListColumns("Issues").DataBodyRange.Cells(1, 1).Address, "$")(1) ' "$G$6" -> "G"
 
     With lo.DataBodyRange
         .FormatConditions.Delete
-        With .FormatConditions.Add(Type:=xlExpression, Formula1:="=$F" & .Row & "<>""""")
+        With .FormatConditions.Add(Type:=xlExpression, Formula1:="=$" & issues & .Row & "<>""""")
             .Interior.Color = RGB(255, 199, 206)
             .Font.Color = RGB(156, 0, 6)
         End With
@@ -323,11 +469,11 @@ Private Sub RestoreFilters(ByVal lo As ListObject, ByVal saved As Collection)
 End Sub
 
 
-' Protects or unprotects both sheets. Every write goes between SetProtection False and SetProtection True.
+' Protects or unprotects every sheet. Every write goes between SetProtection False and SetProtection True.
 Private Sub SetProtection(locked As Boolean)
     Dim sheetName As Variant, ws As Worksheet
 
-    For Each sheetName In Array(SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY)
+    For Each sheetName In Array(SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY, SHEET_PRICES, SHEET_MASTER)
         Set ws = Nothing
         On Error Resume Next
         Set ws = ThisWorkbook.Worksheets(sheetName)
@@ -366,9 +512,18 @@ End Function
 ' Without the Media column only the total is shown, and FillChart hides the chart.
 Private Sub FillSummary(ByVal mediaUsed As Boolean)
     Dim ws As Worksheet, media As Object, data As Variant, i As Long, r As Long, key As Variant, oldTotal As Long
+    Dim spans As Object
 
     Set ws = ThisWorkbook.Worksheets(SHEET_SUMMARY)
     Set media = CreateObject("Scripting.Dictionary")
+    Set spans = CreateObject("Scripting.Dictionary") ' Media -> price span; "" is the total
+
+    data = As2D(Application.Run("MCR_GetPriceSpansByMedia"))
+    If IsArray(data) Then
+        For i = LBound(data, 1) To UBound(data, 1)
+            spans(CStr(data(i, LBound(data, 2)))) = CStr(data(i, LBound(data, 2) + 1))
+        Next i
+    End If
 
     With ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
         If mediaUsed And Not .DataBodyRange Is Nothing Then
@@ -394,13 +549,17 @@ Private Sub FillSummary(ByVal mediaUsed As Boolean)
     For Each key In SortedKeys(media)
         ws.Cells(r, 1).Value = key
         ws.Cells(r, 2).Formula = "=COUNTIF(" & TABLE_ALBUMS & "[Media],A" & r & ")"
+        ws.Cells(r, 3).NumberFormat = "@"
+        ws.Cells(r, 3).Value = spans(CStr(key))
         r = r + 1
     Next key
     ws.Cells(r, 1).Value = "Total"
     ws.Cells(r, 2).Formula = "=COUNTA(" & TABLE_ALBUMS & "[Artist])"
-    If oldTotal = 0 Then ws.Range(ws.Cells(r, 1), ws.Cells(r, 2)).Font.Bold = True ' First fill: a default look
+    ws.Cells(r, 3).NumberFormat = "@"
+    ws.Cells(r, 3).Value = spans("")
+    If oldTotal = 0 Then ws.Range(ws.Cells(r, 1), ws.Cells(r, SUMMARY_COLUMNS)).Font.Bold = True ' First fill: a default look
 
-    ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$B$" & r
+    ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$C$" & r
 
     m_Step = "drawing the chart"
     FillChart ws, SUMMARY_FIRST_ROW, r - 1
@@ -425,15 +584,152 @@ End Function
 Private Sub MoveTotalFormat(ws As Worksheet, ByVal oldRow As Long, ByVal newRow As Long)
     If (oldRow < SUMMARY_FIRST_ROW) Or (oldRow = newRow) Then Exit Sub
 
-    ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2)).Copy Destination:=ws.Range(ws.Cells(newRow, 1), ws.Cells(newRow, 2))
+    ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, SUMMARY_COLUMNS)).Copy Destination:=ws.Range(ws.Cells(newRow, 1), ws.Cells(newRow, SUMMARY_COLUMNS))
     If oldRow > newRow Then
-        ws.Range(ws.Cells(newRow + 1, 1), ws.Cells(oldRow, 2)).ClearFormats
+        ws.Range(ws.Cells(newRow + 1, 1), ws.Cells(oldRow, SUMMARY_COLUMNS)).ClearFormats
     ElseIf oldRow > SUMMARY_FIRST_ROW Then
-        ws.Range(ws.Cells(SUMMARY_FIRST_ROW, 1), ws.Cells(SUMMARY_FIRST_ROW, 2)).Copy Destination:=ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2))
+        ws.Range(ws.Cells(SUMMARY_FIRST_ROW, 1), ws.Cells(SUMMARY_FIRST_ROW, SUMMARY_COLUMNS)).Copy Destination:=ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, SUMMARY_COLUMNS))
     Else
-        ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, 2)).ClearFormats
+        ws.Range(ws.Cells(oldRow, 1), ws.Cells(oldRow, SUMMARY_COLUMNS)).ClearFormats
     End If
 End Sub
+
+
+' The Prices sheet: per album the span on each site, in the site's currency and in kroner, each a link
+' to the album on the site with a ScreenTip telling when the prices were fetched; then the issues.
+' A plain range, not a table, since every site repeats the headings [EUR] and [DKK].
+Private Sub FillPrices()
+    Dim ws As Worksheet, heads As Variant, data As Variant, sites As Long, rows As Long, cols As Long
+    Dim out() As Variant, r As Long, s As Long, c As Long, src As Long, h0 As Long, d0 As Long, d1 As Long
+    Dim cell As Range, text As String, url As String, tip As String, issuesCol As Long
+
+    Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+    heads = As2D(Application.Run("MCR_GetPriceHeadings"))
+    If Not IsArray(heads) Then Err.Raise vbObjectError + 1, ADDIN_NAME, CStr(heads)
+    h0 = LBound(heads, 1)
+    sites = UBound(heads, 1) - h0 + 1
+    cols = PRICES_FIXED_COLUMNS + 2 * sites + 1
+    issuesCol = cols
+
+    ' Headings: written on every fill, since a site's currency comes from its prices
+    ws.Rows(PRICES_SITE_ROW).UnMerge
+    ws.Range(ws.Cells(PRICES_SITE_ROW, 1), ws.Cells(PRICES_HEADER_ROW, cols + 2 * sites)).ClearContents
+    ws.Rows(PRICES_SITE_ROW).Borders(xlEdgeBottom).LineStyle = xlNone
+    ws.Cells(PRICES_HEADER_ROW, 1).Resize(1, PRICES_FIXED_COLUMNS).Value = Array("Artist", "Album", "Year", "Media")
+    For s = 0 To sites - 1
+        c = PRICES_FIXED_COLUMNS + 1 + 2 * s
+        With ws.Range(ws.Cells(PRICES_SITE_ROW, c), ws.Cells(PRICES_SITE_ROW, c + 1))
+            .Merge
+            .Value = heads(h0 + s, LBound(heads, 2))
+            .HorizontalAlignment = xlCenter
+            .Font.Bold = True
+        End With
+        ws.Cells(PRICES_HEADER_ROW, c).Value = "[" & heads(h0 + s, LBound(heads, 2) + 1) & "]"
+        ws.Cells(PRICES_HEADER_ROW, c + 1).Value = "[DKK]"
+        ws.Range(ws.Cells(PRICES_HEADER_ROW, c), ws.Cells(PRICES_HEADER_ROW, c + 1)).HorizontalAlignment = xlRight
+    Next s
+    ws.Cells(PRICES_HEADER_ROW, issuesCol).Value = "Issues"
+    With ws.Range(ws.Cells(PRICES_HEADER_ROW, 1), ws.Cells(PRICES_HEADER_ROW, cols))
+        .Font.Bold = True
+        .Borders(xlEdgeBottom).LineStyle = xlContinuous
+    End With
+
+    data = As2D(Application.Run("MCR_GetPriceTable"))
+    If Not IsArray(data) Then
+        If Left$(CStr(data), Len(ERROR_PREFIX)) = ERROR_PREFIX Then Err.Raise vbObjectError + 1, ADDIN_NAME, CStr(data)
+        Exit Sub ' No albums yet
+    End If
+
+    d0 = LBound(data, 1): d1 = LBound(data, 2)
+    rows = UBound(data, 1) - d0 + 1
+    ReDim out(1 To rows, 1 To cols)
+    For r = 1 To rows
+        For c = 1 To PRICES_FIXED_COLUMNS
+            out(r, c) = data(d0 + r - 1, d1 + c - 1)
+        Next c
+        For s = 0 To sites - 1
+            src = d1 + PRICES_FIXED_COLUMNS + PRICES_COLUMNS_PER_SITE * s
+            out(r, PRICES_FIXED_COLUMNS + 1 + 2 * s) = data(d0 + r - 1, src)
+            out(r, PRICES_FIXED_COLUMNS + 2 + 2 * s) = data(d0 + r - 1, src + 1)
+        Next s
+        out(r, issuesCol) = data(d0 + r - 1, d1 + PRICES_FIXED_COLUMNS + PRICES_COLUMNS_PER_SITE * sites)
+    Next r
+
+    With ws.Range(ws.Cells(PRICES_HEADER_ROW + 1, 1), ws.Cells(PRICES_HEADER_ROW + rows, cols))
+        .NumberFormat = "@" ' As on Albums: never a date or a formula
+        .Value = out
+        ThisWorkbook.Names.Add Name:="data_Prices", RefersTo:="='" & SHEET_PRICES & "'!" & .Address
+    End With
+
+    ' The links: one per price cell of an album found on the site
+    For r = 1 To rows
+        For s = 0 To sites - 1
+            src = d1 + PRICES_FIXED_COLUMNS + PRICES_COLUMNS_PER_SITE * s
+            url = CStr(data(d0 + r - 1, src + 2))
+            tip = CStr(data(d0 + r - 1, src + 3))
+            If Len(url) > 0 Then
+                For c = 0 To 1
+                    Set cell = ws.Cells(PRICES_HEADER_ROW + r, PRICES_FIXED_COLUMNS + 1 + 2 * s + c)
+                    text = CStr(cell.Value)
+                    If Len(text) = 0 Then text = NO_PRICE
+                    ws.Hyperlinks.Add Anchor:=cell, Address:=url, ScreenTip:=tip, TextToDisplay:=text
+                Next c
+            End If
+        Next s
+    Next r
+    ws.Range(ws.Cells(PRICES_HEADER_ROW + 1, PRICES_FIXED_COLUMNS + 1), ws.Cells(PRICES_HEADER_ROW + rows, cols - 1)).HorizontalAlignment = xlRight
+End Sub
+
+
+' The Master Data sheet: the price settings in effect, the price sources, the currencies, the condition
+' scale and the notices, each from the add-in. Laid out anew on every fill; never printed.
+Private Sub FillMasterData()
+    Dim ws As Worksheet, r As Long
+
+    Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
+    r = MASTER_FIRST_ROW
+    r = WriteMasterTable(ws, r, "Price settings, from MCReporting.ini", Array("Setting", "Value"), "Settings")
+    r = WriteMasterTable(ws, r, "Price sources", Array("Site", "Address", "Currency", "Condition", "Calls per minute", "Releases per album", "Albums priced", "Not found", "Last fetch"), "Sources")
+    r = WriteMasterTable(ws, r, "Currencies", Array("Code", "Name", "DKK per unit", "Rate date", "Source"), "Currencies")
+    r = WriteMasterTable(ws, r, "Condition scale (the Tradera conditions are an estimate)", Array("Code", "Discogs", "Tradera", "Used"), "Conditions")
+    r = WriteMasterTable(ws, r, "Notices", Empty, "Notice")
+    ThisWorkbook.Names.Add Name:="data_" & NAME_MASTER, RefersTo:="='" & SHEET_MASTER & "'!$A$" & MASTER_FIRST_ROW & ":$I$" & (r - 1)
+End Sub
+
+
+' Writes one Master Data table at row r: its title, its headings, and its rows. Returns the row after it and a blank row.
+Private Function WriteMasterTable(ws As Worksheet, ByVal r As Long, title As String, headings As Variant, table As String) As Long
+    Dim data As Variant, rows As Long, cols As Long
+
+    ws.Cells(r, 1).Value = title
+    ws.Cells(r, 1).Font.Bold = True
+    ws.Cells(r, 1).Font.Size = 12
+    r = r + 1
+    If IsArray(headings) Then
+        With ws.Cells(r, 1).Resize(1, UBound(headings) - LBound(headings) + 1)
+            .Value = headings
+            .Font.Bold = True
+            .Borders(xlEdgeBottom).LineStyle = xlContinuous
+        End With
+        r = r + 1
+    End If
+
+    data = As2D(Application.Run("MCR_GetMasterData", table))
+    If IsArray(data) Then
+        rows = UBound(data, 1) - LBound(data, 1) + 1
+        cols = UBound(data, 2) - LBound(data, 2) + 1
+        With ws.Cells(r, 1).Resize(rows, cols)
+            .Value = data
+            .HorizontalAlignment = xlLeft
+        End With
+        r = r + rows
+    Else
+        ws.Cells(r, 1).Value = IIf(Len(CStr(data)) > 0, CStr(data), "None yet.")
+        r = r + 1
+    End If
+
+    WriteMasterTable = r + 1
+End Function
 
 
 ' The pie chart on Start: one slice per media, labelled with media, percentage and count.
@@ -544,15 +840,21 @@ End Sub
 ' Creates the sheets, table, names, button and page setup if they are missing. Formatting only, no data.
 Private Sub EnsureLayout()
     Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, co As ChartObject
-    Dim btn As Object, btnPrint As Object, btnPretty As Object, created As Boolean
+    Dim btn As Object, btnPrint As Object, btnPretty As Object, btnPrices As Shape, created As Boolean
 
     ' Albums
     Set ws = GetOrAddSheet(SHEET_ALBUMS)
     ws.Unprotect
     EnsureHeading ws, ""
 
+    ' Layout of 1.0.0: the table right below the heading rows. Room is made for the collection value.
+    If ws.ListObjects.Count > 0 Then
+        If ws.ListObjects(1).HeaderRowRange.Row = VALUE_ROW Then ws.Rows(VALUE_ROW).Insert
+    End If
+    EnsureValueRow ws, ""
+
     If ws.ListObjects.Count = 0 Then
-        cols = Array("Artist", "Album", "Year", "Media", "Borrowed", "Issues")
+        cols = Array("Artist", "Album", "Year", "Media", "Borrowed", PRICE_SPAN_HEADING, "Issues")
         For i = 0 To UBound(cols)
             ws.Cells(HEADER_ROW, i + 1).Value = cols(i)
         Next i
@@ -561,8 +863,20 @@ Private Sub EnsureLayout()
         lo.TableStyle = "TableStyleLight1"
         ws.Columns("A:B").ColumnWidth = 40
         ws.Columns("C:E").ColumnWidth = 10
-        ws.Columns("F").ColumnWidth = 50
+        ws.Columns("F").ColumnWidth = 16
+        ws.Columns("G").ColumnWidth = 50
         ws.Columns("E").HorizontalAlignment = xlCenter
+        ws.Columns("F").HorizontalAlignment = xlRight
+    End If
+
+    ' Layout of 1.0.0: no price span yet. It goes just before Issues.
+    Set lo = ws.ListObjects(TABLE_ALBUMS)
+    If Not HasListColumn(lo, PRICE_SPAN_HEADING) Then
+        With lo.ListColumns.Add(Position:=lo.ListColumns("Issues").Index)
+            .Name = PRICE_SPAN_HEADING
+            .Range.EntireColumn.ColumnWidth = 16
+            .Range.HorizontalAlignment = xlRight
+        End With
     End If
 
     ' A Refresh Data button of its own in G1, beside the frozen heading rows and outside the table
@@ -584,7 +898,10 @@ Private Sub EnsureLayout()
         On Error GoTo 0
     End If
     EnsureHeading ws, SHEET_SUMMARY
-    ' Albums marks a laid-out sheet: A4 is empty when the Media column is not used (FillSummary)
+    ' Layout of 1.0.0: the Media/Albums heading right below the heading rows. Room is made for the collection value.
+    If (ws.Cells(VALUE_ROW, 2).Value = "Albums") And (ws.Cells(HEADER_ROW, 2).Value <> "Albums") Then ws.Rows(VALUE_ROW).Insert
+    EnsureValueRow ws, SHEET_SUMMARY
+    ' Albums marks a laid-out sheet: A5 is empty when the Media column is not used (FillSummary)
     If ws.Cells(HEADER_ROW, 2).Value <> "Albums" Then
         ws.Cells(HEADER_ROW, 1).Value = "Media"
         ws.Cells(HEADER_ROW, 2).Value = "Albums"
@@ -592,7 +909,47 @@ Private Sub EnsureLayout()
         ws.Columns("A").ColumnWidth = 20
         ws.Columns("B").ColumnWidth = 10
     End If
+    If ws.Cells(HEADER_ROW, 3).Value <> PRICE_SPAN_HEADING Then
+        ws.Cells(HEADER_ROW, 3).Value = PRICE_SPAN_HEADING
+        ws.Cells(HEADER_ROW, 3).Font.Bold = True
+        ws.Columns("C").ColumnWidth = 16
+        ws.Columns("C").HorizontalAlignment = xlRight
+    End If
     SetPageSetup ws, "$1:$" & HEADER_ROW
+
+    ' Prices, before Summary: Summary shows the prices in brief. Moved only when new, so the user's order stays.
+    Set ws = GetOrAddSheet(SHEET_PRICES)
+    ws.Unprotect
+    If Len(ws.Range("A1").Value) = 0 Then
+        ws.Move Before:=ThisWorkbook.Worksheets(SHEET_SUMMARY)
+        Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+        CopyHeadingLook ws, VALUE_ROW
+        ws.Columns("A:B").ColumnWidth = 40
+        ws.Columns("C:D").ColumnWidth = 10
+        ws.Columns("E:F").ColumnWidth = 14
+        ws.Columns("G").ColumnWidth = 50
+    End If
+    EnsureHeading ws, SHEET_PRICES
+    EnsureValueRow ws, SHEET_PRICES
+    SetPageSetup ws, "$1:$" & PRICES_HEADER_ROW
+    ' A Get Prices button of its own in G1, as Refresh Data on Albums
+    Set btnPrices = EnsurePriceButton(ws, ThisWorkbook.Worksheets(SHEET_ALBUMS).Buttons(1), created)
+    If created Then
+        btnPrices.Left = ws.Range("G1").Left
+        btnPrices.Top = ws.Range("G1").Top
+    End If
+
+    ' Master Data, last: never printed
+    Set ws = GetOrAddSheet(SHEET_MASTER)
+    ws.Unprotect
+    If Len(ws.Range("A1").Value) = 0 Then
+        CopyHeadingLook ws, 3
+        ws.Columns("A").ColumnWidth = 32
+        ws.Columns("B").ColumnWidth = 40
+        ws.Columns("C:I").ColumnWidth = 14
+    End If
+    EnsureHeading ws, NAME_MASTER
+    If ws.Index <> ThisWorkbook.Worksheets.Count Then ws.Move After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
 
     ' Start: the first sheet, with the Refresh Data and print buttons and the chart below them
     Set ws = GetOrAddSheet(SHEET_START)
@@ -610,15 +967,18 @@ Private Sub EnsureLayout()
         co.Visible = False ' FillChart styles it once it has data
     End If
     ' Below the heading rows; moved only if an earlier version put them inside them
-    If btn.Top < ws.Cells(HEADER_ROW + 1, 1).Top Then
-        btn.Left = ws.Cells(HEADER_ROW + 1, 1).Left
-        btn.Top = ws.Cells(HEADER_ROW + 1, 1).Top
+    If btn.Top < ws.Cells(START_FIRST_ROW, 1).Top Then
+        btn.Left = ws.Cells(START_FIRST_ROW, 1).Left
+        btn.Top = ws.Cells(START_FIRST_ROW, 1).Top
         co.Left = btn.Left
         co.Top = btn.Top + btn.Height + 12
     End If
-    ' The print buttons always in the same row as Refresh Data, to its right
+    ' Get Prices and the print buttons always in the same row as Refresh Data, to its right
+    Set btnPrices = EnsurePriceButton(ws, btn, created)
+    btnPrices.Left = btn.Left + btn.Width + 8
+    btnPrices.Top = btn.Top
     Set btnPrint = EnsureButton(ws, "Print Complete", "PrintComplete", created)
-    btnPrint.Left = btn.Left + btn.Width + 8
+    btnPrint.Left = btnPrices.Left + btnPrices.Width + 8
     btnPrint.Top = btn.Top
     Set btnPretty = EnsureButton(ws, "Print Pretty", "PrintPretty", created)
     btnPretty.Left = btnPrint.Left + btnPrint.Width + 8
@@ -641,7 +1001,7 @@ Private Function EnsureButton(ws As Worksheet, caption As String, macro As Strin
         End If
     Next i
 
-    Set EnsureButton = ws.Buttons.Add(0, 0, 110, 28)
+    Set EnsureButton = ws.Buttons.Add(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
     With EnsureButton
         .Caption = caption
         .OnAction = macro
@@ -650,6 +1010,87 @@ Private Function EnsureButton(ws As Worksheet, caption As String, macro As Strin
     End With
     created = True
 End Function
+
+
+' Returns the sheet's Get Prices button, adding it if missing; created tells which. A shape, not a form
+' button, since it fills green with the progress. It takes its font from look, a form button, and is
+' otherwise drawn to resemble one.
+Private Function EnsurePriceButton(ws As Worksheet, look As Object, ByRef created As Boolean) As Shape
+    created = False
+    On Error Resume Next
+    Set EnsurePriceButton = ws.Shapes(SHAPE_GET_PRICES)
+    On Error GoTo 0
+    If EnsurePriceButton Is Nothing Then
+        Set EnsurePriceButton = ws.Shapes.AddShape(msoShapeRectangle, 0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
+        EnsurePriceButton.Name = SHAPE_GET_PRICES
+        created = True
+    End If
+
+    ' The look on every start, so a button made by an earlier edition gets it too
+    With EnsurePriceButton
+        .OnAction = "GetPrices"
+        .Placement = xlMove
+        .DrawingObject.PrintObject = False
+        .Line.ForeColor.RGB = COLOR_BUTTON_LINE
+        .Line.Weight = 0.75
+        ' The raised edge of a form button: a hard dark shadow to the lower right
+        With .Shadow
+            .Visible = msoTrue
+            .ForeColor.RGB = COLOR_BUTTON_SHADOW
+            .Transparency = 0
+            .Blur = 0
+            .Size = 100
+            .OffsetX = 1
+            .OffsetY = 1
+        End With
+        With .TextFrame2
+            .WordWrap = msoFalse
+            .AutoSize = msoAutoSizeNone
+            .MarginLeft = 2: .MarginRight = 2
+            .MarginTop = 0: .MarginBottom = 0 ' Room for the two lines of the progress
+            .VerticalAnchor = msoAnchorMiddle
+            .TextRange.ParagraphFormat.Alignment = msoAlignCenter
+            .TextRange.Font.Name = look.Font.Name
+            .TextRange.Font.Size = look.Font.Size
+            .TextRange.Font.Fill.ForeColor.RGB = vbBlack
+        End With
+    End With
+    If created Then SetPriceButton EnsurePriceButton, PRICES_CAPTION, 0
+End Function
+
+
+' Shows the progress on one Get Prices button: the caption, and the share done filled green from the left.
+Private Sub SetPriceButton(btn As Shape, caption As String, ByVal share As Double)
+    btn.TextFrame2.TextRange.Text = caption
+    With btn.Fill
+        If share <= 0 Or share >= 1 Then
+            .Solid
+            .ForeColor.RGB = IIf(share >= 1, COLOR_PROGRESS, COLOR_BUTTON)
+        Else
+            ' Two stops on top of each other give a sharp edge instead of a fade
+            .ForeColor.RGB = COLOR_PROGRESS
+            .BackColor.RGB = COLOR_BUTTON
+            .TwoColorGradient msoGradientVertical, 1
+            .GradientAngle = 0 ' Left to right
+            .GradientStops.Insert COLOR_PROGRESS, share, 0, 2
+            .GradientStops.Insert COLOR_BUTTON, share + 0.001, 0, 3
+        End If
+    End With
+End Sub
+
+
+' Shows the progress on the Get Prices buttons on Start and Prices.
+Private Sub ShowPriceProgress(caption As String, ByVal share As Double)
+    Dim sheetName As Variant, btn As Shape
+
+    For Each sheetName In Array(SHEET_START, SHEET_PRICES)
+        Set btn = Nothing
+        On Error Resume Next
+        Set btn = ThisWorkbook.Worksheets(sheetName).Shapes(SHAPE_GET_PRICES)
+        On Error GoTo 0
+        If Not btn Is Nothing Then SetPriceButton btn, caption, share
+    Next sheetName
+End Sub
 
 
 ' The three heading rows every sheet has: the title, the owner's name, and the status line.
@@ -672,6 +1113,62 @@ Private Sub EnsureHeading(ws As Worksheet, namePrefix As String)
     AddNameIfMissing "data_" & namePrefix & "OwnerName", "='" & ws.Name & "'!$A$2"
     AddNameIfMissing "data_" & namePrefix & "Status", "='" & ws.Name & "'!$A$3"
 End Sub
+
+
+' Row 4 of Albums, Summary and Prices: the collection value, as a data_ name. A new row gets the look
+' of the status line above it once; later formatting is the user's.
+Private Sub EnsureValueRow(ws As Worksheet, namePrefix As String)
+    Dim nm As Name
+
+    On Error Resume Next
+    Set nm = ThisWorkbook.Names("data_" & namePrefix & "Value")
+    On Error GoTo 0
+    If Not nm Is Nothing Then Exit Sub
+
+    ws.Rows(VALUE_ROW - 1).Copy Destination:=ws.Rows(VALUE_ROW)
+    ws.Rows(VALUE_ROW).ClearContents
+    ThisWorkbook.Names.Add Name:="data_" & namePrefix & "Value", RefersTo:="='" & ws.Name & "'!$A$" & VALUE_ROW
+End Sub
+
+
+' A new sheet gets the heading look of Albums: its first rows, A to F, with their heights. Only the
+' look: the contents are emptied, and EnsureHeading writes the title.
+Private Sub CopyHeadingLook(ws As Worksheet, ByVal lastRow As Long)
+    Dim albums As Worksheet, r As Long
+
+    Set albums = ThisWorkbook.Worksheets(SHEET_ALBUMS)
+    albums.Range(albums.Cells(1, 1), albums.Cells(lastRow, 6)).Copy Destination:=ws.Range("A1")
+    ws.Range(ws.Cells(1, 1), ws.Cells(lastRow, 6)).ClearContents
+    For r = 1 To lastRow
+        ws.Rows(r).RowHeight = albums.Rows(r).RowHeight
+    Next r
+End Sub
+
+
+' The collection value is centred in a row two lines high, for air above and below. Skips a missing name.
+Private Sub FormatValueRow(nameText As String)
+    Dim rng As Range
+
+    On Error Resume Next
+    Set rng = ThisWorkbook.Names(nameText).RefersToRange
+    On Error GoTo 0
+    If rng Is Nothing Then Exit Sub
+
+    With rng.MergeArea
+        .WrapText = True
+        .VerticalAlignment = xlCenter
+    End With
+    rng.EntireRow.RowHeight = 2 * rng.Worksheet.StandardHeight + 2
+End Sub
+
+
+Private Function HasListColumn(lo As ListObject, heading As String) As Boolean
+    Dim col As ListColumn
+
+    For Each col In lo.ListColumns
+        If col.Name = heading Then HasListColumn = True: Exit Function
+    Next col
+End Function
 
 
 ' The owner's name is in the top rows (repeated by Print Titles), never in the page header,
@@ -749,6 +1246,25 @@ Private Function LayoutExists() As Boolean
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
     On Error GoTo 0
     LayoutExists = Not lo Is Nothing
+End Function
+
+
+' True if EnsureLayout has brought the workbook up to this version: the table below the collection
+' value, with its price span, and the Prices and Master Data sheets.
+Private Function LayoutIsCurrent() As Boolean
+    Dim lo As ListObject, ws As Worksheet
+
+    Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
+    If lo.HeaderRowRange.Row <> HEADER_ROW Then Exit Function
+    If Not HasListColumn(lo, PRICE_SPAN_HEADING) Then Exit Function
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+    If Not ws Is Nothing Then
+        Set ws = Nothing ' A failed Set would leave it pointing at Prices
+        Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
+    End If
+    On Error GoTo 0
+    LayoutIsCurrent = Not ws Is Nothing
 End Function
 
 

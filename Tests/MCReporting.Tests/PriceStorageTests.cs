@@ -1,0 +1,245 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+
+namespace MediaCenter.MCReporting.Tests
+{
+
+    /// <summary>
+    /// Tests of the price settings in <see cref="ReportSettings"/> and the price collections of <see cref="ReportDatabase"/>.
+    /// </summary>
+    [TestClass]
+    public class PriceStorageTests
+    {
+
+        private const string _required = "[McWs]\nAccessKey=a\nUrl=u\nUsername=n\nPassword=p\n";
+
+        private string _folder;
+
+
+        [TestInitialize]
+        public void Initialize()
+        {
+            _folder = Path.Combine(Path.GetTempPath(), "MCReporting.Tests." + Guid.NewGuid().ToString("N"));
+        }
+
+
+        [TestCleanup]
+        public void Cleanup()
+        {
+            if (Directory.Exists(_folder))
+                Directory.Delete(_folder, true);
+        }
+
+
+        private static ReportSettings Settings(string ini)
+            => ReportSettings.FromIni(IniFile.Parse(_required + ini), out _);
+
+
+        // Settings
+
+        [TestMethod]
+        public void Settings_HaveTheAgreedDefaults()
+        {
+            var settings = Settings(string.Empty);
+
+            Assert.AreEqual(50, settings.DiscogsCallsPerMinute);
+            Assert.AreEqual(3, settings.DiscogsMaxReleases);
+            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK" }, settings.GetReleaseCountries(null).ToList());
+            CollectionAssert.AreEqual(new[] { "US", "Denmark", "UK" }, settings.GetReleaseCountries("vinyl").ToList());
+            CollectionAssert.AreEqual(new[] { "Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList());
+            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK" }, settings.GetReleaseCountries("Cassette").ToList());
+            Assert.AreEqual("1965-1982", settings.GetReleaseYears("Vinyl").ToString());
+            Assert.AreEqual("1982-", settings.GetReleaseYears("CD").ToString());
+            Assert.IsNull(settings.GetReleaseYears("Cassette"));
+            Assert.IsNull(settings.GetReleaseYears(null));
+            Assert.AreSame(DiscogsCondition.VeryGoodPlus, settings.PriceCondition);
+            Assert.IsNull(settings.PriceMaxAgeHours);
+            Assert.AreEqual("Cassette", settings.DiscogsFormats["mc"].ToString());
+            Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["LP"].ToString());
+            Assert.AreEqual("Vinyl/7\"", settings.DiscogsFormats["single"].ToString());
+            Assert.IsEmpty(settings.PriceSettingErrors);
+        }
+
+
+        [TestMethod]
+        public void Settings_TheTemplateKeepsTheDefaults()
+        {
+            var settings = ReportSettings.FromIni(IniFile.Parse(ReportFiles.ReadTemplate()), out _);
+
+            Assert.AreEqual(50, settings.DiscogsCallsPerMinute);
+            Assert.AreSame(DiscogsCondition.VeryGoodPlus, settings.PriceCondition);
+            Assert.IsEmpty(settings.PriceSettingErrors);
+        }
+
+
+        [TestMethod]
+        public void Settings_ReadThePriceKeys()
+        {
+            var settings = Settings("[Discogs]\nCallsPerMinute=30\nReleases=UK, Germany ,uk\nReleases.Vinyl=US\nYears.Vinyl=-\nYears.CD=1983-1999\n"
+                + "MaxReleases=5\nFormats=Plade:Vinyl/LP, Spole:Reel\nReleases.Reel=Japan\nYears=1970-\n"
+                + "[Prices]\nCondition=nm\nPriceMaxAgeHours=6\n");
+
+            Assert.AreEqual(30, settings.DiscogsCallsPerMinute);
+            Assert.AreEqual(5, settings.DiscogsMaxReleases);
+            CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries(null).ToList());
+            CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries("Cassette").ToList(), "Releases is for formats without their own");
+            CollectionAssert.AreEqual(new[] { "US" }, settings.GetReleaseCountries("Vinyl").ToList());
+            CollectionAssert.AreEqual(new[] { "Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList(), "The default stays");
+            CollectionAssert.AreEqual(new[] { "Japan" }, settings.GetReleaseCountries("Reel").ToList(), "A format from Formats has its own key");
+            Assert.IsNull(settings.GetReleaseYears("Vinyl"), "- is any year");
+            Assert.AreEqual("1983-1999", settings.GetReleaseYears("CD").ToString());
+            Assert.AreEqual("1970-", settings.GetReleaseYears("Cassette").ToString(), "Years is for formats without their own");
+            Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["PLADE"].ToString());
+            Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["LP"].ToString(), "The defaults stay");
+            Assert.AreSame(DiscogsCondition.NearMint, settings.PriceCondition);
+            Assert.AreEqual(6, settings.PriceMaxAgeHours);
+            Assert.IsEmpty(settings.PriceSettingErrors);
+        }
+
+
+        [TestMethod]
+        public void Settings_ReportBadPriceKeys_AndFallBackToTheDefaults()
+        {
+            var settings = Settings("[Discogs]\nCallsPerMinute=61\nMaxReleases=x\nFormats=Vinyl, LP:Vinyl/\nYears.Vinyl=1982-1965\n"
+                + "[Prices]\nCondition=Excellent\nPriceMaxAgeHours=-1\n");
+
+            Assert.AreEqual(50, settings.DiscogsCallsPerMinute, "Never above Discogs' own limit");
+            Assert.AreEqual(3, settings.DiscogsMaxReleases);
+            Assert.AreSame(DiscogsCondition.VeryGoodPlus, settings.PriceCondition);
+            Assert.IsNull(settings.PriceMaxAgeHours);
+            Assert.AreEqual("1965-1982", settings.GetReleaseYears("Vinyl").ToString());
+            Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["LP"].ToString());
+            Assert.HasCount(7, settings.PriceSettingErrors);
+            Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Discogs] Years.Vinyl")));
+            Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Discogs] CallsPerMinute") && e.Contains("1 to 60")));
+            Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Prices] Condition")));
+        }
+
+
+        [TestMethod]
+        public void PriceKey_SeparatesArtistAlbumAndMedia()
+        {
+            var a = new AlbumRow { Artist = "A B", Album = "C", Media = "CD" };
+            var b = new AlbumRow { Artist = "A", Album = "B C", Media = "CD" };
+
+            Assert.AreNotEqual(a.PriceKey, b.PriceKey);
+        }
+
+
+        // Database
+
+        private ReportDatabase Database() => new ReportDatabase(Path.Combine(_folder, "MCReporting.db"));
+
+
+        private static AlbumPriceResult Result(string albumKey, params decimal[] prices)
+        {
+            return new AlbumPriceResult
+            {
+                Match = new PriceMatch
+                {
+                    Id = PriceMatch.CreateId("Discogs", albumKey),
+                    Site = "Discogs",
+                    AlbumKey = albumKey,
+                    Format = "Vinyl",
+                    MasterId = 10362,
+                    ReleaseIds = new List<int> { 1, 2 },
+                    Url = "https://www.discogs.com/shop/list?master=10362&formatName=Vinyl",
+                    CheckedUtc = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc),
+                },
+                Quotes = prices.Select((p, i) => new PriceQuote
+                {
+                    Site = "Discogs",
+                    AlbumKey = albumKey,
+                    ReleaseId = i + 1,
+                    Condition = "VG+",
+                    Value = p,
+                    Currency = "EUR",
+                    FetchedUtc = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc),
+                }).ToList(),
+            };
+        }
+
+
+        [TestMethod]
+        public void Database_IsEmpty_BeforeAnyPrice()
+        {
+            Assert.IsEmpty(Database().LoadPriceMatches("Discogs"));
+            Assert.IsEmpty(Database().LoadPriceQuotes());
+            Assert.AreEqual(0, Database().DeletePriceQuotes(DateTime.UtcNow));
+        }
+
+
+        [TestMethod]
+        public void Database_SavesAndLoadsMatchesAndPrices()
+        {
+            var db = Database();
+
+            db.SavePriceResult(Result("k1", 9.8m, 20.5m));
+            db.SavePriceResult(Result("k2", 5m));
+
+            var matches = db.LoadPriceMatches("Discogs");
+
+            Assert.HasCount(2, matches);
+            Assert.AreEqual(10362, matches["k1"].MasterId);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, matches["k1"].ReleaseIds);
+            Assert.IsEmpty(db.LoadPriceMatches("Tradera"));
+
+            var quotes = db.LoadPriceQuotes();
+
+            Assert.HasCount(3, quotes);
+            Assert.AreEqual(20.5m, quotes.Single(q => (q.AlbumKey == "k1") && (q.ReleaseId == 2)).Value);
+        }
+
+
+        [TestMethod]
+        public void Database_ReplacesAnAlbumsPrices_AndLeavesTheOthers()
+        {
+            var db = Database();
+
+            db.SavePriceResult(Result("k1", 9.8m, 20.5m));
+            db.SavePriceResult(Result("k2", 5m));
+            db.SavePriceResult(Result("k1", 11m));
+
+            var quotes = db.LoadPriceQuotes();
+
+            Assert.HasCount(2, quotes);
+            Assert.AreEqual(11m, quotes.Single(q => q.AlbumKey == "k1").Value);
+            Assert.AreEqual(5m, quotes.Single(q => q.AlbumKey == "k2").Value);
+        }
+
+
+        [TestMethod]
+        public void Database_KeepsPricesWhenTracksAreReplaced()
+        {
+            var db = Database();
+
+            db.SavePriceResult(Result("k1", 9.8m));
+            db.ReplaceTracks(Array.Empty<TrackInfo>(), DateTime.UtcNow, OptionalColumns.All, string.Empty);
+
+            Assert.HasCount(1, db.LoadPriceQuotes());
+            Assert.HasCount(1, db.LoadPriceMatches("Discogs"));
+        }
+
+
+        [TestMethod]
+        public void Database_DeletesOldPrices_AndKeepsTheMatches()
+        {
+            var db = Database();
+
+            db.SavePriceResult(Result("k1", 9.8m));
+
+            Assert.AreEqual(0, db.DeletePriceQuotes(new DateTime(2026, 12, 13, 11, 0, 0, DateTimeKind.Utc)));
+            Assert.AreEqual(1, db.DeletePriceQuotes(new DateTime(2026, 12, 13, 13, 0, 0, DateTimeKind.Utc)));
+            Assert.IsEmpty(db.LoadPriceQuotes());
+            Assert.HasCount(1, db.LoadPriceMatches("Discogs"));
+        }
+
+    }
+
+}

@@ -1,7 +1,7 @@
 # MCReporting - design decisions
 
 Status: brainstorm, not a project plan. Decisions agreed in the first design session
-(2026-12-07). Phase 2 is sketched only.
+(2026-12-07). Phase 2 agreed 2026-12-13.
 
 ## Purpose
 
@@ -99,6 +99,7 @@ which is public: anyone must be able to download and use it.
 - Tokens in the file are plain text, which is accepted. This must be stated in the README.
 - Sections: `[Owner]` Name, `[McWs]` AccessKey / Url / Username / Password, `[Discogs]` Token,
   `[Playlists]` SourcePlaylistGroup / BorrowedPlaylist, and `[Fields]` SourceField / BorrowedField.
+  Phase 2 adds keys to `[Discogs]` and a `[Prices]` section (see Phase 2 - Settings).
 - **Media and Borrowed are optional** (agreed 2026-12-10, before 1.0.0). They are the owner's
   own organisation of the library, which other users do not have, so there are no defaults: a
   key that is empty, missing or commented out means "not used", and the column is hidden.
@@ -203,40 +204,208 @@ Agreed 2026-12-08.
   `data_*` names, the buttons and the page setup when they are missing. The
   workbook in git therefore holds formatting only.
 
-## Phase 2 - prices (sketch)
+## Phase 2 - prices
 
-- **Sheet `Prices`:**
-  - `Artist`, `Album`, `Year` and `Media` come from `Albums`.
-  - Each source's price is shown in the source's currency and converted to DKK: first one
-    column per site in its own currency, with the currency code in the heading (for example
-    `Discogs (EUR)`), then the same sites in DKK.
-  - A button fetches prices and exchange rates. Rates go to the sheet `Currencies`.
-  - It can be printed like `Albums`.
-- **`Albums` gets a `Prices` column** showing `<lowest DKK> - <highest DKK>` (`MINIFS` /
-  `MAXIFS`), taken from the DKK columns.
+Agreed 2026-12-13 (session "MCReporting Project Phase 2 Start", round 1). Released as 1.1.0.
+Nothing is written to MC; prices live in the database and on the sheets only.
+
+### Sources
+
+Researched 2026-12-13, in this order:
+
+| # | Source | Area | Cost | Verdict |
+|---|---|---|---|---|
+| 1 | Discogs | NL, global, many EU sellers | free, personal token | **first**: official API with price suggestions per condition |
+| 2 | Tradera | SE (eBay-owned) | free Developer Program | second: official API, REST v4 in beta, mostly auctions, SEK |
+| 3 | eBay Browse API | ebay.de / .co.uk | free developer account | maybe third: asking prices only; sold items (Marketplace Insights) are practically closed |
+| - | Popsike, CDandLP, Recordsale, DBA/Blocket/Finn | | | rejected: no usable API (CDandLP's covers seller orders only), or scraping against terms |
+
+### Discogs
+
+Checked against the official API documentation and API Terms of Use on 2026-12-13.
+
+- **Every request needs authentication** and a User-Agent of its own, even `/masters/{id}`. The
+  user's personal token comes from `discogs.com/settings/developers` and goes in
+  `[Discogs] Token`.
+- **Rate limit:** 60 requests per minute with a token (25 without), as a moving 60-second
+  window. The `X-Discogs-Ratelimit`, `-Used` and `-Remaining` headers report it; circumventing it
+  can ban the account.
+- **Master and release:** a master is the work (for example `10362`, *The Dark Side Of The Moon*),
+  grouping every version; a release is one edition (`1873013`, the UK 1973 first pressing on
+  Harvest). Prices exist per release only.
+- **Price:** `GET /marketplace/price_suggestions/{release_id}` returns a price per condition. It
+  requires the user's **seller settings to be filled in**, and the prices are in the user's selling
+  currency, which should be EUR: Discogs offers no DKK (USD GBP EUR CAD AUD JPY CHF MXN BRL NZD SEK
+  ZAR).
+- **Condition:** VG+ for both media and sleeve. Discogs' "Very Good" is a worn record with audible
+  noise, lower than the owner's albums.
+- **Matching:** the album is looked up once (database search on artist, title and format) and its
+  master ID is stored. Discogs ranks by relevance, so a promo EP can come before the album; the
+  best hit is the one whose artist and title match, then one of the album's kind (an LP, not a
+  7"), then one that is no promo, test pressing or unofficial release, then the most owned.
+- **Releases priced:** the common pressings the owner most likely has, not collectors' first
+  pressings, which on *The Dark Side Of The Moon* cost 440-790 EUR against 27 EUR. From the
+  master's versions in the album's format, one call per country, up to `MaxReleases` are priced:
+  per country those of the album's kind and years, the most owned (`stats.community.in_collection`)
+  first; one from each country in turn, then filling up from the same countries. Special releases
+  are left out unless there is nothing else: collectors' items, wanted by more Discogs users than
+  own them (`in_wantlist` > `in_collection`, point 27a), and special editions such as Mobile
+  Fidelity's `Limited Edition` at 544 EUR (point 29). Both are INI settings, see Settings. Agreed
+  2026-12-13 (session "MCReporting Project Phase 2 Start", round 1, points 22-26).
+  - Countries and years are per Discogs format, since the owner bought the LPs on Thule Air Base
+    (US pressings from the BX) 1975-1980 and in Denmark before, and the CDs in Denmark (mostly
+    pressed in Germany and the Netherlands, `Europe` on Discogs): see Settings.
+  - If no country has a release of the kind in the years, the years are let go, then the kind,
+    and the match notes it, such as `no release from 1965-1982, used others`; the note goes to
+    `Issues`. An album with no release from the countries at all gets no price and an issue.
+- Master and release IDs are CC0 data and are kept permanently in the database. Each match also
+  keeps the countries, years and `MaxReleases` its releases were picked by; when they change, the
+  releases are picked again without a new search. A change of format searches again.
+- **Prices are "Restricted Data"** under the API terms: non-commercial use only, which MCReporting
+  is. The terms also forbid displaying content more than six hours older than Discogs, and
+  storing it longer than necessary. Agreed: every price carries its fetch time, and nothing is
+  cleared by default; `[Prices] PriceMaxAgeHours` (empty by default) lets a user who wants the
+  letter of the terms set `6`. The README mentions both.
+- The required notice that the application uses Discogs' API but is not affiliated with Discogs
+  goes on `Master Data` and in the README.
+
+### Fetching
+
+- **`Get Prices` button** on `Start` (after `Refresh Data`, before `Print Complete`) and on
+  `Prices` (`G1`), not on `Albums`. It fetches exchange rates and prices. Every button in the
+  workbook has the same width, that of the longest caption (round 1, point 15a, 2026-12-13).
+  `Get Prices` is a shape drawn to look like the form buttons, since a form button cannot fill.
+- **A background job** in the add-in, so Excel stays usable. Sheet updates go through Excel-DNA's
+  `QueueAsMacro` and wait while a cell is being edited.
+  - Clicking the button while it runs asks `Pause` / `Stop` / `Cancel`; while paused,
+    `Resume` / `Stop` / `Cancel`. The dialog is C#, as VBA's `MsgBox` cannot name its buttons.
+  - Closing the workbook stops the job. What was fetched stays in the database, and the next
+    `Get Prices` continues with the albums still missing.
+  - `Refresh Data` is unavailable while the job runs, as album keys may change, and `Get Prices`
+    while `Refresh Data` runs. Neither button is greyed out: clicking it tells why (round 1,
+    point 15e, 2026-12-13). The other buttons stay Form buttons; only `Get Prices` is a shape.
+- **Order and continuation:** albums never looked up go first, then those checked longest ago,
+  and each result is saved at once. So a stopped run is simply continued by the next, and a
+  complete run refreshes the oldest prices first. Pause and stop take effect between two albums;
+  a stop also cancels the calls in progress and leaves that album as it was. An error such as
+  Discogs refusing the token stops the job (`Failed`); a bad price setting keeps it from starting.
+- **Duration:** a first run costs up to 7 calls per album (search, versions per country, prices),
+  about 2 hours for 850 albums at 50 calls per minute; later runs about 3 calls per album.
+- **Contract with the workbook (12d):** `MCR_GetPrices(callbackMacro)` starts the job, or shows
+  the dialog while one runs; `MCR_StopPrices` (workbook closing); `MCR_GetPriceJobState`
+  (`Running`, `Paused` or empty). `MCR_RefreshData` refuses while a job runs. The callback macro
+  is run on Excel's thread after each album and on every change of state, with the state
+  (`Running`, `Paused`, `Finished`, `Stopped`, `Failed`), the progress text, the share done and,
+  at the end, a summary such as `Discogs: 812 of 850 albums priced, 25 not found, 13 without a
+  price.`
+- **Progress** is shown on the button itself, filling green from the left with text such as
+  `Running (37 %)` or `Paused (37 %)` over `312 / 850`, on both sheets. The site's name is left out: the button
+  is too narrow, and the dialog shows it. It counts albums processed, matched or not, so it
+  reaches 100 %.
+- **Load per site:** `[Discogs] CallsPerMinute` (default 50), never above the site's own limit.
+  The job also slows down as `X-Discogs-Ratelimit-Remaining` nears 0 and on HTTP 429.
+- **Exchange rates:** Danmarks Nationalbank's daily rates, DKK as base, quoted per 100 units and
+  stored per 1 unit, with the rates' own date (the last banking day) and the fetch time. One call
+  to `https://www.nationalbanken.dk/api/currencyratesxml?lang=en`, no key, at the start of each
+  `Get Prices`; the new rates replace the stored ones. If the call fails, the stored rates are used
+  and `Master Data` shows their date; with none stored, the DKK columns stay empty. Prices are
+  converted to kroner rounded to whole øre.
+
+### Sheets
+
+- **`Albums` gets `Price Span [DKK]`**, just before `Issues`: one price as is, several as
+  `<lowest> - <highest>`, taken from the DKK columns on `Prices`.
   - Clicking a cell jumps to the album's row on `Prices`, and clicking a row on `Prices`
-    jumps back to the same album on `Albums`.
-  - Selection is synchronised both ways between the two sheets via `Worksheet_SelectionChange`.
-- A rough price range across all pressings is enough. No Discogs release ID is stored, and
-  nothing is written to MC.
-- **Candidate sources** (terms and rate limits must be checked before building):
-  - Discogs API: lowest listed price, number for sale, and price suggestions with a token.
-    The rate limit is about 60 requests per minute. "Sales history" appears to be web-only.
-  - eBay Marketplace Insights API: sold items, but it requires approval.
-  - Popsike: auction history, but it requires a subscription.
-  - European and Nordic candidates, from memory and unchecked:
-    - Discogs is itself Dutch, and many of its sellers are in the EU.
-    - Tradera (Swedish, owned by eBay) is believed to have a public API that needs
-      registration.
-    - eBay.de and eBay.co.uk are covered by the same eBay APIs, with the same limit on sold
-      items.
-    - CDandLP (France) and Recordsale (Germany) are record marketplaces; no API is known.
-    - DBA.dk, Blocket and Finn.no have no public API, and automated lookups would probably
-      break their terms.
-  - When phase 2 starts, the sources are researched properly (APIs, terms, prices) before
-    any choice is made.
-- **Exchange rates:** Danmarks Nationalbank publishes daily rates with DKK as the base.
-- Price fetching must be incremental and cached in the database because of the rate limits.
+    jumps back to the same album on `Albums`, via `Worksheet_SelectionChange` (from the sketch).
+- **Sheet `Prices`**, after the existing sheets: `Artist`, `Album`, `Year` and `Media`, then one
+  pair of columns per site, then `Issues` at the far right.
+  - Heading row 1 is the site name (`Discogs`), centred and merged over its pair, with a bottom
+    border. Row 2 is the currency in brackets: `[EUR]` and `[DKK]`. On the sheet these are rows 5
+    and 6, below the collection value; the data is a plain range `data_Prices`, not a table, since
+    each site repeats the headings `[EUR]` and `[DKK]`. Its rows, hyperlinks included, are deleted
+    before every save, as are those of `data_MasterData`.
+  - An album found on a site but without a price shows `-`, still linked to the site.
+  - Each cell holds the site's span over the releases priced, such as `33 - 132` and `243 - 986`
+    (point 33a). Its hyperlink's ScreenTip tells when the prices were fetched, as Discogs' terms
+    ask, and each release's price, such as `US 1973 (367104): 32,50 EUR`; without a price, why.
+  - Each price cell is a hyperlink to the site, opened in the default browser. For Discogs: the
+    marketplace for every version of the master in the album's format,
+    `https://www.discogs.com/shop/list?master=<id>&formatName=<format>`.
+  - `Issues` collects every site's problems and notes, such as `Discogs: no match`. `Albums`
+    gets no price issues.
+- **Printing:** both print buttons include `Price Span [DKK]` on `Albums`. An `Include Prices`
+  checkbox under the print buttons on `Start` adds `Prices` to the same job, with the page numbers
+  running on. Sheets always print in tab order, so `Prices` comes before `Summary` (agreed
+  2026-12-13); `Print Pretty` leaves out its `Issues` column as on `Albums`. The
+  choice is saved with the workbook and is unchecked in the committed one.
+- **Collection value** (point 32, agreed 2026-12-13): a fourth heading row, right under the status
+  line, on `Albums`, `Summary` and `Prices` - not on `Start` or `Master Data`. Same light-blue look
+  as rows 1-3, copied from the status row, and repeated on every printed page with them. The
+  tables move one row down (`HEADER_ROW` 4 to 5); an existing workbook gets the row inserted at
+  its first start with 1.1.0. Text from `MCR_GetPriceTotals`: the sums of every priced album's
+  lowest and highest price, such as `Collection value: 42.300 - 118.700 DKK (812 of 850 albums
+  priced on Discogs, VG+; exchange rates of 11-12-2026)`. Emptied before every save like the
+  other data. That the amounts are Discogs' price suggestions, not a valuation, is said on
+  `Master Data` and in the README only.
+  - `Summary` gets a `Price Span [DKK]` column per media, summed the same way.
+- **Sheet `Master Data`**, last. Filled by code, locked, never printed. It shows the settings
+  from the INI file but does not edit them:
+  - **Currencies:** code, name, DKK per unit, rate date, source - only currencies a source uses.
+  - **Price sources:** site, URL, currency, condition, calls per minute, releases per album,
+    albums priced, no match, last fetch.
+  - **Condition scale:** Discogs' grades beside Tradera's (`Nyskick`, `Mycket gott skick`,
+    `Gott skick`, `Godkänt skick`; Tradera's exact values are per category and fetched from its
+    API), with VG+ / `Mycket gott skick` marked as used. The mapping is an estimate.
+  - Its counts come from the database, so the sheet is emptied before every save like the others.
+
+### Settings
+
+- `[Discogs]` Token / CallsPerMinute (50, at most 60) / Formats / Releases / Years / MaxReleases
+  (3); `[Prices]` Condition (`VG+`) / PriceMaxAgeHours (empty). An empty key means the default; a
+  bad value is reported and the default used.
+- **Media to Discogs format:** built-in defaults `CD`, `SACD`, `Vinyl`, `LP` (Vinyl/LP), `Single`
+  (Vinyl/7"), `MC`, `Tape`, `Cassette` (Cassette) and `78` (Shellac), extended or overridden by
+  `[Discogs] Formats` as `Media:Format` or `Media:Format/Kind` pairs, since media names are the
+  user's own. The kind is one of Discogs' format descriptions; `7"` rather than `Single`, which
+  Discogs often leaves out on singles. A media without a format, `(none)`, and `CD + Vinyl` get no
+  price and an issue. Without the Media column any format is searched.
+- **Countries and years per Discogs format:** `Releases.<Format>` and `Years.<Format>`, with
+  `Releases` and `Years` for the formats without their own. Defaults: `Releases.Vinyl=US, Denmark,
+  UK`, `Releases.CD=Europe, Denmark, Germany`, `Releases=Denmark, Europe, UK`;
+  `Years.Vinyl=1965-1982`, `Years.CD=1982-` (to this year), any year for the others (`-`).
+- **Special releases:** `SkipCollectorsItems` (`Yes`) and `SkipKinds`, the format descriptions left
+  out (`Limited Edition, Picture Disc, Quadraphonic, Promo, Test Pressing, White Label, Misprint,
+  Mispress, Unofficial Release`; `-` for none). Countries, years, `MaxReleases` and both of these
+  make up a match's stored selection.
+
+### Database
+
+- New collections: the album's match per site (master ID, format, the releases and the settings
+  they were picked by, note, issue), the priced releases with price, currency, condition and fetch
+  time, and the exchange rates.
+
+### Later versions
+
+- **Qualifying the owner's own copies,** such as telling a first pressing by its matrix / runout
+  in the dead wax, label and sleeve, which Discogs lists per release. Raised 2026-12-13 (round 1,
+  point 22); not in 1.1.0.
+- **The user's own home currency** - planned for 1.2.0. Raised 2026-12-13 (round 1, point 19).
+  The `[DKK]` columns and totals are shown in a currency set in `MCReporting.ini` instead of
+  always kroner. Danmarks Nationalbank is then either replaced by a source with rates for any
+  base, or kept as the go-between (site currency -> DKK -> home currency), which its DKK base
+  allows. To be settled when the work starts.
+- **Several price sites, in parallel** - planned for 1.2.0, with the second site. Agreed
+  2026-12-13 (round 1, points 15b4, 17c and 17d). Today `PriceJob` prices one site (`_pricer`).
+  - The exchange rates are fetched once, first; they are shared by every site.
+  - Then each site runs its own loop over the albums at the same time (`Task.WhenAll`), with its
+    own `RateLimiter`, its own client and its own order (albums that site never looked up first).
+    The sites wait on their own rate limits, not on each other.
+  - Pause, Resume and Stop act on every site at once. A site that fails does not stop the
+    others; the closing message has a line per site.
+  - The database is shared; LiteDB within one process is thread-safe, to be confirmed by a test.
+  - The `Get Prices` button shows the share of the whole job, so Discogs done of three sites
+    fills a third. The dialog shows a line per site, such as `Discogs 304 / 963 (31 %)` - which
+    is why the progress text carries the site's name.
 
 ## Distribution
 

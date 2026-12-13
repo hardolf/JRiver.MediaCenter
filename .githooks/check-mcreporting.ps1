@@ -101,6 +101,7 @@ try {
         if (-not $dn.name.StartsWith('data_', [StringComparison]::OrdinalIgnoreCase)) { continue }
         if ($dn.'#text' -notmatch "^'?(.+?)'?!(.+)$") { continue }
         $sheetName = $Matches[1].Replace("''", "'"); $ref = $Matches[2]
+        if ($ref -eq '#REF!') { continue } # Its rows were deleted before the save (ROW_NAMES): no cells, so no data
         if (-not $sheetFile.ContainsKey($sheetName)) { continue }
         $filled = @(Get-FilledCells (Get-Xml $zip $sheetFile[$sheetName]) (ConvertTo-Area $ref))
         if ($filled.Count -gt 0) { $findings.Add("name '$($dn.name)' ($sheetName!$ref) has a value in $($filled -join ', ')") }

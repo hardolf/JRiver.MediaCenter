@@ -61,6 +61,11 @@
         <ul>
             <li>New: The installer can open MCReporting when it finishes, with a checkbox on its last page.</li>
             <li>New: The workbook's macros are digitally signed, so you can choose to trust the publisher once for this and later versions.</li>
+            <li>New: Get Prices on the Start and Prices sheets fetches each album's price on Discogs in the background while you keep working, converted to Danish kroner with Danmarks Nationalbank's daily rates. A new run continues where the last one stopped.</li>
+            <li>New: A Price Span [DKK] column on Albums and Summary, and the value of the whole collection under the headings of Albums, Summary and Prices.</li>
+            <li>New: The Prices sheet shows each album's prices per site, in the site's currency and in kroner, each linked to the album on the site.</li>
+            <li>New: The Master Data sheet shows the price settings in use, the price sources, the exchange rates and the condition scale.</li>
+            <li>New: MCReporting.ini has a [Discogs] section for your Discogs token, the load on the site and which releases to price, and a [Prices] section for the condition priced and how old a price may be before it is fetched again.</li>
             <li>Improved: When the installer cannot replace a file, it names the file and the reason, and mentions that security software may be blocking it.</li>
             <li>Fixed: Upgrading failed when security software, such as Norton's Ransomware Protection, blocked the installer from replacing the workbook. The new workbook is now installed beside the old one, with instructions on the installer's last page.</li>
         </ul>

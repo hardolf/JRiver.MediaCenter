@@ -32,6 +32,7 @@
     <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
     <ProjectReference Include="..\..\SharedComponents\Utility\Utility.csproj" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
   <ItemGroup>

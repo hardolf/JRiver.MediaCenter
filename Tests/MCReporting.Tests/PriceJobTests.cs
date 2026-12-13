@@ -1,0 +1,421 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+
+namespace MediaCenter.MCReporting.Tests
+{
+
+    /// <summary>
+    /// Tests of <see cref="PriceJob"/> with a fake site, and of <see cref="ReportService.CreatePriceJob"/>.
+    /// </summary>
+    [TestClass]
+    public class PriceJobTests
+    {
+
+        private static readonly DateTime _now = new DateTime(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+
+        private string _folder;
+        private List<PriceJobProgress> _reports;
+
+
+        [TestInitialize]
+        public void Initialize()
+        {
+            _folder = Path.Combine(Path.GetTempPath(), "MCReporting.Tests." + Guid.NewGuid().ToString("N"));
+            _reports = new List<PriceJobProgress>();
+        }
+
+
+        [TestCleanup]
+        public void Cleanup()
+        {
+            if (Directory.Exists(_folder))
+                Directory.Delete(_folder, true);
+        }
+
+
+        private ReportDatabase Database() => new ReportDatabase(Path.Combine(_folder, "MCReporting.db"));
+
+
+        private static IReadOnlyList<AlbumRow> Albums(params string[] titles)
+            => titles.Select(t => new AlbumRow { Artist = "Artist", Album = t, Media = "LP" }).ToList();
+
+
+        private PriceJob Job(FakePricer pricer, IReadOnlyList<AlbumRow> albums, ReportDatabase db = null,
+            Func<CancellationToken, Task<IReadOnlyList<ExchangeRate>>> rates = null, int? maxAge = null)
+        {
+            return new PriceJob(pricer, albums, db ?? Database(), rates, maxAge, p =>
+            {
+                lock (_reports)
+                    _reports.Add(p);
+
+                pricer.Reported?.Invoke(p);
+            }, () => _now);
+        }
+
+
+        private static AlbumPriceResult Result(AlbumRow album, string issue = null, params decimal[] prices)
+        {
+            return new AlbumPriceResult
+            {
+                Match = new PriceMatch
+                {
+                    Id = PriceMatch.CreateId("Discogs", album.PriceKey),
+                    Site = "Discogs",
+                    AlbumKey = album.PriceKey,
+                    Issue = issue ?? string.Empty,
+                    CheckedUtc = _now,
+                },
+                Quotes = prices.Select(p => new PriceQuote
+                {
+                    Site = "Discogs",
+                    AlbumKey = album.PriceKey,
+                    ReleaseId = 1,
+                    Condition = "VG+",
+                    Value = p,
+                    Currency = "EUR",
+                    FetchedUtc = _now,
+                }).ToList(),
+            };
+        }
+
+
+        /// <summary>A site that answers at once, unless told otherwise, and records the albums in the order asked.</summary>
+        private sealed class FakePricer : IAlbumPricer
+        {
+
+            public string Site => "Discogs";
+
+            public List<string> Order { get; } = new List<string>();
+
+            public Func<AlbumRow, CancellationToken, Task> OnFetch { get; set; }
+
+            public Func<AlbumRow, AlbumPriceResult> Answer { get; set; } = a => Result(a, null, 10m);
+
+            public Action<PriceJobProgress> Reported { get; set; }
+
+
+            public async Task<AlbumPriceResult> FetchAsync(AlbumRow album, PriceMatch known, CancellationToken cancellationToken)
+            {
+                Order.Add(album.Album);
+
+                if (OnFetch != null)
+                    await OnFetch(album, cancellationToken);
+
+                return Answer(album);
+            }
+
+        }
+
+
+        [TestMethod]
+        public async Task Run_PricesEveryAlbum_SavesEach_AndReportsProgress()
+        {
+            var db = Database();
+            var pricer = new FakePricer();
+            var job = Job(pricer, Albums("A", "B", "C"), db);
+
+            var end = await job.RunAsync();
+
+            Assert.AreEqual(PriceJobState.Finished, end.State);
+            Assert.AreEqual("Discogs: 3 of 3 albums priced, 0 not found, 0 without a price.", end.Message);
+            Assert.HasCount(3, db.LoadPriceQuotes());
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 3 }, _reports.Select(r => r.Done).ToList());
+            Assert.AreEqual(PriceJobState.Finished, _reports.Last().State);
+            Assert.IsFalse(job.IsActive);
+        }
+
+
+        [TestMethod]
+        public async Task Run_TakesAlbumsNeverLookedUpFirst_ThenTheOldestChecked()
+        {
+            var db = Database();
+            var albums = Albums("A", "B", "C");
+
+            db.SavePriceResult(WithChecked(Result(albums[0]), new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc)));
+            db.SavePriceResult(WithChecked(Result(albums[1]), new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc)));
+
+            var pricer = new FakePricer();
+
+            await Job(pricer, albums, db).RunAsync();
+
+            CollectionAssert.AreEqual(new[] { "C", "B", "A" }, pricer.Order);
+        }
+
+
+        private static AlbumPriceResult WithChecked(AlbumPriceResult result, DateTime checkedUtc)
+        {
+            result.Match.CheckedUtc = checkedUtc;
+
+            return result;
+        }
+
+
+        [TestMethod]
+        public async Task Run_CountsAlbumsNotFound_AndWithoutAPrice()
+        {
+            var pricer = new FakePricer
+            {
+                Answer = a => (a.Album == "A") ? Result(a, null, 5m) : (a.Album == "B") ? Result(a, "no match") : Result(a, "no VG+ price suggestion"),
+            };
+
+            var end = await Job(pricer, Albums("A", "B", "C")).RunAsync();
+
+            Assert.AreEqual("Discogs: 1 of 3 albums priced, 1 not found, 1 without a price.", end.Message);
+        }
+
+
+        [TestMethod]
+        public async Task Pause_WaitsAfterTheAlbumInProgress_AndResumeCarriesOn()
+        {
+            var paused = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pricer = new FakePricer();
+            PriceJob job = null;
+
+            pricer.OnFetch = (a, ct) =>
+            {
+                if (a.Album == "A")
+                    job.Pause();
+
+                return Task.CompletedTask;
+            };
+            pricer.Reported = p =>
+            {
+                if (p.State == PriceJobState.Paused)
+                    paused.TrySetResult(true);
+            };
+            job = Job(pricer, Albums("A", "B", "C"));
+
+            var run = job.RunAsync();
+
+            await paused.Task;
+
+            Assert.HasCount(1, pricer.Order, "A is done, B waits");
+            Assert.AreEqual(PriceJobState.Paused, job.Progress.State);
+            Assert.AreEqual(1, job.Progress.Done);
+            Assert.StartsWith("Paused - Discogs 1 / 3", job.Progress.Text);
+            Assert.IsTrue(job.IsActive);
+
+            job.Resume();
+
+            var end = await run;
+
+            Assert.AreEqual(PriceJobState.Finished, end.State);
+            CollectionAssert.AreEqual(new[] { "A", "B", "C" }, pricer.Order);
+        }
+
+
+        [TestMethod]
+        public async Task Stop_WhilePaused_EndsTheJob_AsStopped()
+        {
+            var paused = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var pricer = new FakePricer();
+            PriceJob job = null;
+
+            pricer.OnFetch = (a, ct) =>
+            {
+                job.Pause();
+                return Task.CompletedTask;
+            };
+            pricer.Reported = p =>
+            {
+                if (p.State == PriceJobState.Paused)
+                    paused.TrySetResult(true);
+            };
+            job = Job(pricer, Albums("A", "B"));
+
+            var run = job.RunAsync();
+
+            await paused.Task;
+            job.Stop();
+
+            var end = await run;
+
+            Assert.AreEqual(PriceJobState.Stopped, end.State);
+            Assert.Contains("1 of 2 albums priced", end.Message);
+            Assert.Contains("the next Get Prices continues", end.Message);
+            Assert.HasCount(1, pricer.Order);
+        }
+
+
+        [TestMethod]
+        public async Task Stop_DuringAFetch_LeavesThatAlbumAsItWas()
+        {
+            var db = Database();
+            var pricer = new FakePricer();
+            PriceJob job = null;
+
+            pricer.OnFetch = async (a, ct) =>
+            {
+                if (a.Album == "B")
+                {
+                    job.Stop();
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+            };
+            job = Job(pricer, Albums("A", "B", "C"), db);
+
+            var end = await job.RunAsync();
+
+            Assert.AreEqual(PriceJobState.Stopped, end.State);
+            Assert.AreEqual(1, end.Done);
+            Assert.HasCount(1, db.LoadPriceQuotes());
+        }
+
+
+        [TestMethod]
+        public async Task Run_EndsAsFailed_WhenTheSiteRefuses()
+        {
+            var pricer = new FakePricer
+            {
+                OnFetch = (a, ct) => throw new InvalidOperationException("Discogs answered HTTP 401: You must authenticate."),
+            };
+
+            var end = await Job(pricer, Albums("A", "B")).RunAsync();
+
+            Assert.AreEqual(PriceJobState.Failed, end.State);
+            Assert.AreEqual("Discogs: Discogs answered HTTP 401: You must authenticate.", end.Message);
+            Assert.HasCount(1, pricer.Order);
+        }
+
+
+        [TestMethod]
+        public async Task Run_SavesTheExchangeRates()
+        {
+            var db = Database();
+            IReadOnlyList<ExchangeRate> rates = new[] { new ExchangeRate { Id = "EUR", DkkPerUnit = 7.4751m, RateDate = "2026-12-11" } };
+
+            await Job(new FakePricer(), Albums("A"), db, ct => Task.FromResult(rates)).RunAsync();
+
+            Assert.AreEqual(7.4751m, db.LoadExchangeRates()["EUR"].DkkPerUnit);
+        }
+
+
+        [TestMethod]
+        public async Task Run_KeepsTheOldRates_AndSaysSo_WhenNewOnesCannotBeFetched()
+        {
+            var db = Database();
+
+            db.SaveExchangeRates(new[] { new ExchangeRate { Id = "EUR", DkkPerUnit = 7.46m, RateDate = "2026-12-10" } });
+
+            var end = await Job(new FakePricer(), Albums("A"), db, ct => throw new InvalidOperationException("Danmarks Nationalbank answered HTTP 503 for the exchange rates.")).RunAsync();
+
+            Assert.AreEqual(PriceJobState.Finished, end.State);
+            Assert.Contains("Exchange rates not updated: Danmarks Nationalbank answered HTTP 503", end.Message);
+            Assert.AreEqual(7.46m, db.LoadExchangeRates()["EUR"].DkkPerUnit);
+        }
+
+
+        [TestMethod]
+        public async Task Run_DeletesPricesOlderThanPriceMaxAgeHours()
+        {
+            var db = Database();
+            var old = Result(new AlbumRow { Artist = "X", Album = "Old", Media = "LP" }, null, 1m);
+
+            old.Quotes[0].FetchedUtc = _now.AddHours(-7);
+            db.SavePriceResult(old);
+
+            await Job(new FakePricer(), Albums("A"), db, maxAge: 6).RunAsync();
+
+            CollectionAssert.AreEqual(new[] { "A" }, db.LoadPriceQuotes().Select(q => q.AlbumKey.Split(AlbumRow.KeySeparator)[1]).ToList());
+        }
+
+
+        [TestMethod]
+        public void Progress_ShowsSiteCountsAndWholePercent()
+        {
+            var culture = CultureInfo.CurrentCulture;
+
+            try
+            {
+                CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("da-DK");
+
+                var progress = new PriceJobProgress { State = PriceJobState.Running, Site = "Discogs", Done = 312, Total = 1850 };
+
+                Assert.AreEqual("Discogs 312 / 1.850 (16 %)", progress.Text);
+                Assert.AreEqual(312.0 / 1850, progress.Fraction);
+
+                progress.State = PriceJobState.Paused;
+
+                Assert.AreEqual("Paused - Discogs 312 / 1.850 (16 %)", progress.Text);
+                Assert.AreEqual(0, new PriceJobProgress { Site = "Discogs" }.Fraction);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = culture;
+            }
+        }
+
+
+        // ReportService.CreatePriceJob
+
+        private ReportService Service(string ini)
+        {
+            var service = new ReportService(new ReportFiles(_folder), _ => new FakeMcReadService());
+
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni + ini);
+
+            return service;
+        }
+
+
+        [TestMethod]
+        public void CreatePriceJob_NeedsADiscogsToken()
+        {
+            var ex = Assert.ThrowsExactly<InvalidOperationException>(() => Service(string.Empty).CreatePriceJob(p => { }));
+
+            Assert.Contains("[Discogs] Token", ex.Message);
+        }
+
+
+        [TestMethod]
+        public void CreatePriceJob_RefusesBadPriceSettings()
+        {
+            var ex = Assert.ThrowsExactly<InvalidOperationException>(() => Service("[Discogs]\nToken=t\nCallsPerMinute=99\n").CreatePriceJob(p => { }));
+
+            Assert.Contains("[Discogs] CallsPerMinute", ex.Message);
+        }
+
+
+        [TestMethod]
+        public void CreatePriceJob_NeedsAlbums()
+        {
+            var ex = Assert.ThrowsExactly<InvalidOperationException>(() => Service("[Discogs]\nToken=t\n").CreatePriceJob(p => { }));
+
+            Assert.Contains("Refresh Data first", ex.Message);
+        }
+
+
+        [TestMethod]
+        public void CreatePriceJob_CoversEveryAlbum()
+        {
+            var service = Service("[Discogs]\nToken=t\n");
+
+            Database().ReplaceTracks(new[]
+            {
+                new TrackInfo { Id = 1, AlbumArtist = "A", Album = "X", Media = "LP" },
+                new TrackInfo { Id = 2, AlbumArtist = "B", Album = "Y", Media = "CD" },
+            }, _now, OptionalColumns.All, string.Empty);
+
+            var (job, resources) = service.CreatePriceJob(p => { });
+
+            using (resources)
+            {
+                Assert.AreEqual(2, job.Progress.Total);
+                Assert.AreEqual(PriceJobState.NotStarted, job.Progress.State);
+                Assert.IsTrue(job.IsActive);
+            }
+        }
+
+    }
+
+}

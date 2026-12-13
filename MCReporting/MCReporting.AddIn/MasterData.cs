@@ -1,0 +1,149 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+
+namespace MediaCenter.MCReporting
+{
+
+    /// <summary>
+    /// The tables of the <c>Master Data</c> sheet, as rows without headings. Values are text or numbers (double), as
+    /// Excel takes them.
+    /// </summary>
+    internal static class MasterData
+    {
+
+        /// <summary>The notice Discogs' API terms ask for.</summary>
+        public const string DiscogsNotice = "This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.";
+
+        /// <summary>That the amounts are no valuation.</summary>
+        public const string ValueNotice = "The prices and the collection value are the sites' price suggestions for the condition below, not a valuation.";
+
+        /// <summary>The site addresses, by site.</summary>
+        public static readonly IReadOnlyDictionary<string, string> SiteUrls = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [DiscogsPriceFetcher.Site] = "https://www.discogs.com",
+        };
+
+
+        /// <summary>
+        /// Gets the price settings in effect, as <c>[Section] Key</c> and value; defaults included.
+        /// </summary>
+        public static List<object[]> Settings(ReportSettings settings)
+        {
+            var ret = new List<object[]>
+            {
+                Row("[Discogs] CallsPerMinute", settings.DiscogsCallsPerMinute),
+                Row("[Discogs] Formats", string.Join(", ", settings.DiscogsFormats
+                    .OrderBy(f => f.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(f => f.Key + ":" + f.Value))),
+            };
+
+            foreach (var format in settings.DiscogsFormatNames)
+            {
+                var suffix = (format.Length == 0) ? string.Empty : "." + format;
+
+                ret.Add(Row("[Discogs] Releases" + suffix, string.Join(", ", settings.GetReleaseCountries(format))));
+                ret.Add(Row("[Discogs] Years" + suffix, settings.GetReleaseYears(format)?.ToString() ?? "any year"));
+            }
+
+            ret.Add(Row("[Discogs] SkipCollectorsItems", settings.DiscogsSkipCollectorsItems ? "Yes" : "No"));
+            ret.Add(Row("[Discogs] SkipKinds", (settings.DiscogsSkipKinds.Count == 0) ? "-" : string.Join(", ", settings.DiscogsSkipKinds)));
+            ret.Add(Row("[Discogs] MaxReleases", settings.DiscogsMaxReleases));
+            ret.Add(Row("[Prices] Condition", settings.PriceCondition.Code));
+            ret.Add(Row("[Prices] PriceMaxAgeHours", settings.PriceMaxAgeHours.HasValue ? (object)settings.PriceMaxAgeHours.Value : "prices kept"));
+
+            return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the currencies the prices are in: code, name, kroner per unit, rate date and source.
+        /// </summary>
+        public static List<object[]> Currencies(IEnumerable<AlbumPrices> albums, IReadOnlyDictionary<string, ExchangeRate> rates)
+        {
+            return albums
+                .SelectMany(a => a.Sites)
+                .SelectMany(s => s.Quotes)
+                .Select(q => (q.Currency ?? string.Empty).ToUpperInvariant())
+                .Where(c => c.Length > 0)
+                .Distinct()
+                .OrderBy(c => c, StringComparer.Ordinal)
+                .Select(c => rates.TryGetValue(c, out var rate)
+                    ? Row(c, rate.Name, (double)rate.DkkPerUnit, DateText(rate.RateDate), NationalbankRates.Source)
+                    : Row(c, string.Empty, string.Empty, "no rate yet", NationalbankRates.Source))
+                .ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the price sources: site, address, currency, condition, calls per minute, releases per album, albums
+        /// priced, albums not found, and the last fetch.
+        /// </summary>
+        public static List<object[]> Sources(IReadOnlyCollection<AlbumPrices> albums, ReportSettings settings)
+        {
+            return PriceReport.Sites.Select(site =>
+            {
+                var prices = albums.SelectMany(a => a.Sites).Where(s => s.Site == site).ToList();
+                var quotes = prices.SelectMany(s => s.Quotes).ToList();
+                var currencies = string.Join(", ", quotes.Select(q => q.Currency).Distinct(StringComparer.OrdinalIgnoreCase));
+                var last = quotes.Count == 0 ? (DateTime?)null : quotes.Max(q => q.FetchedUtc);
+
+                return Row(
+                    site,
+                    SiteUrls.TryGetValue(site, out var url) ? url : string.Empty,
+                    currencies,
+                    settings.PriceCondition.Name,
+                    settings.DiscogsCallsPerMinute,
+                    settings.DiscogsMaxReleases,
+                    prices.Count(s => s.Quotes.Count > 0),
+                    prices.Count(s => s.Issue.StartsWith("no match", StringComparison.Ordinal)),
+                    last.HasValue ? ToLocal(last.Value).ToString("g", CultureInfo.CurrentCulture) : "never");
+            }).ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the condition scale: code, Discogs' name, the nearest Tradera condition, and a mark at the one used.
+        /// </summary>
+        public static List<object[]> Conditions(ReportSettings settings)
+        {
+            return DiscogsCondition.All
+                .Select(c => Row(c.Code, c.Name, c.Tradera ?? string.Empty, ReferenceEquals(c, settings.PriceCondition) ? ReportService.BorrowedMark : string.Empty))
+                .ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the notices, one per row.
+        /// </summary>
+        public static List<object[]> Notice()
+        {
+            return new List<object[]>
+            {
+                Row(DiscogsNotice),
+                Row(ValueNotice),
+                Row($"Exchange rates: {NationalbankRates.Source}, {NationalbankRates.Url}"),
+            };
+        }
+
+
+        private static object[] Row(params object[] values) => values;
+
+
+        private static string DateText(string isoDate)
+        {
+            return DateTime.TryParseExact(isoDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                ? date.ToString("d", CultureInfo.CurrentCulture)
+                : isoDate ?? string.Empty;
+        }
+
+
+        private static DateTime ToLocal(DateTime value)
+            => (value.Kind == DateTimeKind.Local) ? value : DateTime.SpecifyKind(value, DateTimeKind.Utc).ToLocalTime();
+
+    }
+
+}

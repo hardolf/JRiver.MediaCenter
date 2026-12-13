@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -18,7 +19,7 @@ namespace MediaCenter.MCReporting
     {
 
         /// <summary>The column headings of the <c>Albums</c> table, in order.</summary>
-        public static readonly IReadOnlyList<string> AlbumColumns = new[] { "Artist", "Album", "Year", "Media", "Borrowed", "Issues" };
+        public static readonly IReadOnlyList<string> AlbumColumns = new[] { "Artist", "Album", "Year", "Media", "Borrowed", "Price Span [DKK]", "Issues" };
 
         /// <summary>The text in the <c>Borrowed</c> column of a borrowed album.</summary>
         public const string BorrowedMark = "✓";
@@ -99,32 +100,170 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
+        /// Creates the job that fetches prices for every album in the database.
+        /// </summary>
+        /// <param name="report">Gets the job's progress; must not throw.</param>
+        /// <param name="handler">The HTTP handler for every site; <c>null</c> for the default. Tests pass a fake.</param>
+        /// <returns>The job, not started, and what to dispose when it has ended.</returns>
+        /// <exception cref="InvalidOperationException">
+        /// The settings are incomplete or wrong, no price site is set up, or there are no albums yet.
+        /// </exception>
+        public (PriceJob Job, IDisposable Resources) CreatePriceJob(Action<PriceJobProgress> report, System.Net.Http.HttpMessageHandler handler = null)
+        {
+            if (CheckSettings(out var settings, out _) != SettingsState.Ok)
+                throw new InvalidOperationException($"MCReporting.ini is not filled in: {_files.IniPath}");
+
+            if (settings.PriceSettingErrors.Count > 0)
+                throw new InvalidOperationException($"Fix these settings in {_files.IniPath}:{Environment.NewLine}{Environment.NewLine}"
+                    + string.Join(Environment.NewLine, settings.PriceSettingErrors));
+
+            if (string.IsNullOrWhiteSpace(settings.DiscogsToken))
+                throw new InvalidOperationException($"No price site is set up. Fill in [Discogs] Token in {_files.IniPath}.");
+
+            var db = new ReportDatabase(_files.DatabasePath);
+            var columns = GetColumns(db.GetRefreshInfo());
+            var albums = AlbumBuilder.Build(db.LoadTracks(), columns);
+
+            if (albums.Count == 0)
+                throw new InvalidOperationException("There are no albums yet. Click Refresh Data first.");
+
+            var client = new DiscogsClient(settings.DiscogsToken, new RateLimiter(settings.DiscogsCallsPerMinute), handler);
+            var rates = new NationalbankRates(handler);
+            var fetcher = new DiscogsPriceFetcher(client, settings, (columns & OptionalColumns.Media) != 0);
+            var job = new PriceJob(fetcher, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
+
+            return (job, new Disposables(client, rates));
+        }
+
+
+        /// <summary>
         /// Gets the <c>Albums</c> table rows from the database, without the heading row.
         /// </summary>
         /// <returns>A rows x <see cref="AlbumColumns"/> array, or <c>null</c> if there is no database or it holds no albums.</returns>
         public object[,] GetAlbumTable()
         {
-            var db = new ReportDatabase(_files.DatabasePath);
-            var rows = AlbumBuilder.Build(db.LoadTracks(), GetColumns(db.GetRefreshInfo()));
+            var prices = LoadPrices().Albums;
 
-            if (rows.Count == 0)
+            if (prices.Count == 0)
                 return null;
 
-            var ret = new object[rows.Count, AlbumColumns.Count];
+            var ret = new object[prices.Count, AlbumColumns.Count];
 
-            for (var i = 0; i < rows.Count; i++)
+            for (var i = 0; i < prices.Count; i++)
             {
-                var row = rows[i];
+                var row = prices[i].Album;
 
                 ret[i, 0] = row.Artist;
                 ret[i, 1] = row.Album;
                 ret[i, 2] = row.Year;
                 ret[i, 3] = row.Media;
                 ret[i, 4] = row.Borrowed ? BorrowedMark : string.Empty;
-                ret[i, 5] = row.Issues;
+                ret[i, 5] = prices[i].Span;
+                ret[i, 6] = row.Issues;
             }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the collection value line for the heading row of <c>Albums</c>, <c>Summary</c> and <c>Prices</c>.
+        /// </summary>
+        /// <returns>The line, such as <c>Collection value: 42.300 - 118.700 DKK (812 of 850 albums priced ...)</c>;
+        /// empty if there are no albums.</returns>
+        public string GetPriceTotals()
+        {
+            var (albums, settings, rates) = LoadPrices();
+
+            return (albums.Count == 0) ? string.Empty : PriceReport.ValueLine(albums, settings.PriceCondition, rates);
+        }
+
+
+        /// <summary>
+        /// Gets the rows of the <c>Prices</c> table, see <see cref="PriceReport.Table"/>.
+        /// </summary>
+        /// <returns>A rows x columns array, or <c>null</c> if there are no albums.</returns>
+        public object[,] GetPriceTable()
+        {
+            var rows = PriceReport.Table(LoadPrices().Albums);
+
+            return (rows.Count == 0) ? null : ToTable(rows, rows[0].Length);
+        }
+
+
+        /// <summary>
+        /// Gets the site headings of the <c>Prices</c> table, see <see cref="PriceReport.Headings"/>.
+        /// </summary>
+        /// <returns>A sites x 2 array of site and currency.</returns>
+        public object[,] GetPriceHeadings()
+        {
+            return ToTable(PriceReport.Headings(LoadPrices().Albums), 2);
+        }
+
+
+        /// <summary>
+        /// Gets the value of each media for <c>Summary</c>.
+        /// </summary>
+        /// <returns>A rows x 2 array of media and price span, the last row the total with an empty media; or
+        /// <c>null</c> if there are no albums.</returns>
+        public object[,] GetPriceSpansByMedia()
+        {
+            var albums = LoadPrices().Albums;
+
+            if (albums.Count == 0)
+                return null;
+
+            // Albums without the Media column have an empty media: they are the total row
+            var rows = PriceReport.SpansByMedia(albums)
+                .Where(s => s.Media.Length > 0)
+                .Select(s => new object[] { s.Media, s.Span })
+                .ToList();
+            var (low, high, priced, _) = PriceReport.Sum(albums);
+
+            rows.Add(new object[] { string.Empty, (priced == 0) ? string.Empty : PriceSpan.Format(new[] { low, high }) });
+
+            return ToTable(rows, 2);
+        }
+
+
+        /// <summary>
+        /// Gets one table of the <c>Master Data</c> sheet.
+        /// </summary>
+        /// <param name="table"><c>Settings</c>, <c>Currencies</c>, <c>Sources</c>, <c>Conditions</c> or <c>Notice</c>.</param>
+        /// <returns>The rows, without headings; <c>null</c> if the table has none.</returns>
+        /// <exception cref="ArgumentException">The table is unknown.</exception>
+        public object[,] GetMasterData(string table)
+        {
+            var (albums, settings, rates) = LoadPrices();
+            List<object[]> rows;
+
+            switch ((table ?? string.Empty).Trim().ToUpperInvariant())
+            {
+                case "SETTINGS":
+                    rows = MasterData.Settings(settings);
+                    break;
+
+                case "CURRENCIES":
+                    rows = MasterData.Currencies(albums, rates);
+                    break;
+
+                case "SOURCES":
+                    rows = MasterData.Sources(albums, settings);
+                    break;
+
+                case "CONDITIONS":
+                    rows = MasterData.Conditions(settings);
+                    break;
+
+                case "NOTICE":
+                    rows = MasterData.Notice();
+                    break;
+
+                default:
+                    throw new ArgumentException($"There is no Master Data table \"{table}\".", nameof(table));
+            }
+
+            return (rows.Count == 0) ? null : ToTable(rows, rows[0].Length);
         }
 
 
@@ -201,6 +340,34 @@ namespace MediaCenter.MCReporting
         public string IniPath => _files.IniPath;
 
 
+        /// <summary>
+        /// Loads the albums with their prices, the settings and the exchange rates. The settings file is only read:
+        /// without one, the defaults are used.
+        /// </summary>
+        private (IReadOnlyList<AlbumPrices> Albums, ReportSettings Settings, IReadOnlyDictionary<string, ExchangeRate> Rates) LoadPrices()
+        {
+            var db = new ReportDatabase(_files.DatabasePath);
+            var settings = ReportSettings.FromIni(IniFile.Parse(File.Exists(_files.IniPath) ? File.ReadAllText(_files.IniPath) : string.Empty), out _);
+            var albums = AlbumBuilder.Build(db.LoadTracks(), GetColumns(db.GetRefreshInfo()));
+            var rates = db.LoadExchangeRates();
+            var matches = PriceReport.Sites.ToDictionary(s => s, s => db.LoadPriceMatches(s), StringComparer.Ordinal);
+
+            return (PriceReport.Build(albums, matches, db.LoadPriceQuotes(), rates), settings, rates);
+        }
+
+
+        private static object[,] ToTable(IReadOnlyList<object[]> rows, int columns)
+        {
+            var ret = new object[rows.Count, columns];
+
+            for (var r = 0; r < rows.Count; r++)
+                for (var c = 0; c < columns; c++)
+                    ret[r, c] = (c < rows[r].Length) ? rows[r][c] ?? string.Empty : string.Empty;
+
+            return ret;
+        }
+
+
         private static OptionalColumns GetColumns(ReportDatabase.RefreshInfo info)
         {
             // A database from before the columns became optional always had both
@@ -215,6 +382,35 @@ namespace MediaCenter.MCReporting
             client.Init(settings.McWsAccessKey, settings.McWsUrl, settings.McWsUsername, settings.McWsPassword);
 
             return client; // Handed on as read-only: MCReporting never changes anything in MediaCenter
+        }
+
+    }
+
+
+    /// <summary>
+    /// Disposes several objects as one.
+    /// </summary>
+    internal sealed class Disposables : IDisposable
+    {
+
+        private readonly IDisposable[] _items;
+
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Disposables"/> class.
+        /// </summary>
+        /// <param name="items">The objects, disposed in order.</param>
+        public Disposables(params IDisposable[] items)
+        {
+            _items = items ?? Array.Empty<IDisposable>();
+        }
+
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            foreach (var item in _items)
+                item?.Dispose();
         }
 
     }
