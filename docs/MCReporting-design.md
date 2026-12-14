@@ -207,6 +207,7 @@ Agreed 2026-12-08.
 ## Phase 2 - prices
 
 Agreed 2026-12-13 (session "MCReporting Project Phase 2 Start", round 1). Released as 1.1.0.
+Its scope was widened on 2026-12-14, see *1.1.0 scope, revised* below.
 Nothing is written to MC; prices live in the database and on the sheets only.
 
 ### Sources
@@ -384,17 +385,69 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   they were picked by, note, issue), the priced releases with price, currency, condition and fetch
   time, and the exchange rates.
 
+### 1.1.0 scope, revised
+
+Agreed 2026-12-14 (session "MCReporting Project Phase 2 v1.1.0 Testing and Finishing Continued",
+round 1). 1.1.0 is not released with Discogs and DKK alone: it is announced on JRiver's forum,
+which is largely American, so it must work outside Denmark. It therefore takes in what was
+planned for 1.2.0, and more:
+
+- **Generic defaults (point 2).** The country and year defaults under Settings, and the owner's
+  name, are the owner's own. The built-in defaults become any country and any year, most owned
+  first; the owner's values move to Bent's own `MCReporting.ini` and stay in `MCReporting.sample.ini`
+  as commented-out examples.
+- **Home currency (point 1g, 3a-3c).** Exchange rates come from the ECB's daily reference rates
+  (`eurofxref-daily.xml`, no key) instead of Danmarks Nationalbank, EUR as base, cross rates for
+  the rest. `[Prices] HomeCurrency` sets the currency; empty means the one of Windows' region
+  (`RegionInfo.CurrentRegion`). The `[DKK]` headings, `Price Span [DKK]` and the totals show the
+  chosen code, and numbers follow Excel's regional format.
+- **Several price sites, in parallel (point 1d)** - as under *Later versions*, now in 1.1.0.
+- **Tradera (point 1c)** as the second site.
+- **eBay Browse API (point 1b)** as the third site, active listings only: asking prices, marked
+  as such and not mixed with Discogs' sale-based suggestions. Marketplace Insights (sold items) is
+  closed to all but approved partners, and `findCompletedItems` was retired in February 2025.
+- **Keys per user (point 5).** Tradera and eBay need app keys, which must not ship in a public
+  add-in; each user registers a free developer account of their own, as with the Discogs token. A
+  site without keys is skipped silently and shown as `not configured` on `Master Data`.
+- **Title in the INI (point 1e):** `[Owner] Title`, before `Name`; empty means today's title.
+- **Title and document properties** (round 2, points 1a-1d and 2, agreed 2026-12-14). `A1` on every
+  sheet and the workbook's `Title` property are data, not formatting: both are set from
+  `[Owner] Title` when the workbook opens and on `Refresh Data`, and reset to the default title
+  before every save, as a user's title may hold names. The pre-commit hook rejects a workbook
+  whose `Title` is not the default. The default becomes `JRiver Media Center Music and Video
+  Collection` (today `JRiver MediaCenter ...`). A `Title` typed in by hand is overwritten; the INI
+  is the place for it. `Tags` (`JRiver; Media Center; MCReporting; music collection; albums;
+  prices`) and `Categories` (`Report`) are written only when empty, so a user's own values stay.
+  `Author` and `Last Modified By` are left alone.
+- **Version on every sheet (point 1f, 4):** a first line `MCReporting v<version>` in the status
+  cell `A3` of every sheet sharing rows 1-3, from the add-in's `AssemblyFileVersion`.
+- **`Help` button (point 1j):** a Form button on every sheet, same width as the others and always
+  the rightmost one: after the button row on `Start`, after `Refresh Data` or `Get Prices` in row 1
+  on `Albums` and `Prices`, and in `G1` on sheets without buttons. Not printed. Each sheet's button opens
+  the wiki page relevant to that sheet, in the default browser; which page per sheet is to be
+  specified later, with the wiki. The fallback is
+  `https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual`.
+- **Wiki (point 1i)** in `hardolf/JRiver.MediaCenter.wiki`, MediaWiki, named like LyricsFinder's:
+  `MCReporting`, `MCReporting-Installation`, `MCReporting-User-Manual`,
+  `MCReporting-Development`, and a `= Reports =` section on `Home`. Written last, when the
+  features are settled; it must be live when the `Help` button ships.
+- **README (point 7)** cut down to a short description, requirements, the Discogs notice the API
+  terms require, and links to the wiki.
+- **Order (point 6):** finish the test of the current code first, then 1e/1f/1j, generic
+  defaults, home currency, parallel sites with Discogs alone, Tradera, eBay, and last the wiki and
+  README.
+
 ### Later versions
 
 - **Qualifying the owner's own copies,** such as telling a first pressing by its matrix / runout
   in the dead wax, label and sleeve, which Discogs lists per release. Raised 2026-12-13 (round 1,
   point 22); not in 1.1.0.
-- **The user's own home currency** - planned for 1.2.0. Raised 2026-12-13 (round 1, point 19).
+- **The user's own home currency** - moved into 1.1.0, see above; first planned for 1.2.0. Raised 2026-12-13 (round 1, point 19).
   The `[DKK]` columns and totals are shown in a currency set in `MCReporting.ini` instead of
   always kroner. Danmarks Nationalbank is then either replaced by a source with rates for any
   base, or kept as the go-between (site currency -> DKK -> home currency), which its DKK base
   allows. To be settled when the work starts.
-- **Several price sites, in parallel** - planned for 1.2.0, with the second site. Agreed
+- **Several price sites, in parallel** - moved into 1.1.0, see above; first planned for 1.2.0, with the second site. Agreed
   2026-12-13 (round 1, points 15b4, 17c and 17d). Today `PriceJob` prices one site (`_pricer`).
   - The exchange rates are fetched once, first; they are shared by every site.
   - Then each site runs its own loop over the albums at the same time (`Task.WhenAll`), with its
