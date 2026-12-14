@@ -2,6 +2,7 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -128,7 +129,7 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the rows of the <c>Prices</c> table: Artist, Album, Year, Media; per site the span in its currency,
-        /// the span in kroner, the hyperlink address and its ScreenTip; and Issues.
+        /// the span in kroner, the hyperlink address and its ScreenTip; then Notes and Issues.
         /// </summary>
         /// <returns>A 2-D array of rows (no heading row), an empty string if there are no albums, or an error message.</returns>
         [ExcelFunction(Name = "MCR_GetPriceTable", IsHidden = true)]
@@ -247,6 +248,44 @@ namespace MediaCenter.MCReporting
             try
             {
                 return ReportService.Default.GetOwnerName();
+            }
+            catch (Exception ex)
+            {
+                return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
+        /// Gets the report's title for Heading 1 and the workbook's Title property, from <c>[Owner] Title</c>.
+        /// </summary>
+        /// <returns>The title; an empty string if none is set, and the workbook uses its default; or an error message.</returns>
+        [ExcelFunction(Name = "MCR_GetTitle", IsHidden = true)]
+        public static string GetTitle()
+        {
+            try
+            {
+                return ReportService.Default.GetOwnerTitle();
+            }
+            catch (Exception ex)
+            {
+                return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
+        /// Gets the add-in's version for the status line, from its <c>AssemblyFileVersion</c>.
+        /// </summary>
+        /// <returns>The version as major.minor.patch, such as <c>1.1.0</c>; or an error message.</returns>
+        [ExcelFunction(Name = "MCR_GetVersion", IsHidden = true)]
+        public static string GetVersion()
+        {
+            try
+            {
+                var text = typeof(AddInFunctions).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version ?? string.Empty;
+
+                return Version.TryParse(text, out var version) ? version.ToString(3) : text;
             }
             catch (Exception ex)
             {

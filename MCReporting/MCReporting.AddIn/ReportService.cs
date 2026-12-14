@@ -325,6 +325,19 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
+        /// Gets the report's title from the settings file.
+        /// </summary>
+        /// <returns>The title, or an empty string if the file or the title is missing; the workbook then uses its default.</returns>
+        public string GetOwnerTitle()
+        {
+            if (!File.Exists(_files.IniPath))
+                return string.Empty;
+
+            return ReportSettings.FromIni(IniFile.Parse(File.ReadAllText(_files.IniPath)), out _).OwnerTitle;
+        }
+
+
+        /// <summary>
         /// Gets the time of the last refresh.
         /// </summary>
         /// <returns>The local refresh time, or <c>null</c> if there has been none.</returns>

@@ -7,6 +7,7 @@ Attribute VB_Name = "modMCReporting"
 ' Hard rule: no MC data is ever saved in this workbook. Every cell filled from the database or
 ' the INI file is either in the table tblAlbums or in a named range starting with "data_".
 ' ClearData empties exactly those before each save, hyperlinks included; FillData refills them after.
+' The title in A1 and the Title property are the exception: ClearData puts the default title back.
 Option Explicit
 
 Private Const ADDIN_NAME As String = "MCReporting"
@@ -19,7 +20,14 @@ Private Const SHEET_MASTER As String = "Master Data"
 Private Const NAME_MASTER As String = "MasterData" ' Its prefix in data_ names, which cannot hold a space
 Private Const CHART_MEDIA As String = "chtMedia"
 Private Const TABLE_ALBUMS As String = "tblAlbums"
-Private Const HEADING_1 As String = "JRiver MediaCenter Music and Video Collection"
+' The default title: Heading 1 and the Title property, unless [Owner] Title sets another. Every save puts it
+' back, since a user's title may hold names; the pre-commit hook rejects a workbook with any other.
+Private Const HEADING_1 As String = "JRiver Media Center Music and Video Collection"
+Private Const DOC_TAGS As String = "JRiver; Media Center; MCReporting; music collection; albums; prices"
+Private Const DOC_CATEGORY As String = "Report"
+' The Help buttons' page; each sheet gets its own once the wiki is written (HelpAddress)
+Private Const HELP_URL As String = "https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual"
+Private Const CHECKBOX_INCLUDE_PRICES As String = "chkIncludePrices"
 Private Const HEADER_ROW As Long = 5 ' Below the three heading rows and the collection value in row 4
 Private Const VALUE_ROW As Long = 4 ' The collection value, on Albums, Summary and Prices
 Private Const START_FIRST_ROW As Long = 5 ' Start has no value row: its buttons go right below the heading
@@ -29,6 +37,7 @@ Private Const PRICES_SITE_ROW As Long = 5 ' The site names, each over its pair o
 Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [DKK] ... Issues
 Private Const PRICES_FIXED_COLUMNS As Long = 4 ' Artist, Album, Year, Media
 Private Const PRICES_COLUMNS_PER_SITE As Long = 4 ' From MCR_GetPriceTable: span, span in DKK, address, ScreenTip
+Private Const PRICES_LAST_COLUMNS As Long = 2 ' Notes and Issues, right of the sites
 Private Const MASTER_FIRST_ROW As Long = 5
 Private Const PRICE_SPAN_HEADING As String = "Price Span [DKK]"
 Private Const NO_PRICE As String = "-" ' Shown, as a link to the site, where an album was found but has no price
@@ -49,6 +58,8 @@ Private m_PriceJobActive As Boolean ' Get Prices started a job whose end PriceJo
 Private m_Step As String ' What FillData/ClearData was doing; added to their error messages
 Private m_SortColumn As Long ' Column last sorted by double-clicking its heading, and in which order
 Private m_SortAscending As Boolean
+' The filter criteria on Prices, kept from emptying to filling: its rows are deleted, and the filter with them
+Private m_PricesFilters As Collection
 
 
 ' Called from Workbook_Open. Returns False if the workbook must close.
@@ -64,6 +75,7 @@ Public Function StartUp() As Boolean
     End If
 
     EnsureLayout
+    SetDocumentProperties
     ShowPriceProgress PRICES_CAPTION, 0 ' In case it was saved while a job ran
     FillData
     ThisWorkbook.Worksheets(SHEET_START).Activate
@@ -110,6 +122,24 @@ Public Sub GetPrices()
     If Len(msg) = 0 Then m_PriceJobActive = True ' Started, or the dialog was shown for the running one
     If Len(msg) > 0 Then MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
 End Sub
+
+
+' The Help buttons: opens the sheet's page of the user manual in the default browser.
+Public Sub ShowHelp()
+    On Error GoTo Failed
+    ThisWorkbook.FollowHyperlink Address:=HelpAddress(ActiveSheet.Name), NewWindow:=True
+    Exit Sub
+Failed:
+    MsgBox ERROR_PREFIX & Err.Description & vbNewLine & vbNewLine & "(While opening " & HelpAddress(ActiveSheet.Name) & ".)", vbCritical, ADDIN_NAME
+End Sub
+
+
+' The page of the user manual for a sheet. Until the wiki is written, every sheet has the manual itself.
+Private Function HelpAddress(ByVal sheetName As String) As String
+    Select Case sheetName
+        Case Else: HelpAddress = HELP_URL
+    End Select
+End Function
 
 
 ' Called from Workbook_BeforeClose: stops a running price job. What it fetched is kept.
@@ -170,41 +200,63 @@ Failed:
 End Sub
 
 
-' The Print Complete button: Start, Albums and Summary in their tab order, as one print job.
+' The Print Complete button: Start, Albums and Summary in their tab order, and Prices if Include Prices
+' is checked, as one print job. Unchecked, the Price Span columns and the collection value on Albums and
+' Summary are left out too.
 Public Sub PrintComplete()
     PrintReport False
 End Sub
 
 
-' The Print Pretty button: the same without the Issues column and the red marking.
+' The Print Pretty button: the same without the Issues columns, the Notes column and the red marking.
 Public Sub PrintPretty()
     PrintReport True
 End Sub
 
 
-' Shows the classic Print Preview of the three sheets, grouped so the page numbers run on across them.
+' Shows the classic Print Preview of the sheets, grouped so the page numbers run on across them.
 ' It waits until the preview closes, which the File > Print page does not, so a pretty print can hide
-' Issues and the red marking and always put them back, also on cancel or error.
+' Issues, Notes and the red marking and always put them back, also on cancel or error. Without Include
+' Prices it hides every price the same way: the Price Span columns and the collection value rows.
 Private Sub PrintReport(ByVal pretty As Boolean)
-    Dim lo As ListObject, ws As Worksheet, sheetNames() As String, n As Long
-    Dim errNumber As Long, errDescription As String
+    Dim lo As ListObject, ws As Worksheet, sheetNames() As String, n As Long, withPrices As Boolean
+    Dim errNumber As Long, errDescription As String, priceParts As New Collection, part As Variant
 
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
+    withPrices = IncludePrices()
+    If Not withPrices Then
+        ' Each with its state before, so it is put back as the user left it
+        For Each part In Array(lo.ListColumns(PRICE_SPAN_HEADING).Range.EntireColumn, _
+                ThisWorkbook.Worksheets(SHEET_SUMMARY).Columns(SUMMARY_COLUMNS), _
+                lo.Parent.Rows(VALUE_ROW), _
+                ThisWorkbook.Worksheets(SHEET_SUMMARY).Rows(VALUE_ROW))
+            priceParts.Add Array(part, part.Hidden)
+        Next part
+    End If
     For Each ws In ThisWorkbook.Worksheets
-        Select Case ws.Name
-            Case SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY
-                ReDim Preserve sheetNames(n)
-                sheetNames(n) = ws.Name
-                n = n + 1
-        End Select
+        If IsListed(SHEET_START & "," & SHEET_ALBUMS & "," & SHEET_SUMMARY, ws.Name) _
+                Or (withPrices And (ws.Name = SHEET_PRICES)) Then
+            ReDim Preserve sheetNames(n)
+            sheetNames(n) = ws.Name
+            n = n + 1
+        End If
     Next ws
 
     On Error GoTo Finally
+    ' Without Include Prices, no prices on Albums and Summary either
+    If Not withPrices Then
+        m_Step = "hiding the prices"
+        SetProtection False
+        For Each part In priceParts
+            part(0).Hidden = True
+        Next part
+    End If
     If pretty Then
         m_Step = "hiding the Issues column"
         SetProtection False
         lo.ListColumns("Issues").Range.EntireColumn.Hidden = True
         If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.FormatConditions.Delete
+        If withPrices Then HidePricesNotes True
     End If
     m_Step = "printing"
     ThisWorkbook.Worksheets(sheetNames).Select
@@ -217,10 +269,16 @@ Finally:
     ' Start made Excel draw Albums' button on Start and leave out Start's own buttons
     Application.ScreenUpdating = False
     ThisWorkbook.Worksheets(SHEET_ALBUMS).Select ' Also ungroups the sheets
-    If pretty Then
+    If pretty Or Not withPrices Then
         SetProtection False
-        lo.ListColumns("Issues").Range.EntireColumn.Hidden = False
-        AddRedMarking lo
+        For Each part In priceParts
+            part(0).Hidden = part(1)
+        Next part
+        If pretty Then
+            lo.ListColumns("Issues").Range.EntireColumn.Hidden = False
+            AddRedMarking lo
+            If withPrices Then HidePricesNotes False
+        End If
         SetProtection True
     End If
     ThisWorkbook.Worksheets(SHEET_START).Select
@@ -230,11 +288,40 @@ Finally:
 End Sub
 
 
+' True if the Include Prices checkbox on Start is checked.
+Private Function IncludePrices() As Boolean
+    On Error Resume Next ' Missing until EnsureLayout has run
+    IncludePrices = (ThisWorkbook.Worksheets(SHEET_START).CheckBoxes(CHECKBOX_INCLUDE_PRICES).Value = xlOn)
+End Function
+
+
+' Hides or shows the Notes and Issues columns of Prices, for a pretty print. The caller unprotects the sheets.
+Private Sub HidePricesNotes(ByVal hide As Boolean)
+    Dim ws As Worksheet, heading As Variant, c As Long
+
+    Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+    For Each heading In Array("Notes", "Issues")
+        c = HeadingColumn(ws, PRICES_HEADER_ROW, CStr(heading))
+        If c > 0 Then ws.Columns(c).Hidden = hide
+    Next heading
+End Sub
+
+
+' The column of a heading in a row of a sheet, or 0 if it is not there.
+Private Function HeadingColumn(ws As Worksheet, ByVal row As Long, ByVal heading As String) As Long
+    Dim found As Range
+
+    ' xlFormulas, since xlValues skips hidden columns, and the headings are plain text
+    Set found = ws.Rows(row).Find(What:=heading, LookIn:=xlFormulas, LookAt:=xlWhole, MatchCase:=False)
+    If Not found Is Nothing Then HeadingColumn = found.Column
+End Function
+
+
 ' Database and INI file -> sheets. Leaves the workbook marked as unchanged.
 Public Sub FillData()
     Dim ws As Worksheet, lo As ListObject, data As Variant, refreshed As String, rows As Long
     Dim owner As String, status As String, prefix As Variant, filters As Collection, unused As String
-    Dim totals As String
+    Dim totals As String, title As String, version As String
 
     If Not LayoutExists() Then Exit Sub ' Not started yet, e.g. saved right after importing this module
     ' Saved right after importing a new version of this module: EnsureLayout brings the sheets up to date
@@ -248,8 +335,13 @@ Public Sub FillData()
     On Error GoTo Finally
     m_Step = "unprotecting the sheets": SetProtection False
     ' Lifted until the new rows are written: Excel writes only the visible rows of a filtered table
-    m_Step = "lifting the filter": Set filters = LiftFilters(lo)
+    m_Step = "lifting the filter": Set filters = LiftFilters(lo.AutoFilter)
     EmptyData
+
+    m_Step = "filling the title"
+    title = CStr(Application.Run("MCR_GetTitle"))
+    If (Len(title) = 0) Or (Left$(title, Len(ERROR_PREFIX)) = ERROR_PREFIX) Then title = HEADING_1
+    SetTitle title
 
     m_Step = "filling the owner's name"
     owner = CStr(Application.Run("MCR_GetOwnerName"))
@@ -265,7 +357,7 @@ Public Sub FillData()
         m_Step = "formatting the table"
         lo.DataBodyRange.NumberFormat = "@"
         m_Step = "writing the albums"
-        lo.DataBodyRange.Value = data
+        lo.DataBodyRange.Value = BlankEmptyText(data)
         m_Step = "adding the red marking": AddRedMarking lo
         refreshed = CStr(Application.Run("MCR_GetRefreshed"))
         status = "Data from Media Center, read " & refreshed
@@ -277,7 +369,10 @@ Public Sub FillData()
     Else
         status = "No data yet. Click Refresh Data."
     End If
-    m_Step = "re-applying the filter": RestoreFilters lo, filters
+    ' The add-in's version on the first line of every sheet's status
+    version = CStr(Application.Run("MCR_GetVersion"))
+    If (Len(version) > 0) And (Left$(version, Len(ERROR_PREFIX)) <> ERROR_PREFIX) Then status = ADDIN_NAME & " v" & version & vbLf & status
+    m_Step = "re-applying the filter": RestoreFilters lo.Range, filters
 
     ' Media and Borrowed are shown only if the last refresh had a source for them
     m_Step = "showing the optional columns"
@@ -366,13 +461,19 @@ Private Sub EmptyData()
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
     ' With a filter active, Excel deletes only the visible rows, and the hidden ones would be
     ' saved with the file. The criteria go back on the empty table, so they survive a save.
-    m_Step = "lifting the filter": Set filters = LiftFilters(lo)
+    m_Step = "lifting the filter": Set filters = LiftFilters(lo.AutoFilter)
     m_Step = "emptying the table (sheet protected: " & lo.Parent.ProtectContents & ")"
     ' Entire sheet rows: with filter buttons on, Excel can delete nothing less, and asks "Delete
     ' entire sheet row?" if told to delete only the table's cells. The rows below the header
     ' belong to the table, so nothing may be placed beside it.
     If Not lo.DataBodyRange Is Nothing Then lo.DataBodyRange.EntireRow.Delete
-    m_Step = "re-applying the filter": RestoreFilters lo, filters
+    m_Step = "re-applying the filter": RestoreFilters lo.Range, filters
+
+    ' The filter on Prices goes with its rows; FillPrices puts its criteria back on the new ones
+    m_Step = "lifting the filter on Prices": LiftPricesFilter
+
+    ' A title from the INI file may hold names: the default goes back before every save
+    m_Step = "resetting the title": SetTitle HEADING_1
     m_Step = "emptying the data_ cells"
 
     For Each nm In ThisWorkbook.Names
@@ -423,14 +524,15 @@ End Sub
 ' Saves the criteria of every filtered column and shows all rows. Excel deletes and writes only the
 ' visible rows of a filtered range, so the table is emptied and filled with the filter lifted.
 ' Each item is Array(field, Criteria1, Operator, Criteria2); Criteria1 is Empty if it cannot be saved.
-Private Function LiftFilters(ByVal lo As ListObject) As Collection
+' af is a table's or a sheet's AutoFilter, or Nothing.
+Private Function LiftFilters(ByVal af As AutoFilter) As Collection
     Dim saved As New Collection, i As Long, f As Excel.Filter, crit1 As Variant, crit2 As Variant
 
     Set LiftFilters = saved
-    If lo.AutoFilter Is Nothing Then Exit Function
+    If af Is Nothing Then Exit Function
 
-    For i = 1 To lo.AutoFilter.Filters.Count
-        Set f = lo.AutoFilter.Filters(i)
+    For i = 1 To af.Filters.Count
+        Set f = af.Filters(i)
         If f.On Then
             crit1 = Empty: crit2 = Empty
             On Error Resume Next ' An icon criterion is an object that cannot be kept; crit1 stays Empty
@@ -445,12 +547,13 @@ Private Function LiftFilters(ByVal lo As ListObject) As Collection
         End If
     Next i
 
-    If lo.AutoFilter.FilterMode Then lo.AutoFilter.ShowAllData
+    If af.FilterMode Then af.ShowAllData
 End Function
 
 
-' Puts back the criteria saved by LiftFilters. A criterion Excel does not take back leaves its column unfiltered.
-Private Sub RestoreFilters(ByVal lo As ListObject, ByVal saved As Collection)
+' Puts back the criteria saved by LiftFilters on the filtered range: a table's Range, or a sheet's filter range.
+' A criterion Excel does not take back leaves its column unfiltered.
+Private Sub RestoreFilters(ByVal rng As Range, ByVal saved As Collection)
     Dim s As Variant
 
     If saved Is Nothing Then Exit Sub
@@ -459,13 +562,82 @@ Private Sub RestoreFilters(ByVal lo As ListObject, ByVal saved As Collection)
         If Not IsEmpty(s(1)) Then
             On Error Resume Next
             Select Case s(2)
-                Case 0: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1)
-                Case xlAnd, xlOr: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2), Criteria2:=s(3)
-                Case Else: lo.Range.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2)
+                Case 0: rng.AutoFilter Field:=s(0), Criteria1:=s(1)
+                Case xlAnd, xlOr: rng.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2), Criteria2:=s(3)
+                Case Else: rng.AutoFilter Field:=s(0), Criteria1:=s(1), Operator:=s(2)
             End Select
             On Error GoTo 0
         End If
     Next s
+End Sub
+
+
+' Saves the criteria of the filter on Prices in m_PricesFilters and removes the filter, before its rows are
+' deleted. Without rows - already emptied, as after a save - the criteria saved before are kept.
+Private Sub LiftPricesFilter()
+    Dim ws As Worksheet
+
+    If Not HasDataRows("data_Prices") Then Exit Sub ' Also before EnsureLayout has made the sheet
+    Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+    If ws.AutoFilterMode Then
+        Set m_PricesFilters = LiftFilters(ws.AutoFilter)
+        ws.AutoFilterMode = False
+    Else
+        Set m_PricesFilters = Nothing
+    End If
+End Sub
+
+
+' True if the data_ name refers to cells; False if it is missing or its rows were deleted.
+Private Function HasDataRows(ByVal nameText As String) As Boolean
+    Dim rng As Range
+
+    On Error Resume Next
+    Set rng = ThisWorkbook.Names(nameText).RefersToRange
+    On Error GoTo 0
+    HasDataRows = Not rng Is Nothing
+End Function
+
+
+' Turns "" into Empty in a 2-D array, so a cell without a value is empty, not empty text, and End and
+' Ctrl+Arrow stop at it. Anything that is not an array is returned unchanged.
+Private Function BlankEmptyText(ByVal data As Variant) As Variant
+    Dim r As Long, c As Long
+
+    If IsArray(data) Then
+        For r = LBound(data, 1) To UBound(data, 1)
+            For c = LBound(data, 2) To UBound(data, 2)
+                If VarType(data(r, c)) = vbString Then
+                    If Len(data(r, c)) = 0 Then data(r, c) = Empty
+                End If
+            Next c
+        Next r
+    End If
+    BlankEmptyText = data
+End Function
+
+
+' Writes the title in A1 of every sheet and in the workbook's Title property.
+Private Sub SetTitle(ByVal title As String)
+    Dim sheetName As Variant, ws As Worksheet
+
+    For Each sheetName In Array(SHEET_START, SHEET_ALBUMS, SHEET_SUMMARY, SHEET_PRICES, SHEET_MASTER)
+        Set ws = Nothing
+        On Error Resume Next
+        Set ws = ThisWorkbook.Worksheets(sheetName)
+        On Error GoTo 0
+        If Not ws Is Nothing Then ws.Range("A1").Value = title
+    Next sheetName
+    ThisWorkbook.BuiltinDocumentProperties("Title").Value = title
+End Sub
+
+
+' Tags and Categories, written only when empty, so the user's own values stay. Author is left alone.
+Private Sub SetDocumentProperties()
+    With ThisWorkbook.BuiltinDocumentProperties
+        If Len(.Item("Keywords").Value) = 0 Then .Item("Keywords").Value = DOC_TAGS
+        If Len(.Item("Category").Value) = 0 Then .Item("Category").Value = DOC_CATEGORY
+    End With
 End Sub
 
 
@@ -596,19 +768,21 @@ End Sub
 
 
 ' The Prices sheet: per album the span on each site, in the site's currency and in kroner, each a link
-' to the album on the site with a ScreenTip telling when the prices were fetched; then the issues.
-' A plain range, not a table, since every site repeats the headings [EUR] and [DKK].
+' to the album on the site with a ScreenTip telling when the prices were fetched; then the notes and the
+' issues. A plain range, not a table, since every site repeats the headings [EUR] and [DKK]; it gets a
+' sheet filter of its own, with the criteria LiftPricesFilter kept.
 Private Sub FillPrices()
     Dim ws As Worksheet, heads As Variant, data As Variant, sites As Long, rows As Long, cols As Long
     Dim out() As Variant, r As Long, s As Long, c As Long, src As Long, h0 As Long, d0 As Long, d1 As Long
-    Dim cell As Range, text As String, url As String, tip As String, issuesCol As Long
+    Dim cell As Range, text As String, url As String, tip As String, notesCol As Long, issuesCol As Long
 
     Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
     heads = As2D(Application.Run("MCR_GetPriceHeadings"))
     If Not IsArray(heads) Then Err.Raise vbObjectError + 1, ADDIN_NAME, CStr(heads)
     h0 = LBound(heads, 1)
     sites = UBound(heads, 1) - h0 + 1
-    cols = PRICES_FIXED_COLUMNS + 2 * sites + 1
+    cols = PRICES_FIXED_COLUMNS + 2 * sites + PRICES_LAST_COLUMNS
+    notesCol = cols - 1
     issuesCol = cols
 
     ' Headings: written on every fill, since a site's currency comes from its prices
@@ -628,6 +802,7 @@ Private Sub FillPrices()
         ws.Cells(PRICES_HEADER_ROW, c + 1).Value = "[DKK]"
         ws.Range(ws.Cells(PRICES_HEADER_ROW, c), ws.Cells(PRICES_HEADER_ROW, c + 1)).HorizontalAlignment = xlRight
     Next s
+    ws.Cells(PRICES_HEADER_ROW, notesCol).Value = "Notes"
     ws.Cells(PRICES_HEADER_ROW, issuesCol).Value = "Issues"
     With ws.Range(ws.Cells(PRICES_HEADER_ROW, 1), ws.Cells(PRICES_HEADER_ROW, cols))
         .Font.Bold = True
@@ -652,12 +827,14 @@ Private Sub FillPrices()
             out(r, PRICES_FIXED_COLUMNS + 1 + 2 * s) = data(d0 + r - 1, src)
             out(r, PRICES_FIXED_COLUMNS + 2 + 2 * s) = data(d0 + r - 1, src + 1)
         Next s
-        out(r, issuesCol) = data(d0 + r - 1, d1 + PRICES_FIXED_COLUMNS + PRICES_COLUMNS_PER_SITE * sites)
+        src = d1 + PRICES_FIXED_COLUMNS + PRICES_COLUMNS_PER_SITE * sites
+        out(r, notesCol) = data(d0 + r - 1, src)
+        out(r, issuesCol) = data(d0 + r - 1, src + 1)
     Next r
 
     With ws.Range(ws.Cells(PRICES_HEADER_ROW + 1, 1), ws.Cells(PRICES_HEADER_ROW + rows, cols))
         .NumberFormat = "@" ' As on Albums: never a date or a formula
-        .Value = out
+        .Value = BlankEmptyText(out)
         ThisWorkbook.Names.Add Name:="data_Prices", RefersTo:="='" & SHEET_PRICES & "'!" & .Address
     End With
 
@@ -677,7 +854,15 @@ Private Sub FillPrices()
             End If
         Next s
     Next r
-    ws.Range(ws.Cells(PRICES_HEADER_ROW + 1, PRICES_FIXED_COLUMNS + 1), ws.Cells(PRICES_HEADER_ROW + rows, cols - 1)).HorizontalAlignment = xlRight
+    ws.Range(ws.Cells(PRICES_HEADER_ROW + 1, PRICES_FIXED_COLUMNS + 1), ws.Cells(PRICES_HEADER_ROW + rows, notesCol - 1)).HorizontalAlignment = xlRight
+
+    ' Last, the filter over the heading row and the data rows, with the criteria it had before they were deleted
+    m_Step = "filtering the Prices sheet"
+    If ws.AutoFilterMode Then ws.AutoFilterMode = False
+    With ws.Range(ws.Cells(PRICES_HEADER_ROW, 1), ws.Cells(PRICES_HEADER_ROW + rows, cols))
+        .AutoFilter
+        RestoreFilters .Cells, m_PricesFilters
+    End With
 End Sub
 
 
@@ -719,7 +904,7 @@ Private Function WriteMasterTable(ws As Worksheet, ByVal r As Long, title As Str
         rows = UBound(data, 1) - LBound(data, 1) + 1
         cols = UBound(data, 2) - LBound(data, 2) + 1
         With ws.Cells(r, 1).Resize(rows, cols)
-            .Value = data
+            .Value = BlankEmptyText(data)
             .HorizontalAlignment = xlLeft
         End With
         r = r + rows
@@ -841,6 +1026,7 @@ End Sub
 Private Sub EnsureLayout()
     Dim ws As Worksheet, lo As ListObject, cols As Variant, i As Long, co As ChartObject
     Dim btn As Object, btnPrint As Object, btnPretty As Object, btnPrices As Shape, created As Boolean
+    Dim chk As Object, issuesCol As Long
 
     ' Albums
     Set ws = GetOrAddSheet(SHEET_ALBUMS)
@@ -885,6 +1071,7 @@ Private Sub EnsureLayout()
         btn.Left = ws.Range("G1").Left
         btn.Top = ws.Range("G1").Top
     End If
+    EnsureHelpButton ws, btn
     SetPageSetup ws, "$1:$" & HEADER_ROW
 
     ' Summary
@@ -915,6 +1102,7 @@ Private Sub EnsureLayout()
         ws.Columns("C").ColumnWidth = 16
         ws.Columns("C").HorizontalAlignment = xlRight
     End If
+    EnsureHelpButton ws, Nothing
     SetPageSetup ws, "$1:$" & HEADER_ROW
 
     ' Prices, before Summary: Summary shows the prices in brief. Moved only when new, so the user's order stays.
@@ -927,7 +1115,20 @@ Private Sub EnsureLayout()
         ws.Columns("A:B").ColumnWidth = 40
         ws.Columns("C:D").ColumnWidth = 10
         ws.Columns("E:F").ColumnWidth = 14
-        ws.Columns("G").ColumnWidth = 50
+        With ws.Columns("G:H") ' Notes and Issues
+            .ColumnWidth = 30
+            .WrapText = True
+        End With
+        AlignTop ws
+    End If
+    ' Layout of 1.1.0 before Notes: it goes left of Issues, with Issues' formatting
+    issuesCol = HeadingColumn(ws, PRICES_HEADER_ROW, "Issues")
+    If (issuesCol > 0) And (HeadingColumn(ws, PRICES_HEADER_ROW, "Notes") = 0) Then
+        ' The whole column, so it takes Issues' column format. Never copy cell by cell down the sheet:
+        ' that gives every one of its million rows a cell of its own and bloats the file.
+        ws.Columns(issuesCol).Insert Shift:=xlToRight, CopyOrigin:=xlFormatFromRightOrBelow
+        ws.Columns(issuesCol).ColumnWidth = ws.Columns(issuesCol + 1).ColumnWidth
+        ws.Cells(PRICES_HEADER_ROW, issuesCol).Value = "Notes"
     End If
     EnsureHeading ws, SHEET_PRICES
     EnsureValueRow ws, SHEET_PRICES
@@ -938,6 +1139,7 @@ Private Sub EnsureLayout()
         btnPrices.Left = ws.Range("G1").Left
         btnPrices.Top = ws.Range("G1").Top
     End If
+    EnsureHelpButton ws, btnPrices
 
     ' Master Data, last: never printed
     Set ws = GetOrAddSheet(SHEET_MASTER)
@@ -947,8 +1149,10 @@ Private Sub EnsureLayout()
         ws.Columns("A").ColumnWidth = 32
         ws.Columns("B").ColumnWidth = 40
         ws.Columns("C:I").ColumnWidth = 14
+        AlignTop ws
     End If
     EnsureHeading ws, NAME_MASTER
+    EnsureHelpButton ws, Nothing
     If ws.Index <> ThisWorkbook.Worksheets.Count Then ws.Move After:=ThisWorkbook.Worksheets(ThisWorkbook.Worksheets.Count)
 
     ' Start: the first sheet, with the Refresh Data and print buttons and the chart below them
@@ -983,6 +1187,61 @@ Private Sub EnsureLayout()
     Set btnPretty = EnsureButton(ws, "Print Pretty", "PrintPretty", created)
     btnPretty.Left = btnPrint.Left + btnPrint.Width + 8
     btnPretty.Top = btn.Top
+    EnsureHelpButton ws, btnPretty
+
+    ' Include Prices under the print buttons; the chart moves down if it is in the way
+    Set chk = EnsureIncludePrices(ws)
+    chk.Left = btnPrint.Left
+    chk.Top = btn.Top + btn.Height + 4
+    If co.Top < chk.Top + chk.Height + 8 Then co.Top = chk.Top + chk.Height + 8
+End Sub
+
+
+' The sheet's Help button, always the rightmost: right of after, or on a sheet without other buttons
+' (after is Nothing) right of the title in A1, which may be merged across several columns.
+Private Sub EnsureHelpButton(ws As Worksheet, ByVal after As Object)
+    Dim btn As Object, created As Boolean
+
+    Set btn = EnsureButton(ws, "Help", "ShowHelp", created)
+    If Not after Is Nothing Then
+        btn.Left = after.Left + after.Width + 8
+        btn.Top = after.Top
+    Else
+        With ws.Range("A1").MergeArea
+            btn.Left = .Left + .Width + 8
+            btn.Top = .Top
+        End With
+    End If
+End Sub
+
+
+' The Include Prices checkbox on Start, added unchecked if missing. Unlocked, so it can be clicked on the
+' protected sheet; its value is saved with the workbook.
+Private Function EnsureIncludePrices(ws As Worksheet) As Object
+    On Error Resume Next
+    Set EnsureIncludePrices = ws.CheckBoxes(CHECKBOX_INCLUDE_PRICES)
+    On Error GoTo 0
+    If EnsureIncludePrices Is Nothing Then
+        Set EnsureIncludePrices = ws.CheckBoxes.Add(0, 0, BUTTON_WIDTH, 16)
+        With EnsureIncludePrices
+            .Name = CHECKBOX_INCLUDE_PRICES
+            .Caption = "Include Prices"
+            .Value = xlOff
+        End With
+    End If
+    With EnsureIncludePrices
+        .PrintObject = False
+        .Placement = xlMove
+        .Locked = False
+    End With
+End Function
+
+
+' A new sheet's cells are aligned to the top, as wrapped Notes and Issues make rows high; the status
+' line in row 3 stays in the middle. Row 4, the collection value, is set by FormatValueRow.
+Private Sub AlignTop(ws As Worksheet)
+    ws.Cells.VerticalAlignment = xlTop
+    ws.Rows(3).VerticalAlignment = xlCenter
 End Sub
 
 
@@ -1250,21 +1509,21 @@ End Function
 
 
 ' True if EnsureLayout has brought the workbook up to this version: the table below the collection
-' value, with its price span, and the Prices and Master Data sheets.
+' value, with its price span, and the Prices and Master Data sheets, Prices with Notes left of Issues.
 Private Function LayoutIsCurrent() As Boolean
-    Dim lo As ListObject, ws As Worksheet
+    Dim lo As ListObject, ws As Worksheet, prices As Worksheet
 
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
     If lo.HeaderRowRange.Row <> HEADER_ROW Then Exit Function
     If Not HasListColumn(lo, PRICE_SPAN_HEADING) Then Exit Function
     On Error Resume Next
-    Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
-    If Not ws Is Nothing Then
-        Set ws = Nothing ' A failed Set would leave it pointing at Prices
-        Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
-    End If
+    Set prices = ThisWorkbook.Worksheets(SHEET_PRICES)
+    Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
     On Error GoTo 0
-    LayoutIsCurrent = Not ws Is Nothing
+    If (prices Is Nothing) Or (ws Is Nothing) Then Exit Function
+    ' Before the first fill the headings are not written yet; after it, Notes must be there
+    If (HeadingColumn(prices, PRICES_HEADER_ROW, "Issues") > 0) And (HeadingColumn(prices, PRICES_HEADER_ROW, "Notes") = 0) Then Exit Function
+    LayoutIsCurrent = True
 End Function
 
 

@@ -1,8 +1,9 @@
 # Authors: Bent, with Claude Opus 5.5 (Anthropic)
 #
-# Checks that an MCReporting workbook holds no Media Center data: every table must be empty below
-# its heading row, every cell in a defined name starting with "data_" must be empty, and no chart
-# may keep a cached copy of the values it shows.
+# Checks that an MCReporting workbook holds no Media Center data and nothing of the owner's: every
+# table must be empty below its heading row, every cell in a defined name starting with "data_" must
+# be empty, no chart may keep a cached copy of the values it shows, no sheet may hold a hyperlink,
+# and the title - A1 of every sheet and the Title property - must be the default one.
 # Exit code 0 if clean, 1 if data was found (each finding is printed), 2 if the file cannot be read.
 param(
     [Parameter(Mandatory)] [string] $Path,
@@ -11,6 +12,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+
+# HEADING_1 in modMCReporting.bas: the workbook puts it back before every save
+$DefaultTitle = 'JRiver Media Center Music and Video Collection'
 
 function Get-ColumnNumber([string] $letters) {
     $n = 0
@@ -46,6 +50,17 @@ function Get-FilledCells($sheetXml, $area) {
     }
 }
 
+function Get-CellText($sheetXml, $sharedStrings, [string] $ref) {
+    # The text of one cell: a shared string, an inline string or a plain value; empty if the cell is empty
+    $c = $sheetXml.worksheet.sheetData.row.c | Where-Object { $_.r -eq $ref } | Select-Object -First 1
+    if (-not $c) { return '' }
+    switch ($c.t) {
+        's' { if ($sharedStrings) { return $sharedStrings.sst.si[[int]$c.v].InnerText } else { return '' } }
+        'inlineStr' { return $c.is.InnerText }
+        default { if ($c.v) { return [string]$c.v } else { return '' } }
+    }
+}
+
 function Resolve-Target([string] $base, [string] $target) {
     if ($target.StartsWith('/')) { return $target.TrimStart('/') }
     $parts = New-Object System.Collections.Generic.List[string]
@@ -75,9 +90,19 @@ try {
         $sheetFile[$s.name] = $relTarget[$rid]
     }
 
+    $sharedStrings = Get-Xml $zip 'xl/sharedStrings.xml'
+
     foreach ($sheetName in $sheetFile.Keys) {
         $file = $sheetFile[$sheetName]
         $sheetXml = Get-Xml $zip $file
+
+        # The title in A1, from [Owner] Title, may hold names: only the default may be saved
+        $a1 = Get-CellText $sheetXml $sharedStrings 'A1'
+        if ($a1 -and ($a1 -ne $DefaultTitle)) { $findings.Add("sheet '$sheetName' has the title '$a1' in A1, not the default") }
+
+        # Hyperlinks: a price link holds the album's address on a site
+        $links = @($sheetXml.worksheet.hyperlinks.hyperlink)
+        if ($links.Count -gt 0 -and $links[0]) { $findings.Add("sheet '$sheetName' has $($links.Count) hyperlinks, first in $($links[0].ref)") }
 
         # Tables: everything below the heading row must be empty
         $relsName = (Split-Path $file -Parent).Replace('\', '/') + '/_rels/' + (Split-Path $file -Leaf) + '.rels'
@@ -114,12 +139,21 @@ try {
             Where-Object { $_.InnerText.Trim().Length -gt 0 })
         if ($cached.Count -gt 0) { $findings.Add("chart '$($entry.FullName)' has $($cached.Count) cached values") }
     }
+
+    # The Title property, set from [Owner] Title like A1
+    $core = Get-Xml $zip 'docProps/core.xml'
+    if ($core) {
+        $titleNode = $core.SelectSingleNode("//*[local-name()='title']")
+        if ($titleNode -and $titleNode.InnerText -and ($titleNode.InnerText -ne $DefaultTitle)) {
+            $findings.Add("the Title property is '$($titleNode.InnerText)', not the default")
+        }
+    }
 } finally {
     $zip.Dispose()
 }
 
 if ($findings.Count -gt 0) {
-    Write-Host "${Name}: holds Media Center data:"
+    Write-Host "${Name}: holds Media Center or owner data:"
     foreach ($f in $findings) { Write-Host "  - $f" }
     exit 1
 }

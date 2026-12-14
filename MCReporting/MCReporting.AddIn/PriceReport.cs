@@ -26,8 +26,12 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the address of the album on the site; empty if not found.</summary>
         public string Url { get; set; } = string.Empty;
 
-        /// <summary>Gets or sets the issue and note, such as <c>no match</c>; empty if none.</summary>
+        /// <summary>Gets or sets the issue, such as <c>no match</c>; empty if none.</summary>
         public string Issue { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the note on how the releases were picked, such as
+        /// <c>no release from 1965-1982, used others</c>; empty if none. Never an issue.</summary>
+        public string Note { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the short description of each priced release, such as <c>US 1973</c>.</summary>
         public IReadOnlyDictionary<int, string> ReleaseLabels { get; set; } = new Dictionary<int, string>();
@@ -105,7 +109,8 @@ namespace MediaCenter.MCReporting
                                 .Select(v => v.Value)
                                 .ToList(),
                             Url = match.Url ?? string.Empty,
-                            Issue = string.Join("; ", new[] { match.Issue, match.Note }.Where(t => !string.IsNullOrEmpty(t))),
+                            Issue = match.Issue ?? string.Empty,
+                            Note = match.Note ?? string.Empty,
                             ReleaseLabels = match.ReleaseIds
                                 .Select((id, i) => (Id: id, Label: (match.ReleaseLabels != null) && (i < match.ReleaseLabels.Count) ? match.ReleaseLabels[i] : string.Empty))
                                 .GroupBy(r => r.Id)
@@ -132,7 +137,8 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets the rows of the <c>Prices</c> table: <c>Artist</c>, <c>Album</c>, <c>Year</c>, <c>Media</c>; per site
         /// in <see cref="Sites"/> order the span in the site's currency, the span in kroner, the address and the
-        /// ScreenTip (see <see cref="ColumnsPerSite"/>); and <c>Issues</c>, such as <c>Discogs: no match</c>.
+        /// ScreenTip (see <see cref="ColumnsPerSite"/>); then <c>Notes</c>, such as
+        /// <c>Discogs: no release from 1965-1982, used others</c>, and <c>Issues</c>, such as <c>Discogs: no match</c>.
         /// </summary>
         /// <param name="albums">The albums.</param>
         /// <param name="culture">The culture of the numbers and dates; <c>null</c> for the current culture.</param>
@@ -144,6 +150,7 @@ namespace MediaCenter.MCReporting
             return albums.Select(a =>
             {
                 var row = new List<object> { a.Album.Artist, a.Album.Album, a.Album.Year, a.Album.Media };
+                var notes = new List<string>();
                 var issues = new List<string>();
 
                 foreach (var site in Sites)
@@ -161,10 +168,14 @@ namespace MediaCenter.MCReporting
                     row.Add(prices.Url);
                     row.Add(ScreenTip(prices, culture));
 
+                    if (prices.Note.Length > 0)
+                        notes.Add(site + ": " + prices.Note);
+
                     if (prices.Issue.Length > 0)
                         issues.Add(site + ": " + prices.Issue);
                 }
 
+                row.Add(string.Join("; ", notes));
                 row.Add(string.Join("; ", issues));
 
                 return row.ToArray();

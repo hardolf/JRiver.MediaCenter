@@ -89,7 +89,8 @@ namespace MediaCenter.MCReporting.Tests
             Assert.HasCount(2, albums[0].Sites[0].Dkk, "SEK has no rate");
             Assert.AreEqual("100 - 1.000", PriceSpan.Format(albums[0].Dkk, _danish));
             Assert.AreEqual("u/Dark Side", albums[0].Sites[0].Url);
-            Assert.AreEqual("no release from 1965-1982, used others", albums[0].Sites[0].Issue);
+            Assert.AreEqual("no release from 1965-1982, used others", albums[0].Sites[0].Note);
+            Assert.AreEqual(string.Empty, albums[0].Sites[0].Issue, "A note is no issue");
             Assert.IsTrue(albums[1].IsPriced);
             Assert.IsFalse(albums[2].IsPriced);
             Assert.AreEqual("no match", albums[2].Sites[0].Issue);
@@ -150,11 +151,11 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        public void Table_GivesSpansLinkAndScreenTipPerSite_AndCollectsIssues()
+        public void Table_GivesSpansLinkAndScreenTipPerSite_AndCollectsNotesAndIssues()
         {
             var lp = Album("Dark Side");
             var missing = Album("Unknown");
-            var match = Match(lp);
+            var match = Match(lp, note: "no release from 1965-1982, used others");
 
             match.ReleaseIds = new List<int> { 367104, 7722180 };
             match.ReleaseLabels = new List<string> { "US 1973", string.Empty };
@@ -168,8 +169,9 @@ namespace MediaCenter.MCReporting.Tests
             var rows = PriceReport.Table(PriceReport.Build(new[] { lp, missing }, Matches(match, Match(missing, "no match")), new[] { q1, q2 }, _rates), _danish);
 
             CollectionAssert.AreEqual(new object[] { "Artist", "Dark Side", null, "LP", "32 - 132", "243 - 989", "u/Dark Side" }, rows[0].Take(7).ToList());
-            Assert.HasCount(4 + PriceReport.Sites.Count * PriceReport.ColumnsPerSite + 1, rows[0]);
-            Assert.AreEqual(string.Empty, rows[0][8], "No issues");
+            Assert.HasCount(4 + PriceReport.Sites.Count * PriceReport.ColumnsPerSite + 2, rows[0]);
+            Assert.AreEqual("Discogs: no release from 1965-1982, used others", rows[0][8], "Notes");
+            Assert.AreEqual(string.Empty, rows[0][9], "A note is no issue");
 
             var tip = (string)rows[0][7];
 
@@ -179,7 +181,8 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.AreEqual(string.Empty, rows[1][4]);
             Assert.AreEqual("No price: no match", rows[1][7]);
-            Assert.AreEqual("Discogs: no match", rows[1][8]);
+            Assert.AreEqual(string.Empty, rows[1][8], "No notes");
+            Assert.AreEqual("Discogs: no match", rows[1][9]);
         }
 
 
@@ -188,7 +191,7 @@ namespace MediaCenter.MCReporting.Tests
         {
             var row = PriceReport.Table(PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _rates)).Single();
 
-            CollectionAssert.AreEqual(new object[] { string.Empty, string.Empty, string.Empty, string.Empty, string.Empty }, row.Skip(4).ToList());
+            CollectionAssert.AreEqual(new object[] { string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty }, row.Skip(4).ToList());
         }
 
 

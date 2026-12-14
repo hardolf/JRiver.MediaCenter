@@ -69,11 +69,27 @@ namespace MediaCenter.MCReporting.Tests
             var service = Service();
 
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni + "[Owner]\nName=Owner Name\n");
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni + "[Owner]\nTitle=Owner Title\nName=Owner Name\n");
 
             Assert.AreEqual(SettingsState.Ok, service.CheckSettings(out var settings, out _));
             Assert.AreEqual("Owner Name", settings.OwnerName);
             Assert.AreEqual("Owner Name", service.GetOwnerName());
+            Assert.AreEqual("Owner Title", settings.OwnerTitle);
+            Assert.AreEqual("Owner Title", service.GetOwnerTitle());
+        }
+
+
+        [TestMethod]
+        public void GetOwnerTitle_NotSet_IsEmpty()
+        {
+            var service = Service();
+
+            Assert.AreEqual(string.Empty, service.GetOwnerTitle(), "No settings file");
+
+            Directory.CreateDirectory(_folder);
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+
+            Assert.AreEqual(string.Empty, service.GetOwnerTitle(), "The workbook uses its default title");
         }
 
 

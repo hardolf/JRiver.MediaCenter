@@ -316,8 +316,13 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
 
 - **`Albums` gets `Price Span [DKK]`**, just before `Issues`: one price as is, several as
   `<lowest> - <highest>`, taken from the DKK columns on `Prices`.
-  - Clicking a cell jumps to the album's row on `Prices`, and clicking a row on `Prices`
-    jumps back to the same album on `Albums`, via `Worksheet_SelectionChange` (from the sketch).
+  - Double-clicking a data cell jumps to the album's row on `Prices`, and double-clicking `Artist`
+    or `Album` on `Prices` jumps back to the same album on `Albums` (agreed 2026-12-15, session
+    "MCReporting Project Phase 2 Testing and Finishing Continued 2", round 2, point 7a; not built
+    yet). Not on a single click, as `Worksheet_SelectionChange` in the sketch would have it: every
+    click and arrow key would then change sheet. A double-click on a heading still sorts; a single
+    click on a price cell still opens its link. An album hidden by a filter on the other sheet is not
+    shown: a message says so, such as `The album is hidden by the filter on Prices` (point 7b).
 - **Sheet `Prices`**, after the existing sheets: `Artist`, `Album`, `Year` and `Media`, then one
   pair of columns per site, then `Issues` at the far right.
   - Heading row 1 is the site name (`Discogs`), centred and merged over its pair, with a bottom
@@ -338,7 +343,18 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   checkbox under the print buttons on `Start` adds `Prices` to the same job, with the page numbers
   running on. Sheets always print in tab order, so `Prices` comes before `Summary` (agreed
   2026-12-13); `Print Pretty` leaves out its `Issues` column as on `Albums`. The
-  choice is saved with the workbook and is unchecked in the committed one.
+  choice is saved with the workbook and is unchecked in the committed one. Unchecked, no
+  prices are printed at all: the `Price Span [DKK]` columns and the collection value rows on `Albums`
+  and `Summary` are hidden during the print and put back after (agreed 2026-12-14, session
+  "MCReporting Project Phase 2 Testing and Finishing Continued 2", round 2, points 1k7b and 5).
+  - **To be built (same session, point 6a):** `Print Pretty` is removed, also from existing
+    workbooks, and replaced by a second checkbox, `Include Notes and Issues`, right under
+    `Include Prices`; unchecked, it leaves out `Notes`, `Issues` and the red marking as `Print
+    Pretty` did. `Print Complete` keeps its name, which tells it apart from Excel's own print of the
+    active or selected sheets only.
+- **Banded rows (point 6b, to be built):** the tables on `Prices` and `Summary` get alternating
+  white and grey rows like the `Albums` table. `Prices` is a filtered plain range, so the banding
+  follows the visible rows, not the row numbers. `Master Data` stays as it is.
 - **Collection value** (point 32, agreed 2026-12-13): a fourth heading row, right under the status
   line, on `Albums`, `Summary` and `Prices` - not on `Start` or `Master Data`. Same light-blue look
   as rows 1-3, copied from the status row, and repeated on every printed page with them. The
@@ -423,7 +439,8 @@ planned for 1.2.0, and more:
   cell `A3` of every sheet sharing rows 1-3, from the add-in's `AssemblyFileVersion`.
 - **`Help` button (point 1j):** a Form button on every sheet, same width as the others and always
   the rightmost one: after the button row on `Start`, after `Refresh Data` or `Get Prices` in row 1
-  on `Albums` and `Prices`, and in `G1` on sheets without buttons. Not printed. Each sheet's button opens
+  on `Albums` and `Prices`, and right of the title in `A1` (merged or not) on sheets without buttons.
+  Not printed. Each sheet's button opens
   the wiki page relevant to that sheet, in the default browser; which page per sheet is to be
   specified later, with the wiki. The fallback is
   `https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual`.

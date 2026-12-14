@@ -40,6 +40,10 @@ namespace MediaCenter.MCReporting
     internal sealed class ReportSettings
     {
 
+        /// <summary>Gets the report's title, shown in Heading 1 and as the workbook's Title property. Optional:
+        /// empty means the workbook's default title.</summary>
+        public string OwnerTitle { get; private set; }
+
         /// <summary>Gets the owner's name, shown in Heading 2. Optional.</summary>
         public string OwnerName { get; private set; }
 
@@ -307,6 +311,7 @@ namespace MediaCenter.MCReporting
 
             var ret = new ReportSettings
             {
+                OwnerTitle = Optional("Owner", "Title"),
                 OwnerName = Optional("Owner", "Name"),
                 McWsAccessKey = Required("McWs", "AccessKey"),
                 McWsUrl = Required("McWs", "Url"),
