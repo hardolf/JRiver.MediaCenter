@@ -437,6 +437,73 @@ planned for 1.2.0, and more:
   defaults, home currency, parallel sites with Discogs alone, Tradera, eBay, and last the wiki and
   README.
 
+### 1.1.0 - findings of the first full run
+
+Agreed 2026-12-14 (session "MCReporting Project Phase 2 v1.1.0 Testing and Finishing Continued",
+round 3). A full `Get Prices` on 960 albums priced 520; 192 were not found and 248 had no price.
+An analysis of the database (a LINQPad script on a copy) gave these causes and decisions:
+
+- **Multi-disc sets (point 7).** 65 of the 191 `no match` were discs of one set, such as
+  `Long Road Out Of Eden (CD 1)`. 7a: suffixes `(CD n)`, `(Disc n)`, `(LP n)`, `(MC n)` are removed
+  before the search. 7b: the discs of a set share one match and one price, shown on the first
+  disc; the others show `see (CD 1)`, so the collection value counts the set once.
+- **Compilations (point 3).** 35 albums with the artist `(Multiple Artists)` or `Various Artists`,
+  which Discogs calls `Various`. 3a: searched as `Various` plus the title. 3b: a hit needs the
+  normalised title to match exactly; with a year in MC, releases within one year of it are
+  preferred. 3c: the match gets the note `compilation, matched on title`.
+- **Normalising (point 9)** for the comparison only, never for the user's tags: `And` equals `&`,
+  a leading `The` is ignored, as are punctuation and accents; suffixes such as `- Remastered`,
+  `- Bonus CD`, `(Deluxe)`, `(Deluxe Edition)` and `(Single)` are removed before the search.
+- **Artist name variations (point 12a).** The comparison also accepts the name a release credits
+  the artist by (Discogs' ANV), not only the artist's main name, as with `Bill Haley And The
+  Comets` against `Bill Haley And His Comets`. The user's tags stay as printed on the record.
+- **Pinned matches (point 12b).** `[Discogs] Masters` pins an album to a master, for what 12a does
+  not solve: `Artist / Album: <master id>`, separated by `;`. A pinned album is never searched
+  again. Per site.
+- **`Unknown Album` (point 8)** is not searched; its issue is `album title unknown`.
+- **Countries as a fallback (point 6a).** No release from the chosen countries no longer means no
+  price: the most owned from any country are used, with the note
+  `no Europe/Denmark/Germany release, used others`, as already done for years and kind. 102
+  albums had this issue.
+- **Media without a Discogs format (point 5),** such as `Internet` (141): no issue. 5a the price
+  cells stay empty instead of `-`; 5b the ScreenTip says `Not priced: media "Internet" has no
+  Discogs format`; 5c nothing in `Issues`; 5d the closing message counts them on their own, such
+  as `..., 142 not priced (media without a Discogs format).`
+- **`Notes` column on `Prices` (point 6b),** just left of `Issues`: `Discogs: <note>`, several
+  separated by `; `. Only on `Prices`; printed by `Print Complete`, not by `Print Pretty`; never
+  marked red. Notes are shown nowhere today.
+- **Stale matches (point 4).** `Get Prices` deletes the matches and prices of albums that no
+  longer exist (51 old `(none)` matches were left after a clean-up).
+- **Empty cells (point 1a2a).** The add-in hands empty fields to VBA as `""`, which Excel stores as
+  empty text, so `End`/`Ctrl+Arrow` treat the column as one block. `FillData` turns `""` into
+  `Empty` in one helper before any table is written.
+- **Filtering on `Prices` (point 11).** `FillData` sets an `AutoFilter` on heading row 6 over the
+  data rows each time, lifting an active filter before writing and putting it back after, as
+  on `Albums`. Price spans are text and filter as text, like `Price Span [DKK]`.
+- **Column layout on `Prices` (point 13).** New site columns are inserted before `Notes` and
+  `Issues`, which carry the user's formatting with them. `Notes` added to an existing sheet is
+  inserted left of `Issues` with a copy of its formatting. A new sheet gets `Issues` and `Notes`
+  width 30, wrapped, and top alignment on the whole sheet except row 3 (middle); a new
+  `Master Data` gets top alignment too. Row 4 stays middle, set by `FormatValueRow` as today
+  (point 14). Bent has formatted rows 1-2 alike on every sheet, `Issues` 30 wide and wrapped, and
+  top alignment on `Albums`, `Prices` and `Master Data`.
+- **`Include Prices`** (12e4 of the session "MCReporting Project Phase 2 Testing and Finishing")
+  is still to be built.
+- **Not fixed:** classical albums tagged by composer (Discogs files them inconsistently),
+  private recordings, and `no VG+ price suggestion` (3 albums, no sales on Discogs). Spelling
+  errors in the tags are the user's to fix in MC (Bent fixed 8 of them on 2026-12-14).
+- **`Price issues` table on `Master Data` (round 4, point 2a):** built in the add-in
+  (`MasterData.cs`) in 1c2, a row per cause with the count in all and per media, such as
+  `no match | 191 | CD 112, Vinyl 57, MC 11, Tape 11`; examples come from filtering `Issues` and
+  `Notes` on `Prices`. Until then the analysis lives in `MCReporting\Tools\PriceIssues.linq`
+  (uncommitted, round 4 point 2b; LPRun 5, reads a copy of the database), removed once the table
+  exists.
+- **Build order (round 4, point 1c):** 1c1 workbook and VBA (title, properties, version line,
+  `Help`, `Include Prices`, filtering, empty cells, `Notes`, sample INI); 1c2 Discogs matching
+  (the points above), then a new full run and the analysis again; 1c3 generic defaults, home
+  currency, parallel sites, Tradera, eBay. Wiki and README last. Each block ends with the
+  compile check, Bent's test in Excel, and a commit.
+
 ### Later versions
 
 - **Qualifying the owner's own copies,** such as telling a first pressing by its matrix / runout
