@@ -24,6 +24,7 @@ namespace MediaCenter.MCReporting.Tests
 
         private string _folder;
         private List<PriceJobProgress> _reports;
+        private TimeSpan _elapsed; // On the job's clock, since _now
 
 
         [TestInitialize]
@@ -58,7 +59,7 @@ namespace MediaCenter.MCReporting.Tests
                     _reports.Add(p);
 
                 pricer.Reported?.Invoke(p);
-            }, () => _now);
+            }, () => _now + _elapsed);
         }
 
 
@@ -116,6 +117,35 @@ namespace MediaCenter.MCReporting.Tests
         }
 
 
+        /// <summary>Gets the closing message below the lines with the times.</summary>
+        private static string Summary(PriceJobProgress end) => end.Message.Substring(end.Message.IndexOf("\n\n", StringComparison.Ordinal) + 2);
+
+
+        [TestMethod]
+        public async Task Run_TellsWhenItStartedAndEnded_AboveTheSummary()
+        {
+            var end = await Job(new FakePricer(), Albums("A")).RunAsync();
+
+            Assert.StartsWith(PriceJob.Times(_now, _now, TimeSpan.Zero) + "\n\nDiscogs: 1 of 1 albums priced", end.Message);
+        }
+
+
+        [TestMethod]
+        [DataRow(0, 0, 7, "0:00")]
+        [DataRow(1, 38, 5, "1:38")]
+        [DataRow(26, 3, 0, "26:03")]
+        public void Times_AreInHoursAndMinutes(int hours, int minutes, int seconds, string duration)
+        {
+            var ended = _now + new TimeSpan(hours, minutes, seconds);
+            var lines = PriceJob.Times(_now, ended, TimeSpan.Zero).Split('\n');
+
+            Assert.AreEqual("Started: " + _now.ToLocalTime().ToString("d") + _now.ToLocalTime().ToString(" HH:mm"), lines[0]);
+            Assert.AreEqual("Ended: " + ended.ToLocalTime().ToString("d") + ended.ToLocalTime().ToString(" HH:mm"), lines[1]);
+            Assert.AreEqual("Pause duration: 0:00", lines[2], "Shown without a pause too");
+            Assert.AreEqual("Total duration: " + duration, lines[3]);
+        }
+
+
         [TestMethod]
         public async Task Run_PricesEveryAlbum_SavesEach_AndReportsProgress()
         {
@@ -126,7 +156,7 @@ namespace MediaCenter.MCReporting.Tests
             var end = await job.RunAsync();
 
             Assert.AreEqual(PriceJobState.Finished, end.State);
-            Assert.AreEqual("Discogs: 3 of 3 albums priced, 0 not found, 0 without a price.", end.Message);
+            Assert.AreEqual("Discogs: 3 of 3 albums priced, 0 not found, 0 without a price.", Summary(end));
             Assert.HasCount(3, db.LoadPriceQuotes());
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3, 3 }, _reports.Select(r => r.Done).ToList());
             Assert.AreEqual(PriceJobState.Finished, _reports.Last().State);
@@ -169,7 +199,93 @@ namespace MediaCenter.MCReporting.Tests
 
             var end = await Job(pricer, Albums("A", "B", "C")).RunAsync();
 
-            Assert.AreEqual("Discogs: 1 of 3 albums priced, 1 not found, 1 without a price.", end.Message);
+            Assert.AreEqual("Discogs: 1 of 3 albums priced, 1 not found, 1 without a price.", Summary(end));
+        }
+
+
+        [TestMethod]
+        public async Task Run_CountsMediaTheSiteDoesNotPrice_OnTheirOwn()
+        {
+            var pricer = new FakePricer
+            {
+                Answer = a => (a.Album == "A") ? Result(a, null, 5m) : Result(a, PriceMatch.NotPricedPrefix + "media \"Internet\" has no Discogs format"),
+            };
+
+            var end = await Job(pricer, Albums("A", "B", "C")).RunAsync();
+
+            Assert.AreEqual("Discogs: 1 of 3 albums priced, 0 not found, 0 without a price, 2 not priced (media without a Discogs format).", Summary(end));
+        }
+
+
+        [TestMethod]
+        public async Task Run_CountsExcludedAlbums_OnTheirOwn()
+        {
+            var pricer = new FakePricer { Answer = a => (a.Album == "A") ? Result(a, null, 5m) : Result(a, PriceMatch.Excluded) };
+
+            var end = await Job(pricer, Albums("A", "B")).RunAsync();
+
+            Assert.AreEqual("Discogs: 1 of 2 albums priced, 0 not found, 0 without a price, 1 excluded.", Summary(end));
+        }
+
+
+        [TestMethod]
+        public async Task Run_PricesAlbumsThatDifferInCaseOnly_Once_AndBothGetThePrice()
+        {
+            var db = Database();
+            var pricer = new FakePricer();
+            var albums = Albums("Play Gaelic", "Play gaelic", "Other");
+
+            for (var run = 1; run <= 2; run++)
+            {
+                pricer.Order.Clear();
+
+                var end = await Job(pricer, albums, db).RunAsync();
+
+                Assert.HasCount(2, pricer.Order, "Run " + run);
+                Assert.AreEqual("Discogs: 3 of 3 albums priced, 0 not found, 0 without a price.", Summary(end));
+            }
+
+            var matches = new Dictionary<string, IReadOnlyDictionary<string, PriceMatch>> { ["Discogs"] = db.LoadPriceMatches("Discogs") };
+            var rates = new Dictionary<string, ExchangeRate> { ["EUR"] = new ExchangeRate { Id = "EUR", DkkPerUnit = 7.5m, RateDate = "2026-12-11" } };
+            var prices = PriceReport.Build(albums, matches, db.LoadPriceQuotes(), rates);
+
+            Assert.IsTrue(prices.All(p => p.IsPriced));
+            Assert.AreEqual(prices[0].Dkk.Min() + prices[2].Dkk.Min(), PriceReport.Sum(prices).Low, "The value counts it once");
+        }
+
+
+        [TestMethod]
+        public async Task Run_PricesASetOfDiscsOnce_AndCountsEveryDisc()
+        {
+            var db = Database();
+            var pricer = new FakePricer();
+
+            var end = await Job(pricer, Albums("Eden (CD 2)", "Eden (CD 1)", "Other"), db).RunAsync();
+
+            CollectionAssert.AreEqual(new[] { "Eden (CD 1)", "Other" }, pricer.Order);
+            Assert.AreEqual("Discogs: 3 of 3 albums priced, 0 not found, 0 without a price.", Summary(end));
+            CollectionAssert.AreEqual(new[] { 0, 2, 3, 3 }, _reports.Select(r => r.Done).ToList());
+            Assert.HasCount(2, db.LoadPriceQuotes());
+        }
+
+
+        [TestMethod]
+        public async Task Run_DeletesMatchesAndPricesOfAlbumsThatAreGone()
+        {
+            var db = Database();
+            var gone = new AlbumRow { Artist = "Artist", Album = "Gone", Media = "(none)" };
+            var other = Result(gone, null, 2m);
+
+            db.SavePriceResult(Result(gone, null, 1m));
+            other.Match.Site = other.Quotes[0].Site = "Elsewhere";
+            other.Match.Id = PriceMatch.CreateId("Elsewhere", gone.PriceKey);
+            db.SavePriceResult(other);
+
+            await Job(new FakePricer(), Albums("A"), db).RunAsync();
+
+            CollectionAssert.AreEqual(Albums("A").Select(a => a.PriceKey).ToList(), db.LoadPriceMatches("Discogs").Keys.ToList());
+            Assert.HasCount(1, db.LoadPriceMatches("Elsewhere"), "Another site's are its own");
+            CollectionAssert.AreEquivalent(new[] { "Discogs", "Elsewhere" }, db.LoadPriceQuotes().Select(q => q.Site).ToList());
         }
 
 
@@ -210,6 +326,44 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.AreEqual(PriceJobState.Finished, end.State);
             CollectionAssert.AreEqual(new[] { "A", "B", "C" }, pricer.Order);
+        }
+
+
+        [TestMethod]
+        [DataRow(false, "Pause duration: 1:20\nTotal duration: 1:35\n\n")]
+        [DataRow(true, "Pause duration: 0:40\nTotal duration: 0:45\n\n")]
+        public async Task Run_AddsUpThePauses_AndCountsThemInTheTotal(bool stop, string times)
+        {
+            var pricer = new FakePricer();
+            PriceJob job = null;
+
+            pricer.OnFetch = (a, ct) =>
+            {
+                _elapsed += TimeSpan.FromMinutes(5);
+
+                if (a.Album != "C")
+                    job.Pause();
+
+                return Task.CompletedTask;
+            };
+            pricer.Reported = p =>
+            {
+                if (p.State != PriceJobState.Paused)
+                    return;
+
+                _elapsed += TimeSpan.FromMinutes(40);
+
+                if (stop)
+                    job.Stop();
+                else
+                    job.Resume();
+            };
+            job = Job(pricer, Albums("A", "B", "C"));
+
+            var end = await job.RunAsync();
+
+            Assert.AreEqual(stop ? PriceJobState.Stopped : PriceJobState.Finished, end.State);
+            Assert.Contains(times, end.Message);
         }
 
 
@@ -282,7 +436,7 @@ namespace MediaCenter.MCReporting.Tests
             var end = await Job(pricer, Albums("A", "B")).RunAsync();
 
             Assert.AreEqual(PriceJobState.Failed, end.State);
-            Assert.AreEqual("Discogs: Discogs answered HTTP 401: You must authenticate.", end.Message);
+            Assert.AreEqual("Discogs: Discogs answered HTTP 401: You must authenticate.", Summary(end));
             Assert.HasCount(1, pricer.Order);
         }
 

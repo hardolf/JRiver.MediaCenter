@@ -195,6 +195,62 @@ namespace MediaCenter.MCReporting.Tests
         }
 
 
+        /// <summary>A set of two discs priced 75 - 150 kr. as one, after an LP of 15 kr.</summary>
+        private static IReadOnlyList<AlbumPrices> SetOfDiscs()
+        {
+            var lp = Album("Desire");
+            var first = Album("Eden (CD 1)", "CD");
+            var second = Album("Eden (CD 2)", "CD");
+
+            return PriceReport.Build(new[] { lp, first, second }, Matches(Match(lp), Match(first, note: "compilation, matched on title")),
+                new[] { Quote(lp, 2m), Quote(first, 10m), Quote(first, 20m) }, _rates);
+        }
+
+
+        [TestMethod]
+        public void Table_ShowsASetOfDiscsAtItsFirst_AndRefersTheOthersToIt()
+        {
+            var rows = PriceReport.Table(SetOfDiscs(), _danish);
+
+            CollectionAssert.AreEqual(new object[] { "10 - 20", "75 - 150", "u/Eden (CD 1)" }, rows[1].Skip(4).Take(3).ToList());
+            CollectionAssert.AreEqual(new object[] { "see (CD 1)", "see (CD 1)", "u/Eden (CD 1)" }, rows[2].Skip(4).Take(3).ToList());
+            Assert.AreEqual(rows[1][7], rows[2][7], "The ScreenTip");
+            Assert.AreEqual(string.Empty, rows[2][8], "Notes");
+            Assert.AreEqual("see (CD 1)", SetOfDiscs()[2].Span);
+        }
+
+
+        [TestMethod]
+        public void Sum_CountsTheValueOfASetOnce_AndEveryDiscAsPriced()
+        {
+            var (low, high, priced, total) = PriceReport.Sum(SetOfDiscs().ToList());
+
+            Assert.AreEqual(90m, low);
+            Assert.AreEqual(165m, high);
+            Assert.AreEqual(3, priced);
+            Assert.AreEqual(3, total);
+        }
+
+
+        [TestMethod]
+        public void Table_GivesNoIssue_ForMediaTheSiteDoesNotPrice()
+        {
+            var first = Album("Var Her! (CD 1)", "Internet");
+            var second = Album("Var Her! (CD 2)", "Internet");
+            var match = Match(first, PriceMatch.NotPricedPrefix + "media \"Internet\" has no Discogs format");
+
+            match.Url = null;
+
+            foreach (var row in PriceReport.Table(PriceReport.Build(new[] { first, second }, Matches(match), Array.Empty<PriceQuote>(), _rates)))
+            {
+                CollectionAssert.AreEqual(new object[]
+                {
+                    string.Empty, string.Empty, string.Empty, "Not priced: media \"Internet\" has no Discogs format", string.Empty, string.Empty,
+                }, row.Skip(4).ToList());
+            }
+        }
+
+
         [TestMethod]
         public void ScreenTip_IsCutAtExcelsLimit()
         {
@@ -236,12 +292,14 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual(50, rows["[Discogs] CallsPerMinute"]);
             Assert.AreEqual("US, Denmark", rows["[Discogs] Releases.Vinyl"]);
             Assert.AreEqual("1965-1982", rows["[Discogs] Years.Vinyl"]);
-            Assert.AreEqual("Denmark, Europe, UK", rows["[Discogs] Releases"]);
+            Assert.AreEqual("Denmark, Europe, UK & Europe, UK", rows["[Discogs] Releases"]);
             Assert.AreEqual("any year", rows["[Discogs] Years"]);
             Assert.AreEqual("-", rows["[Discogs] SkipKinds"]);
             Assert.AreEqual("Yes", rows["[Discogs] SkipCollectorsItems"]);
             Assert.AreEqual("VG+", rows["[Prices] Condition"]);
             Assert.AreEqual("prices kept", rows["[Prices] PriceMaxAgeHours"]);
+            Assert.AreEqual("none pinned", rows["[Discogs] Masters"]);
+            Assert.AreEqual("2 pinned, 1 excluded", AsDictionary(MasterData.Settings(Settings("[Discogs]\nMasters=A / B: 1; A / C: 2; A / D: 0\n")))["[Discogs] Masters"]);
             Assert.Contains("LP:Vinyl/LP", (string)rows["[Discogs] Formats"]);
         }
 
@@ -268,6 +326,29 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual("Very Good Plus (VG+)", row[3]);
             Assert.AreEqual(2, row[6]);
             Assert.AreEqual(1, row[7]);
+        }
+
+
+        [TestMethod]
+        public void MasterData_PriceIssues_CountEachCausePerMedia()
+        {
+            var albums = new[] { Album("A", "CD"), Album("B (CD 1)", "CD"), Album("B (CD 2)", "CD"), Album("C"), Album("D", "Internet"), Album("E") };
+            var rows = MasterData.PriceIssues(PriceReport.Build(albums,
+                Matches(
+                    Match(albums[0], "no VG+ price suggestion", "no release from 1982-, used others"),
+                    Match(albums[1], "no match"),
+                    Match(albums[3], "no match"),
+                    Match(albums[4], PriceMatch.NotPricedPrefix + "media \"Internet\" has no Discogs format"),
+                    Match(albums[5], note: "compilation, matched on title; no release from 1982-, used others; title differs: X: Y")),
+                Array.Empty<PriceQuote>(), _rates));
+
+            CollectionAssert.AreEqual(new object[] { "no match", "Discogs", "Issue", 3, "CD 2, LP 1" }, rows[0]);
+            CollectionAssert.AreEqual(new object[] { "no VG+ price suggestion", "Discogs", "Issue", 1, "CD 1" }, rows[1]);
+            CollectionAssert.AreEqual(new object[] { "media \"Internet\" has no Discogs format", "Discogs", "Not priced", 1, "Internet 1" }, rows[2]);
+            CollectionAssert.AreEqual(new object[] { "no release from 1982-, used others", "Discogs", "Note", 2, "CD 1, LP 1" }, rows[3]);
+            CollectionAssert.AreEqual(new object[] { "compilation, matched on title", "Discogs", "Note", 1, "LP 1" }, rows[4]);
+            CollectionAssert.AreEqual(new object[] { "title differs", "Discogs", "Note", 1, "LP 1" }, rows[5], "One cause, whatever the title");
+            Assert.HasCount(6, rows);
         }
 
 
@@ -334,6 +415,7 @@ namespace MediaCenter.MCReporting.Tests
             foreach (var table in new[] { "Settings", "currencies", "Sources", "Conditions", "Notice" })
                 Assert.IsNotNull(service.GetMasterData(table), table);
 
+            Assert.IsNull(service.GetMasterData("PriceIssues"), "The only album is priced as asked");
             Assert.ThrowsExactly<ArgumentException>(() => service.GetMasterData("Albums"));
         }
 

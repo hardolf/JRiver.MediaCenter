@@ -97,7 +97,8 @@ workbook. Fill it in, save it, and open the workbook again.
 - The VBA code lives in `MCReporting\VBA\`: import `modMCReporting.bas`, and paste
   `ThisWorkbook.doccls` into the `ThisWorkbook` module.
 - Enable the pre-commit hook once per clone: `git config core.hooksPath .githooks`. It rejects
-  a commit if a staged MCReporting workbook holds any data.
+  a commit if a staged MCReporting workbook holds any data, or if Visual Studio has reformatted
+  a VBA file as VB.NET; turn off `Pretty listing (reformatting) of code` for Visual Basic there.
 - `MCReporting\Installation\BuildSetup.cmd` builds the solution in Release and compiles
   `Output\MCReportingSetup.exe`; the release steps are in `MCReporting\Installation\ReadMe - Release.txt`.
   The version is `<Version>` in `MCReporting.AddIn.csproj`, and nowhere else.

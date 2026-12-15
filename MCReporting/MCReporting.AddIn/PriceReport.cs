@@ -29,6 +29,20 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the issue, such as <c>no match</c>; empty if none.</summary>
         public string Issue { get; set; } = string.Empty;
 
+        /// <summary>Gets or sets why the site does not price such an album, such as <c>media "Internet" has no Discogs
+        /// format</c>; empty if it does. Never an issue.</summary>
+        public string NotPriced { get; set; } = string.Empty;
+
+        /// <summary>Gets or sets the prices of the first disc, if the album is a later disc of a set, which is priced as
+        /// one; otherwise <c>null</c>.</summary>
+        public SitePrices FirstDisc { get; set; }
+
+        /// <summary>Gets or sets the text in place of the prices of a later disc of a set, such as <c>see (CD 1)</c>.</summary>
+        public string See { get; set; } = string.Empty;
+
+        /// <summary>Gets the prices that tell how the album came out: those of the first disc for a later disc of a set.</summary>
+        public SitePrices Source => FirstDisc ?? this;
+
         /// <summary>Gets or sets the note on how the releases were picked, such as
         /// <c>no release from 1965-1982, used others</c>; empty if none. Never an issue.</summary>
         public string Note { get; set; } = string.Empty;
@@ -51,14 +65,16 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the prices per site, in the order of the sites; a site without a match is left out.</summary>
         public IReadOnlyList<SitePrices> Sites { get; set; } = Array.Empty<SitePrices>();
 
-        /// <summary>Gets the album's prices in kroner on every site.</summary>
+        /// <summary>Gets the album's prices in kroner on every site; none for a later disc of a set, whose price is the
+        /// first disc's, so that a sum counts the set once.</summary>
         public IEnumerable<decimal> Dkk => Sites.SelectMany(s => s.Dkk);
 
-        /// <summary>Gets whether the album has a price in kroner.</summary>
-        public bool IsPriced => Dkk.Any();
+        /// <summary>Gets whether the album has a price in kroner, for a later disc of a set the first disc's.</summary>
+        public bool IsPriced => Sites.Any(s => s.Source.Dkk.Count > 0);
 
-        /// <summary>Gets the price span in whole kroner, such as <c>240 - 985</c>; empty if none.</summary>
-        public string Span => PriceSpan.Format(Dkk);
+        /// <summary>Gets the price span in whole kroner, such as <c>240 - 985</c>, or <c>see (CD 1)</c> for a later disc
+        /// of a set; empty if none.</summary>
+        public string Span => Sites.Select(s => s.See).FirstOrDefault(s => s.Length > 0) ?? PriceSpan.Format(Dkk);
 
     }
 
@@ -74,7 +90,7 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Joins each album with its matches and prices.
+        /// Joins each album with its matches and prices. The later discs of a set refer to the first one.
         /// </summary>
         /// <param name="albums">The albums.</param>
         /// <param name="matches">Each site's matches by album key.</param>
@@ -84,42 +100,65 @@ namespace MediaCenter.MCReporting
         public static IReadOnlyList<AlbumPrices> Build(IEnumerable<AlbumRow> albums, IReadOnlyDictionary<string, IReadOnlyDictionary<string, PriceMatch>> matches,
             IEnumerable<PriceQuote> quotes, IReadOnlyDictionary<string, ExchangeRate> rates)
         {
-            var bySiteAndAlbum = quotes.ToLookup(q => (q.Site, q.AlbumKey));
+            var bySiteAndAlbum = quotes.ToLookup(q => PriceMatch.CreateId(q.Site, q.AlbumKey), AlbumRow.KeyComparer);
+            var rows = albums.ToList();
+            var laterDiscs = AlbumNames.LaterDiscs(rows);
 
-            return albums.Select(album => new AlbumPrices
+            SitePrices Join(string site, AlbumRow album)
             {
-                Album = album,
-                Sites = Sites
-                    .Select(site =>
+                if (laterDiscs.TryGetValue(album.PriceKey, out var first))
+                {
+                    var firstPrices = Join(site, first);
+
+                    if (firstPrices is null)
+                        return null;
+
+                    AlbumNames.SplitDisc(first.Album, out var disc, out _);
+
+                    return new SitePrices
                     {
-                        PriceMatch match = null;
+                        Site = site,
+                        Url = firstPrices.Url,
+                        NotPriced = firstPrices.NotPriced,
+                        FirstDisc = firstPrices,
+                        See = (firstPrices.NotPriced.Length > 0) ? string.Empty : "see " + disc,
+                    };
+                }
 
-                        if (!matches.TryGetValue(site, out var siteMatches) || !siteMatches.TryGetValue(album.PriceKey, out match))
-                            return null;
+                if (!matches.TryGetValue(site, out var siteMatches) || !siteMatches.TryGetValue(album.PriceKey, out var match))
+                    return null;
 
-                        var siteQuotes = bySiteAndAlbum[(site, album.PriceKey)].ToList();
+                var siteQuotes = bySiteAndAlbum[PriceMatch.CreateId(site, album.PriceKey)].ToList();
+                var issue = match.Issue ?? string.Empty;
+                var isNotPriced = PriceMatch.IsNotPriced(issue);
 
-                        return new SitePrices
-                        {
-                            Site = site,
-                            Quotes = siteQuotes,
-                            Dkk = siteQuotes
-                                .Select(q => NationalbankRates.ToDkk(q.Value, q.Currency, rates))
-                                .Where(v => v.HasValue)
-                                .Select(v => v.Value)
-                                .ToList(),
-                            Url = match.Url ?? string.Empty,
-                            Issue = match.Issue ?? string.Empty,
-                            Note = match.Note ?? string.Empty,
-                            ReleaseLabels = match.ReleaseIds
-                                .Select((id, i) => (Id: id, Label: (match.ReleaseLabels != null) && (i < match.ReleaseLabels.Count) ? match.ReleaseLabels[i] : string.Empty))
-                                .GroupBy(r => r.Id)
-                                .ToDictionary(g => g.Key, g => g.First().Label ?? string.Empty),
-                        };
-                    })
-                    .Where(s => s != null)
-                    .ToList(),
-            }).ToList();
+                return new SitePrices
+                {
+                    Site = site,
+                    Quotes = siteQuotes,
+                    Dkk = siteQuotes
+                        .Select(q => NationalbankRates.ToDkk(q.Value, q.Currency, rates))
+                        .Where(v => v.HasValue)
+                        .Select(v => v.Value)
+                        .ToList(),
+                    Url = match.Url ?? string.Empty,
+                    Issue = isNotPriced ? string.Empty : issue,
+                    NotPriced = isNotPriced ? issue.Substring(PriceMatch.NotPricedPrefix.Length) : string.Empty,
+                    Note = match.Note ?? string.Empty,
+                    ReleaseLabels = match.ReleaseIds
+                        .Select((id, i) => (Id: id, Label: (match.ReleaseLabels != null) && (i < match.ReleaseLabels.Count) ? match.ReleaseLabels[i] : string.Empty))
+                        .GroupBy(r => r.Id)
+                        .ToDictionary(g => g.Key, g => g.First().Label ?? string.Empty),
+                };
+            }
+
+            return rows
+                .Select(album => new AlbumPrices
+                {
+                    Album = album,
+                    Sites = Sites.Select(site => Join(site, album)).Where(s => s != null).ToList(),
+                })
+                .ToList();
         }
 
 
@@ -137,7 +176,8 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets the rows of the <c>Prices</c> table: <c>Artist</c>, <c>Album</c>, <c>Year</c>, <c>Media</c>; per site
         /// in <see cref="Sites"/> order the span in the site's currency, the span in kroner, the address and the
-        /// ScreenTip (see <see cref="ColumnsPerSite"/>); then <c>Notes</c>, such as
+        /// ScreenTip (see <see cref="ColumnsPerSite"/>), which without an address is given only if the site does not price
+        /// such an album; then <c>Notes</c>, such as
         /// <c>Discogs: no release from 1965-1982, used others</c>, and <c>Issues</c>, such as <c>Discogs: no match</c>.
         /// </summary>
         /// <param name="albums">The albums.</param>
@@ -163,10 +203,10 @@ namespace MediaCenter.MCReporting
                         continue;
                     }
 
-                    row.Add(PriceSpan.Format(prices.Quotes.Select(q => q.Value), culture));
-                    row.Add(PriceSpan.Format(prices.Dkk, culture));
+                    row.Add((prices.See.Length > 0) ? prices.See : PriceSpan.Format(prices.Quotes.Select(q => q.Value), culture));
+                    row.Add((prices.See.Length > 0) ? prices.See : PriceSpan.Format(prices.Dkk, culture));
                     row.Add(prices.Url);
-                    row.Add(ScreenTip(prices, culture));
+                    row.Add(((prices.Url.Length > 0) || (prices.NotPriced.Length > 0)) ? ScreenTip(prices, culture) : string.Empty);
 
                     if (prices.Note.Length > 0)
                         notes.Add(site + ": " + prices.Note);
@@ -204,10 +244,15 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the ScreenTip of an album's price cells on one site: when the prices were fetched, and each release's
-        /// price; or why there is none.
+        /// price; or why there is none. A later disc of a set has the first disc's.
         /// </summary>
         internal static string ScreenTip(SitePrices prices, CultureInfo culture)
         {
+            prices = prices.Source;
+
+            if (prices.NotPriced.Length > 0)
+                return "Not priced: " + prices.NotPriced;
+
             if (prices.Quotes.Count == 0)
                 return (prices.Issue.Length > 0) ? "No price: " + prices.Issue : string.Empty;
 
@@ -229,15 +274,20 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Sums the albums' lowest and highest prices in kroner.
+        /// Sums the albums' lowest and highest prices in kroner, once for a set of discs, and for an album that has
+        /// more rows because its name is written in different case.
         /// </summary>
         /// <param name="albums">The albums.</param>
-        /// <returns>The sums, and the number of albums priced and in all.</returns>
+        /// <returns>The sums, and the number of albums priced, every disc of a priced set among them, and in all.</returns>
         public static (decimal Low, decimal High, int Priced, int Total) Sum(IReadOnlyCollection<AlbumPrices> albums)
         {
-            var priced = albums.Where(a => a.IsPriced).ToList();
+            var valued = albums
+                .Where(a => a.Dkk.Any())
+                .GroupBy(a => a.Album.PriceKey, AlbumRow.KeyComparer)
+                .SelectMany(g => g.Where(a => a.Album.PriceKey == g.Key)) // Two copies have the same key, and both count
+                .ToList();
 
-            return (priced.Sum(a => a.Dkk.Min()), priced.Sum(a => a.Dkk.Max()), priced.Count, albums.Count);
+            return (valued.Sum(a => a.Dkk.Min()), valued.Sum(a => a.Dkk.Max()), albums.Count(a => a.IsPriced), albums.Count);
         }
 
 

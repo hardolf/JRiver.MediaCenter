@@ -50,10 +50,10 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.AreEqual(50, settings.DiscogsCallsPerMinute);
             Assert.AreEqual(3, settings.DiscogsMaxReleases);
-            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK" }, settings.GetReleaseCountries(null).ToList());
+            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK & Europe", "UK" }, settings.GetReleaseCountries(null).ToList());
             CollectionAssert.AreEqual(new[] { "US", "Denmark", "UK" }, settings.GetReleaseCountries("vinyl").ToList());
-            CollectionAssert.AreEqual(new[] { "Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList());
-            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK" }, settings.GetReleaseCountries("Cassette").ToList());
+            CollectionAssert.AreEqual(new[] { "Europe", "UK & Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList());
+            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK & Europe", "UK" }, settings.GetReleaseCountries("Cassette").ToList());
             Assert.AreEqual("1965-1982", settings.GetReleaseYears("Vinyl").ToString());
             Assert.AreEqual("1982-", settings.GetReleaseYears("CD").ToString());
             Assert.IsNull(settings.GetReleaseYears("Cassette"));
@@ -90,7 +90,7 @@ namespace MediaCenter.MCReporting.Tests
             CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries(null).ToList());
             CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries("Cassette").ToList(), "Releases is for formats without their own");
             CollectionAssert.AreEqual(new[] { "US" }, settings.GetReleaseCountries("Vinyl").ToList());
-            CollectionAssert.AreEqual(new[] { "Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList(), "The default stays");
+            CollectionAssert.AreEqual(new[] { "Europe", "UK & Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList(), "The default stays");
             CollectionAssert.AreEqual(new[] { "Japan" }, settings.GetReleaseCountries("Reel").ToList(), "A format from Formats has its own key");
             Assert.IsNull(settings.GetReleaseYears("Vinyl"), "- is any year");
             Assert.AreEqual("1983-1999", settings.GetReleaseYears("CD").ToString());
@@ -119,6 +119,48 @@ namespace MediaCenter.MCReporting.Tests
             Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Discogs] Years.Vinyl")));
             Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Discogs] CallsPerMinute") && e.Contains("1 to 60")));
             Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Prices] Condition")));
+        }
+
+
+        [TestMethod]
+        public void Settings_ReadThePinnedMasters()
+        {
+            var settings = Settings("[Discogs]\nMasters=Enya / Watermark: 27697; Eagles / Long Road Out Of Eden:60125 ;Neil Young / Live: Rust / Sleeps: 7; Enya / My Mix: 0\n");
+
+            Assert.IsEmpty(settings.PriceSettingErrors);
+            Assert.AreEqual(27697, settings.GetDiscogsMaster("ENYA", "watermark"));
+            Assert.AreEqual(60125, settings.GetDiscogsMaster("Eagles", "Long Road Out Of Eden (CD 2)"), "A set is pinned as one");
+            Assert.AreEqual(7, settings.GetDiscogsMaster("Neil Young", "Live: Rust / Sleeps"), "Only the last colon counts");
+            Assert.AreEqual(ReportSettings.ExcludedMaster, settings.GetDiscogsMaster("Enya", "My Mix"));
+            Assert.IsNull(settings.GetDiscogsMaster("Enya", "The Celts"));
+        }
+
+
+        [TestMethod]
+        public void Settings_ReadPinnedMasters_FromEveryLine()
+        {
+            var settings = Settings("[Discogs]\nMasters=Enya / Watermark: 1; Enya / The Celts: 2\nMaxReleases=1\nMaxReleases=2\nMasters=\n; Masters=Enya / Amarantine: 5\nmasters=Abba / Gold: 3\nMasters=Enya / Watermark: 4\n");
+
+            Assert.IsEmpty(settings.PriceSettingErrors);
+            Assert.HasCount(3, settings.DiscogsMasters);
+            Assert.AreEqual(2, settings.GetDiscogsMaster("Enya", "The Celts"));
+            Assert.AreEqual(3, settings.GetDiscogsMaster("Abba", "Gold"));
+            Assert.AreEqual(4, settings.GetDiscogsMaster("Enya", "Watermark"), "The last one counts");
+            Assert.AreEqual(2, settings.DiscogsMaxReleases, "Other keys have their last value, as before");
+        }
+
+
+        [TestMethod]
+        [DataRow("Enya / Watermark")]
+        [DataRow("Watermark: 27697")]
+        [DataRow("Enya / Watermark: m27697")]
+        [DataRow("Enya / Watermark: -1")]
+        public void Settings_ReportABadPin(string pin)
+        {
+            var settings = Settings($"[Discogs]\nMasters={pin}; Eagles / Long Road Out Of Eden: 60125\n");
+
+            Assert.Contains("[Discogs] Masters", settings.PriceSettingErrors.Single());
+            Assert.AreEqual(1, settings.DiscogsMasters.Count, "The good one is kept");
         }
 
 

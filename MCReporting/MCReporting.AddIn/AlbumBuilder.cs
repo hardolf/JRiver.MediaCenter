@@ -44,6 +44,10 @@ namespace MediaCenter.MCReporting
         /// </summary>
         public string PriceKey => string.Join(KeySeparator.ToString(), Artist, Album, Media);
 
+        /// <summary>Compares <see cref="PriceKey"/>s. The database ignores case in its IDs, so albums that differ in
+        /// nothing else are one album there, and share their prices.</summary>
+        public static readonly StringComparer KeyComparer = StringComparer.OrdinalIgnoreCase;
+
     }
 
 

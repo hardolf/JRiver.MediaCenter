@@ -82,6 +82,12 @@ namespace MediaCenter.MCReporting
         /// </summary>
         public bool DiscogsSkipCollectorsItems { get; private set; }
 
+        /// <summary>
+        /// Gets the Discogs master of each album pinned by <c>[Discogs] Masters</c>, by <c>Artist / Album</c>,
+        /// case-insensitive; see <see cref="GetDiscogsMaster"/>.
+        /// </summary>
+        public IReadOnlyDictionary<string, int> DiscogsMasters { get; private set; }
+
         /// <summary>Gets the most releases priced per album.</summary>
         public int DiscogsMaxReleases { get; private set; }
 
@@ -109,6 +115,9 @@ namespace MediaCenter.MCReporting
             "Limited Edition", "Picture Disc", "Quadraphonic", "Promo", "Test Pressing", "White Label", "Misprint", "Mispress", "Unofficial Release",
         };
 
+        /// <summary>The master ID in <c>[Discogs] Masters</c> of an album that is not to be priced.</summary>
+        public const int ExcludedMaster = 0;
+
         /// <summary>The default media names and their Discogs formats.</summary>
         public static readonly IReadOnlyDictionary<string, DiscogsFormat> DefaultDiscogsFormats = new Dictionary<string, DiscogsFormat>(StringComparer.OrdinalIgnoreCase)
         {
@@ -125,13 +134,14 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// The default countries whose releases are priced, by Discogs format, as Discogs names the countries. The
-        /// empty key is for every other format, and for albums without a Media column.
+        /// empty key is for every other format, and for albums without a Media column. To Discogs, <c>UK &amp; Europe</c>
+        /// is a country of its own, not part of <c>Europe</c>.
         /// </summary>
         public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> DefaultDiscogsReleaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
         {
-            [string.Empty] = new[] { "Denmark", "Europe", "UK" },
+            [string.Empty] = new[] { "Denmark", "Europe", "UK & Europe", "UK" },
             ["Vinyl"] = new[] { "US", "Denmark", "UK" },
-            ["CD"] = new[] { "Europe", "Denmark", "Germany" },
+            ["CD"] = new[] { "Europe", "UK & Europe", "Denmark", "Germany" },
         };
 
         /// <summary>
@@ -143,6 +153,8 @@ namespace MediaCenter.MCReporting
             ["Vinyl"] = new YearRange(1965, 1982),
             ["CD"] = new YearRange(1982, null),
         };
+
+        private const string _albumSeparator = " / ";
 
         private IReadOnlyDictionary<string, IReadOnlyList<string>> _releaseCountries;
         private IReadOnlyDictionary<string, YearRange> _releaseYears;
@@ -248,6 +260,22 @@ namespace MediaCenter.MCReporting
                 formats[item.Substring(0, pos).Trim()] = format;
             }
 
+            var masters = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in ini.GetAll("Discogs", "Masters").SelectMany(v => v.Split(';')).Select(i => i.Trim()).Where(i => i.Length > 0))
+            {
+                var pos = item.LastIndexOf(':');
+                var name = (pos < 0) ? string.Empty : item.Substring(0, pos).Trim();
+
+                if (!name.Contains(_albumSeparator) || !int.TryParse(item.Substring(pos + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var master))
+                {
+                    errors.Add($"[Discogs] Masters needs Artist / Album: Master ID entries separated by semicolons, such as \"Enya / Watermark: 27697\", not \"{item}\".");
+                    continue;
+                }
+
+                masters[name] = master;
+            }
+
             // Releases and Years apply to formats without their own Releases.<Format> and Years.<Format>
             var formatNames = new[] { string.Empty }
                 .Concat(DefaultDiscogsReleaseCountries.Keys)
@@ -324,6 +352,7 @@ namespace MediaCenter.MCReporting
                 BorrowedField = Optional("Fields", "BorrowedField"),
                 DiscogsCallsPerMinute = Number("Discogs", "CallsPerMinute", DefaultDiscogsCallsPerMinute, 1, DiscogsMaxCallsPerMinute),
                 DiscogsFormats = formats,
+                DiscogsMasters = masters,
                 _releaseCountries = releaseCountries,
                 _releaseYears = releaseYears,
                 DiscogsSkipKinds = skipKinds,
@@ -350,6 +379,24 @@ namespace MediaCenter.MCReporting
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
                 .ToList();
+
+
+        /// <summary>
+        /// Gets the Discogs master an album is pinned to. A set's discs can be pinned as one, without <c>(CD 1)</c>.
+        /// </summary>
+        /// <param name="artist">The album artist, as in Media Center.</param>
+        /// <param name="album">The album, as in Media Center.</param>
+        /// <returns>The master ID, <see cref="ExcludedMaster"/> if the album is not to be priced; <c>null</c> if it is not pinned.</returns>
+        public int? GetDiscogsMaster(string artist, string album)
+        {
+            foreach (var title in new[] { album, AlbumNames.SplitDisc(album, out _, out _) })
+            {
+                if (DiscogsMasters.TryGetValue(artist + _albumSeparator + title, out var ret))
+                    return ret;
+            }
+
+            return null;
+        }
 
 
         /// <summary>

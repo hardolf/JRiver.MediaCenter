@@ -78,6 +78,8 @@ which is public: anyone must be able to download and use it.
 - No PivotTable caches or Data Model are used, because both store data in the file.
 - **Safety net:** a `pre-commit` hook in a versioned `.githooks\` folder, enabled once with
   `git config core.hooksPath .githooks`.
+  It also rejects a VBA file reformatted as VB.NET (2026-12-15): Visual Studio takes `.bas` for Visual Basic
+  and rewrites it on an edit or a reload, unless `Pretty listing (reformatting) of code` is off.
   - It unzips the staged `.xlsm` and rejects the commit if any data table has rows, any
     `data_*` cell has a value, or any chart has cached values. The message names the sheet, the
     name or the chart that holds data.
@@ -402,7 +404,7 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   price and an issue. Without the Media column any format is searched.
 - **Countries and years per Discogs format:** `Releases.<Format>` and `Years.<Format>`, with
   `Releases` and `Years` for the formats without their own. Defaults: `Releases.Vinyl=US, Denmark,
-  UK`, `Releases.CD=Europe, Denmark, Germany`, `Releases=Denmark, Europe, UK`;
+  UK`, `Releases.CD=Europe, UK & Europe, Denmark, Germany`, `Releases=Denmark, Europe, UK & Europe, UK`;
   `Years.Vinyl=1965-1982`, `Years.CD=1982-` (to this year), any year for the others (`-`).
 - **Special releases:** `SkipCollectorsItems` (`Yes`) and `SkipKinds`, the format descriptions left
   out (`Limited Edition, Picture Disc, Quadraphonic, Promo, Test Pressing, White Label, Misprint,
@@ -526,9 +528,40 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
 - **`Price issues` table on `Master Data` (round 4, point 2a):** built in the add-in
   (`MasterData.cs`) in 1c2, a row per cause with the count in all and per media, such as
   `no match | 191 | CD 112, Vinyl 57, MC 11, Tape 11`; examples come from filtering `Issues` and
-  `Notes` on `Prices`. Until then the analysis lives in `MCReporting\Tools\PriceIssues.linq`
-  (uncommitted, round 4 point 2b; LPRun 5, reads a copy of the database), removed once the table
-  exists.
+  `Notes` on `Prices`. It replaced an uncommitted LINQPad script (round 4, point 2b).
+- **What building 1c2 settled (2026-12-15):**
+  - Discogs filters a master by the format of its *main* release, so the CD of an album that came out
+    on vinyl first is found as a release only. `Enya / Watermark` was matched to a bootleg's master
+    that way. An exact title therefore wins across the master and the release search; a hit with
+    another title is taken only if neither has it.
+  - Since earlier matches may be wrong for the same reason, `PriceMatch.Selection` carries the edition
+    of the matching rules (`DiscogsPriceFetcher.MatchRules`). Raising it makes the next run search
+    for every album again, once.
+  - A search wants every word, and `And` does not find `&`: the words for "and" (also `og`, `och`, `und`,
+    `et`) are left out of the search text and are equal in the comparison. Initials are tried joined
+    and apart: Discogs finds `B.B. King` only joined, and `C. V. Jørgensen` only apart.
+  - Name variations (12a) need no extra call per hit: Discogs shows the credited name in the search
+    result, marked `*`. If artist and title find nothing, a search of the two anywhere follows,
+    whose hits must match both.
+  - A compilation's year counts only if its tracks have one year; several are the songs' own.
+  - The discs of a set are grouped when needed, from the titles (`AlbumNames.LaterDiscs`); nothing about
+    it is stored. Every disc counts as priced, the value counts once.
+  - `Not priced` is stored as an issue starting with `not priced: `, so the database is unchanged. Its cells
+    show `n/a` (round 2, point 1c2h8b, instead of the empty cells of 5a): Excel shows a hyperlink's ScreenTip over
+    the text only, so an empty cell never showed why.
+  - The `Price issues and notes` table lists the notes too, since the next analysis needs both.
+  - Matches that may be wrong say so in `Notes` (round 2, point 2): `title differs: <Discogs' title>`, and for a
+    compilation `other year: 1972` if no release priced is within a year of the album's own. Wrong ones are
+    pinned with `[Discogs] Masters`, which also removes the note. The ID `0` excludes an album (round 2, point 8),
+    for a wrong match with no right one to pin: `n/a`, no issue, and counted as `excluded` in the closing message.
+    `Masters=` may be repeated, one album per line (round 2, point 9); any other key keeps its last value.
+  - LiteDB ignores case in its IDs, so album keys do too (`AlbumRow.KeyComparer`, round 2, point 6). Albums that
+    differ in case only stay two rows on the sheets, as a sign of a misspelled tag, but share one match and its
+    prices, and the collection value counts them once.
+  - The closing message starts with when the run started and ended, the pause duration and the total duration,
+    pauses included, in hours and minutes (round 2, point 5).
+  - To Discogs, `UK & Europe` is a country of its own, not part of `Europe`; it follows `Europe` in the
+    defaults of `Releases.CD` and `Releases` (round 2, point 3).
 - **Build order (round 4, point 1c):** 1c1 workbook and VBA (title, properties, version line,
   `Help`, `Include Prices`, filtering, empty cells, `Notes`, sample INI); 1c2 Discogs matching
   (the points above), then a new full run and the analysis again; 1c3 generic defaults, home
@@ -537,6 +570,12 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
 
 ### Later versions
 
+- **LP, EP, single and other kinds of a medium.** Raised 2026-12-15 (round 2, point 7). With the media `Vinyl`
+  alone, an album can be matched to a single of the same title. A user who tells them
+  apart in Media Center is helped today: MCReporting knows the media `LP` and `Single`, and others can be
+  added to `[Discogs] Formats`, such as `EP:Vinyl/EP`. To be decided: whether to let an album go before a
+  single when the media does not tell, and which kinds to know by default (`EP`, `Maxi-Single`,
+  `Mini-Album`, `12"`, `10"`, `CD` singles).
 - **Qualifying the owner's own copies,** such as telling a first pressing by its matrix / runout
   in the dead wax, label and sleeve, which Discogs lists per release. Raised 2026-12-13 (round 1,
   point 22); not in 1.1.0.

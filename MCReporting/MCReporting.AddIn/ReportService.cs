@@ -229,7 +229,7 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets one table of the <c>Master Data</c> sheet.
         /// </summary>
-        /// <param name="table"><c>Settings</c>, <c>Currencies</c>, <c>Sources</c>, <c>Conditions</c> or <c>Notice</c>.</param>
+        /// <param name="table"><c>Settings</c>, <c>Currencies</c>, <c>Sources</c>, <c>PriceIssues</c>, <c>Conditions</c> or <c>Notice</c>.</param>
         /// <returns>The rows, without headings; <c>null</c> if the table has none.</returns>
         /// <exception cref="ArgumentException">The table is unknown.</exception>
         public object[,] GetMasterData(string table)
@@ -249,6 +249,10 @@ namespace MediaCenter.MCReporting
 
                 case "SOURCES":
                     rows = MasterData.Sources(albums, settings);
+                    break;
+
+                case "PRICEISSUES":
+                    rows = MasterData.PriceIssues(albums);
                     break;
 
                 case "CONDITIONS":

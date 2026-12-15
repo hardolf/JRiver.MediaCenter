@@ -30,6 +30,24 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets Discogs' title, "Artist - Title".</summary>
         public string Title { get; set; }
 
+        /// <summary>Gets or sets the year; <c>null</c> if unknown.</summary>
+        public int? Year { get; set; }
+
+        /// <summary>Gets the album title alone, without the artist.</summary>
+        public string AlbumTitle
+        {
+            get
+            {
+                var text = Title ?? string.Empty;
+                var pos = text.IndexOf(TitleSeparator, StringComparison.Ordinal);
+
+                return ((pos < 0) ? text : text.Substring(pos + TitleSeparator.Length)).Trim();
+            }
+        }
+
+        /// <summary>What separates artist and title in <see cref="Title"/>.</summary>
+        public const string TitleSeparator = " - ";
+
     }
 
 
@@ -110,11 +128,17 @@ namespace MediaCenter.MCReporting
         /// <summary>The most versions read per country: one page, Discogs' largest.</summary>
         public const int MaxVersions = 100;
 
+        /// <summary>The most search results looked at: a short title such as "Hits 2" has many near misses before it.</summary>
+        public const int MaxHits = 50;
+
         private const string _remainingHeader = "X-Discogs-Ratelimit-Remaining";
+
+        private static readonly string[] _searchTypes = { "master", "release" };
 
         private static readonly HashSet<string> _oddDescriptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Promo", "Unofficial Release", "Test Pressing" };
 
-        private static readonly Regex _artistNumber = new Regex(@"\s*\(\d+\)\s*$", RegexOptions.CultureInvariant);
+        /// <summary>The number that tells namesakes apart: <c>Bob Dylan (2)</c>.</summary>
+        private static readonly Regex _artistNumber = new Regex(@"\s*\(\d+\)", RegexOptions.CultureInvariant);
 
         private readonly HttpClient _http;
         private readonly RateLimiter _limiter;
@@ -150,42 +174,105 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Searches for an album: first as a master, then as a release without a master.
+        /// Searches for an album by an artist: first as a master, then as a release.
         /// </summary>
-        /// <param name="artist">The artist, as Discogs names it (<c>Various</c> for compilations).</param>
-        /// <param name="title">The album title.</param>
+        /// <remarks>
+        /// <para>Discogs filters a master by the format of its main release, so the CD of an album that came out on
+        /// vinyl first is found as a release only. A master whose title differs is therefore taken only if no release
+        /// has the title wanted.</para>
+        /// <para>If both find nothing, the artist and title are searched for anywhere, which also finds the name a
+        /// release credits the artist by; such a hit must match both artist and title.</para>
+        /// </remarks>
+        /// <param name="artist">The artist.</param>
+        /// <param name="title">The album title, see <see cref="AlbumNames.LookupTitle"/>.</param>
         /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
         /// <param name="kind">The format description preferred, such as <c>LP</c>; <c>null</c> or empty for any.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The best hit, see <see cref="BestHit"/>, or <c>null</c> if there is none.</returns>
         public async Task<DiscogsSearchHit> SearchAsync(string artist, string title, string format, string kind, CancellationToken cancellationToken)
         {
-            var master = await SearchFirstAsync("master", artist, title, format, kind, cancellationToken).ConfigureAwait(false);
+            var wantedTitle = AlbumNames.Normalize(title);
+            var weak = (Hit: (BsonValue)null, Type: string.Empty);
 
-            if (master != null)
-                return new DiscogsSearchHit { MasterId = Int(master["id"]), Title = Text(master["title"]) };
+            // Initials together, and, only if the names have such, apart
+            var searches = new[] { true, false }
+                .Select(join => (Artist: AlbumNames.SearchText(artist, join), Title: AlbumNames.SearchText(title, join)))
+                .Distinct();
 
-            var release = await SearchFirstAsync("release", artist, title, format, kind, cancellationToken).ConfigureAwait(false);
+            foreach (var search in searches)
+            {
+                foreach (var type in _searchTypes)
+                {
+                    var hits = await SearchHitsAsync(type, new[] { ("artist", search.Artist), ("release_title", search.Title) }, format, cancellationToken).ConfigureAwait(false);
+                    var hit = BestHit(hits, artist, title, kind);
 
-            if (release is null)
-                return null;
+                    if ((hit != null) && (TitleOf(hit) == wantedTitle))
+                        return ToHit(hit, type);
 
-            // A release found this way may still belong to a master the master search missed
-            var masterId = Int(release["master_id"]);
+                    if (weak.Hit is null)
+                        weak = (hit, type);
+                }
+            }
 
-            return (masterId > 0)
-                ? new DiscogsSearchHit { MasterId = masterId, Title = Text(release["title"]) }
-                : new DiscogsSearchHit { ReleaseId = Int(release["id"]), Title = Text(release["title"]) };
+            if (weak.Hit != null)
+                return ToHit(weak.Hit, weak.Type);
+
+            var anywhere = new[] { ("query", AlbumNames.SearchText(artist) + " " + AlbumNames.SearchText(title)) };
+
+            foreach (var type in _searchTypes)
+            {
+                var hits = await SearchHitsAsync(type, anywhere, format, cancellationToken).ConfigureAwait(false);
+                var hit = BestHit(hits.Where(h => (TitleOf(h) == wantedTitle) && (ArtistOf(h) == AlbumNames.Normalize(artist))).ToList(), artist, title, kind);
+
+                if (hit != null)
+                    return ToHit(hit, type);
+            }
+
+            return null;
         }
 
 
         /// <summary>
-        /// Gets the versions of a master from one country, in one call: up to <see cref="MaxVersions"/>, the most
-        /// owned first.
+        /// Searches for a compilation, which Discogs files under the artist <c>Various</c>. With no artist to tell
+        /// albums apart, only a hit with the very same title counts.
+        /// </summary>
+        /// <param name="title">The album title, see <see cref="AlbumNames.LookupTitle"/>.</param>
+        /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
+        /// <param name="kind">The format description preferred, such as <c>LP</c>; <c>null</c> or empty for any.</param>
+        /// <param name="years">The years preferred; <c>null</c> for none.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The best hit: one from the years first, then a master before a release; <c>null</c> if there is none.</returns>
+        public async Task<DiscogsSearchHit> SearchCompilationAsync(string title, string format, string kind, YearRange years, CancellationToken cancellationToken)
+        {
+            var wantedTitle = AlbumNames.Normalize(title);
+            var byName = new[] { ("artist", "Various"), ("release_title", AlbumNames.SearchText(title)) };
+            DiscogsSearchHit other = null;
+
+            foreach (var type in _searchTypes)
+            {
+                var hits = (await SearchHitsAsync(type, byName, format, cancellationToken).ConfigureAwait(false))
+                    .Where(h => TitleOf(h) == wantedTitle)
+                    .ToList();
+                var fromYears = hits.Where(h => (years is null) || years.Contains(YearRange.ReleaseYear(Text(h["year"])))).ToList();
+
+                if (fromYears.Count > 0)
+                    return ToHit(BestHit(fromYears, "Various", title, kind), type);
+
+                if ((hits.Count > 0) && (other is null))
+                    other = ToHit(BestHit(hits, "Various", title, kind), type);
+            }
+
+            return other;
+        }
+
+
+        /// <summary>
+        /// Gets the versions of a master from one country, or from any, in one call: up to <see cref="MaxVersions"/>,
+        /// the most owned first.
         /// </summary>
         /// <param name="masterId">The master ID.</param>
         /// <param name="format">The Discogs format; <c>null</c> or empty for any.</param>
-        /// <param name="country">The country, as Discogs names it.</param>
+        /// <param name="country">The country, as Discogs names it; <c>null</c> or empty for any.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The versions; empty if there are none, or the master does not exist.</returns>
         public async Task<IReadOnlyList<DiscogsVersion>> GetVersionsAsync(int masterId, string format, string country, CancellationToken cancellationToken)
@@ -254,21 +341,51 @@ namespace MediaCenter.MCReporting
         }
 
 
-        private async Task<BsonValue> SearchFirstAsync(string type, string artist, string title, string format, string kind, CancellationToken cancellationToken)
+        private async Task<IReadOnlyList<BsonValue>> SearchHitsAsync(string type, (string Key, string Value)[] search, string format, CancellationToken cancellationToken)
         {
-            var query = Query(
-                ("type", type),
-                ("artist", artist),
-                ("release_title", title),
-                ("format", format),
-                ("per_page", "10"));
+            var query = Query(new[] { ("type", type) }
+                .Concat(search)
+                .Concat(new[] { ("format", format), ("per_page", MaxHits.ToString(CultureInfo.InvariantCulture)) })
+                .ToArray());
             var doc = await GetAsync("database/search" + query, cancellationToken).ConfigureAwait(false);
 
             if ((doc is null) || !doc.IsDocument || !doc["results"].IsArray)
-                return null;
+                return Array.Empty<BsonValue>();
 
-            return BestHit(doc["results"].AsArray.Where(r => r.IsDocument && (Int(r["id"]) > 0)).ToList(), artist, title, kind);
+            return doc["results"].AsArray.Where(r => r.IsDocument && (Int(r["id"]) > 0)).ToList();
         }
+
+
+        private static DiscogsSearchHit ToHit(BsonValue hit, string type)
+        {
+            // A release may belong to a master the master search missed
+            var masterId = Int(hit[(type == "master") ? "id" : "master_id"]);
+
+            return new DiscogsSearchHit
+            {
+                MasterId = (masterId > 0) ? masterId : (int?)null,
+                ReleaseId = (masterId > 0) ? (int?)null : Int(hit["id"]),
+                Title = Text(hit["title"]),
+                Year = YearRange.ReleaseYear(Text(hit["year"])),
+            };
+        }
+
+
+        /// <summary>
+        /// Gets the normalized artist of a search hit, whose title is <c>Artist - Title</c>. The artist is named as the
+        /// release credits it, with <c>*</c> if that is not the artist's main name, and may carry a number such as
+        /// <c>(2)</c>.
+        /// </summary>
+        private static string ArtistOf(BsonValue hit)
+        {
+            var text = Text(hit["title"]);
+            var pos = text.IndexOf(DiscogsSearchHit.TitleSeparator, StringComparison.Ordinal);
+
+            return (pos < 0) ? string.Empty : AlbumNames.Normalize(_artistNumber.Replace(text.Substring(0, pos), string.Empty));
+        }
+
+
+        private static string TitleOf(BsonValue hit) => AlbumNames.Normalize(new DiscogsSearchHit { Title = Text(hit["title"]) }.AlbumTitle);
 
 
         /// <summary>
@@ -286,19 +403,10 @@ namespace MediaCenter.MCReporting
         {
             var wanted = string.IsNullOrWhiteSpace(kind) ? null : new DiscogsFormat("Any", kind);
 
-            var wantedArtist = Normalize(artist);
-            var wantedTitle = Normalize(title);
+            var wantedArtist = AlbumNames.Normalize(artist);
+            var wantedTitle = AlbumNames.Normalize(title);
 
-            int Score(BsonValue hit)
-            {
-                // Discogs' title is "Artist - Title"; the artist may carry a number such as "(2)" to tell namesakes apart
-                var text = Text(hit["title"]);
-                var pos = text.IndexOf(" - ", StringComparison.Ordinal);
-                var hitArtist = (pos < 0) ? string.Empty : Normalize(_artistNumber.Replace(text.Substring(0, pos), string.Empty));
-                var hitTitle = Normalize((pos < 0) ? text : text.Substring(pos + 3));
-
-                return ((hitTitle == wantedTitle) ? 2 : 0) + (((hitTitle == wantedTitle) && (hitArtist == wantedArtist)) ? 1 : 0);
-            }
+            int Score(BsonValue hit) => (TitleOf(hit) != wantedTitle) ? 0 : (ArtistOf(hit) == wantedArtist) ? 2 : 1;
 
             IReadOnlyList<string> Formats(BsonValue hit) => hit["format"].IsArray ? hit["format"].AsArray.Select(Text).ToList() : (IReadOnlyList<string>)Array.Empty<string>();
 
@@ -315,18 +423,6 @@ namespace MediaCenter.MCReporting
                 .ThenBy(h => h.Index)
                 .Select(h => h.Hit)
                 .FirstOrDefault();
-        }
-
-
-        /// <summary>
-        /// Normalizes a name for comparison: lower case, letters and digits only, single spaces, no leading "the".
-        /// </summary>
-        internal static string Normalize(string name)
-        {
-            var chars = (name ?? string.Empty).ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray();
-            var ret = string.Join(" ", new string(chars).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
-
-            return ret.StartsWith("the ", StringComparison.Ordinal) ? ret.Substring(4) : ret;
         }
 
 

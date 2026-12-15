@@ -186,7 +186,7 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets one table of the <c>Master Data</c> sheet.
         /// </summary>
-        /// <param name="table"><c>Settings</c>, <c>Currencies</c>, <c>Sources</c>, <c>Conditions</c> or <c>Notice</c>.</param>
+        /// <param name="table"><c>Settings</c>, <c>Currencies</c>, <c>Sources</c>, <c>PriceIssues</c>, <c>Conditions</c> or <c>Notice</c>.</param>
         /// <returns>A 2-D array of rows (no heading row), an empty string if the table has none, or an error message.</returns>
         [ExcelFunction(Name = "MCR_GetMasterData", IsHidden = true)]
         public static object GetMasterData(string table)

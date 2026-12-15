@@ -43,6 +43,7 @@ Private Const PRICES_HEADING_SIZE As Long = 14 ' Points, of a new heading
 Private Const MASTER_FIRST_ROW As Long = 5
 Private Const PRICE_SPAN_HEADING As String = "Price Span [DKK]"
 Private Const NO_PRICE As String = "-" ' Shown, as a link to the site, where an album was found but has no price
+Private Const NOT_PRICED As String = "n/a" ' Shown where the site does not price such an album, or it is excluded
 Private Const BUTTON_WIDTH As Single = 110 ' Every button, so they line up; fits the longest caption
 Private Const BUTTON_HEIGHT As Single = 28
 Private Const CHECKBOX_WIDTH As Single = 160 ' Fits the longest caption
@@ -944,6 +945,13 @@ Private Sub FillPrices()
                     If Len(text) = 0 Then text = NO_PRICE
                     ws.Hyperlinks.Add Anchor:=cell, Address:=url, ScreenTip:=tip, TextToDisplay:=text
                 Next c
+            ElseIf Len(tip) > 0 Then
+                ' Not priced: the cells link to themselves, only for the ScreenTip that tells why. They need a text,
+                ' as Excel shows the ScreenTip over the text only.
+                For c = 0 To 1
+                    Set cell = ws.Cells(PRICES_HEADER_ROW + r, PRICES_FIXED_COLUMNS + 1 + 2 * s + c)
+                    ws.Hyperlinks.Add Anchor:=cell, Address:="", SubAddress:="'" & SHEET_PRICES & "'!" & cell.Address(False, False), ScreenTip:=tip, TextToDisplay:=NOT_PRICED
+                Next c
             End If
         Next s
     Next r
@@ -963,8 +971,8 @@ Private Sub FillPrices()
 End Sub
 
 
-' The Master Data sheet: the price settings in effect, the price sources, the currencies, the condition
-' scale and the notices, each from the add-in. Laid out anew on every fill; never printed.
+' The Master Data sheet: the price settings in effect, the price sources, the price issues and notes, the
+' currencies, the condition scale and the notices, each from the add-in. Laid out anew on every fill; never printed.
 Private Sub FillMasterData()
     Dim ws As Worksheet, r As Long
 
@@ -972,6 +980,7 @@ Private Sub FillMasterData()
     r = MASTER_FIRST_ROW
     r = WriteMasterTable(ws, r, "Price settings, from MCReporting.ini", Array("Setting", "Value"), "Settings")
     r = WriteMasterTable(ws, r, "Price sources", Array("Site", "Address", "Currency", "Condition", "Calls per minute", "Releases per album", "Albums priced", "Not found", "Last fetch"), "Sources")
+    r = WriteMasterTable(ws, r, "Price issues and notes (the albums: filter Issues or Notes on Prices)", Array("Cause", "Site", "Type", "Albums", "Albums per media"), "PriceIssues")
     r = WriteMasterTable(ws, r, "Currencies", Array("Code", "Name", "DKK per unit", "Rate date", "Source"), "Currencies")
     r = WriteMasterTable(ws, r, "Condition scale (the Tradera conditions are an estimate)", Array("Code", "Discogs", "Tradera", "Used"), "Conditions")
     r = WriteMasterTable(ws, r, "Notices", Empty, "Notice")

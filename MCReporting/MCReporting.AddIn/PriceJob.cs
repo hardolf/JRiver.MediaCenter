@@ -77,7 +77,8 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the albums in all.</summary>
         public int Total { get; set; }
 
-        /// <summary>Gets or sets the message when the job has ended: a summary, or the error; empty while it runs.</summary>
+        /// <summary>Gets or sets the message when the job has ended: when it started and ended, how long it was paused and took, and a
+        /// summary or the error; empty while it runs.</summary>
         public string Message { get; set; } = string.Empty;
 
         /// <summary>Gets the share done, from 0 to 1.</summary>
@@ -104,6 +105,8 @@ namespace MediaCenter.MCReporting
     /// <remarks>
     /// <para>Albums never looked up go first, then the ones checked longest ago, so a stopped run is continued by the
     /// next one. Each album's result is saved at once, so nothing done is lost.</para>
+    /// <para>The discs of a set are one album to the site: the first is priced, and the others count as it does.
+    /// Matches and prices of albums that no longer exist are deleted.</para>
     /// <para>Pause and stop take effect between two albums; a stop also cancels the calls in progress, and that
     /// album is left as it was.</para>
     /// </remarks>
@@ -122,6 +125,8 @@ namespace MediaCenter.MCReporting
 
         private TaskCompletionSource<bool> _resume;
         private PriceJobProgress _progress;
+        private DateTime _startedUtc;
+        private TimeSpan _paused;
 
 
         /// <summary>
@@ -160,6 +165,7 @@ namespace MediaCenter.MCReporting
             }
         }
 
+
         /// <summary>Gets whether the job has not ended: not started yet, running or paused.</summary>
         public bool IsActive
         {
@@ -180,7 +186,10 @@ namespace MediaCenter.MCReporting
         {
             var token = _stop.Token;
             var notes = new List<string>();
-            int priced = 0, notFound = 0, unpriced = 0;
+            var counts = new Counts();
+            var done = 0;
+
+            _startedUtc = _utcNow();
 
             try
             {
@@ -191,41 +200,44 @@ namespace MediaCenter.MCReporting
 
                 await UpdateRatesAsync(notes, token).ConfigureAwait(false);
 
+                var laterDiscs = AlbumNames.LaterDiscs(_albums);
+                var sets = _albums
+                    .GroupBy(a => (laterDiscs.TryGetValue(a.PriceKey, out var first) ? first : a).PriceKey, AlbumRow.KeyComparer)
+                    .Select(g => (Album: g.First(a => AlbumRow.KeyComparer.Equals(a.PriceKey, g.Key)), Count: g.Count()))
+                    .ToList();
+
+                _db.DeleteOtherPriceResults(_pricer.Site, sets.Select(s => s.Album.PriceKey));
+
                 var known = _db.LoadPriceMatches(_pricer.Site);
-                var order = _albums
-                    .Select((a, i) => (Album: a, Index: i, Known: known.TryGetValue(a.PriceKey, out var m) ? m : null))
+                var order = sets
+                    .Select((s, i) => (s.Album, s.Count, Index: i, Known: known.TryGetValue(s.Album.PriceKey, out var m) ? m : null))
                     .OrderBy(a => a.Known is null ? 0 : 1)
                     .ThenBy(a => a.Known?.CheckedUtc ?? DateTime.MinValue)
                     .ThenBy(a => a.Index)
                     .ToList();
 
-                for (var i = 0; i < order.Count; i++)
+                foreach (var item in order)
                 {
-                    await WaitWhilePausedAsync(i, token).ConfigureAwait(false);
+                    await WaitWhilePausedAsync(done, token).ConfigureAwait(false);
 
-                    var result = await _pricer.FetchAsync(order[i].Album, order[i].Known, token).ConfigureAwait(false);
+                    var result = await _pricer.FetchAsync(item.Album, item.Known, token).ConfigureAwait(false);
 
                     _db.SavePriceResult(result);
-
-                    if (result.Quotes.Count > 0)
-                        priced++;
-                    else if (result.Match.Issue == "no match")
-                        notFound++;
-                    else
-                        unpriced++;
+                    counts.Add(result, item.Count);
+                    done += item.Count;
 
                     // A pause asked for during this album is reported by the wait before the next one
                     if (!IsPauseRequested)
-                        Report(PriceJobState.Running, i + 1);
+                        Report(PriceJobState.Running, done);
                     else
-                        SetDone(i + 1);
+                        SetDone(done);
                 }
 
-                return End(PriceJobState.Finished, Summary(priced, notFound, unpriced, notes));
+                return End(PriceJobState.Finished, Summary(counts, notes));
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                return End(PriceJobState.Stopped, Summary(priced, notFound, unpriced, notes) + " Stopped; the next Get Prices continues.");
+                return End(PriceJobState.Stopped, Summary(counts, notes) + " Stopped; the next Get Prices continues.");
             }
             catch (Exception ex)
             {
@@ -312,22 +324,78 @@ namespace MediaCenter.MCReporting
             if (resume is null)
                 return;
 
+            var pausedUtc = _utcNow();
+
             Report(PriceJobState.Paused, done);
 
-            using (token.Register(() => resume.TrySetCanceled()))
-                await resume.Task.ConfigureAwait(false);
+            try
+            {
+                using (token.Register(() => resume.TrySetCanceled()))
+                    await resume.Task.ConfigureAwait(false);
+            }
+            finally
+            {
+                // Also when stopped while paused
+                _paused += _utcNow() - pausedUtc;
+            }
 
             token.ThrowIfCancellationRequested();
             Report(PriceJobState.Running, done);
         }
 
 
-        private string Summary(int priced, int notFound, int unpriced, IEnumerable<string> notes)
+        private string Summary(Counts counts, IEnumerable<string> notes)
         {
-            var ret = string.Format(CultureInfo.CurrentCulture, "{0}: {1:N0} of {2:N0} albums priced, {3:N0} not found, {4:N0} without a price.",
-                _pricer.Site, priced, _albums.Count, notFound, unpriced);
+            var ret = string.Format(CultureInfo.CurrentCulture, "{0}: {1:N0} of {2:N0} albums priced, {3:N0} not found, {4:N0} without a price",
+                _pricer.Site, counts.Priced, _albums.Count, counts.NotFound, counts.Unpriced);
 
-            return string.Join(" ", new[] { ret }.Concat(notes));
+            if (counts.NotPriced > 0)
+                ret += string.Format(CultureInfo.CurrentCulture, ", {0:N0} not priced (media without a {1} format)", counts.NotPriced, _pricer.Site);
+
+            if (counts.Excluded > 0)
+                ret += string.Format(CultureInfo.CurrentCulture, ", {0:N0} excluded", counts.Excluded);
+
+            return string.Join(" ", new[] { ret + "." }.Concat(notes));
+        }
+
+
+        /// <summary>
+        /// How the albums done came out.
+        /// </summary>
+        private sealed class Counts
+        {
+
+            /// <summary>Gets the albums with a price.</summary>
+            public int Priced { get; private set; }
+
+            /// <summary>Gets the albums not found on the site.</summary>
+            public int NotFound { get; private set; }
+
+            /// <summary>Gets the albums the site does not price, such as downloads.</summary>
+            public int NotPriced { get; private set; }
+
+            /// <summary>Gets the albums the user has excluded.</summary>
+            public int Excluded { get; private set; }
+
+            /// <summary>Gets the other albums without a price.</summary>
+            public int Unpriced { get; private set; }
+
+
+            /// <summary>Counts a result for an album, or for every disc of a set.</summary>
+            public void Add(AlbumPriceResult result, int albums)
+            {
+                if (result.Quotes.Count > 0)
+                    Priced += albums;
+                else if (result.Match.Issue == "no match")
+                    NotFound += albums;
+                else if (result.Match.Issue == PriceMatch.Excluded)
+                    Excluded += albums;
+                else if (PriceMatch.IsNotPriced(result.Match.Issue))
+                    NotPriced += albums;
+                else
+                    Unpriced += albums;
+            }
+
         }
 
 
@@ -357,6 +425,8 @@ namespace MediaCenter.MCReporting
         {
             PriceJobProgress copy;
 
+            message = Times(_startedUtc, _utcNow(), _paused) + "\n\n" + message;
+
             lock (_lock)
             {
                 _progress.State = state;
@@ -368,6 +438,20 @@ namespace MediaCenter.MCReporting
             _report(copy);
 
             return copy;
+        }
+
+
+        /// <summary>
+        /// Gets the lines telling when the job started and ended, in local time, and how long it was paused,
+        /// and how long it took, pauses included. In whole minutes, the total being the difference between the two times shown.
+        /// </summary>
+        internal static string Times(DateTime startedUtc, DateTime endedUtc, TimeSpan paused)
+        {
+            var total = endedUtc.Ticks / TimeSpan.TicksPerMinute - startedUtc.Ticks / TimeSpan.TicksPerMinute;
+            var pause = paused.Ticks / TimeSpan.TicksPerMinute;
+
+            return string.Format(CultureInfo.CurrentCulture, "Started: {0:d} {0:HH:mm}\nEnded: {1:d} {1:HH:mm}\nPause duration: {2}:{3:00}\nTotal duration: {4}:{5:00}",
+                startedUtc.ToLocalTime(), endedUtc.ToLocalTime(), pause / 60, pause % 60, total / 60, total % 60);
         }
 
 

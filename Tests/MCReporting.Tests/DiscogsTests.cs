@@ -207,14 +207,107 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        [DataRow("The Beatles", "beatles")]
-        [DataRow("  AC/DC ", "ac dc")]
-        [DataRow("Sgt. Pepper's Lonely Hearts Club Band", "sgt pepper s lonely hearts club band")]
-        public void Normalize_KeepsLettersAndDigits_WithoutLeadingThe(string name, string expected)
+        public async Task Client_Search_PrefersAReleaseWithTheTitle_OverAMasterWithout()
         {
-            Assert.AreEqual(expected, DiscogsClient.Normalize(name));
+            // As Discogs answered on 2026-12-15: the album's master is filed as vinyl, so a CD search finds only a bootleg's
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 1652948, \"title\": \"Enya - (2 In 1) Watermark / The Celts\"}]}")
+                .On("type=release", "{\"results\": [{\"id\": 324316, \"master_id\": 27697, \"title\": \"Enya - Watermark\"}]}");
+
+            using (var client = Client(handler))
+                Assert.AreEqual(27697, (await client.SearchAsync("Enya", "Watermark", "CD", null, CancellationToken.None)).MasterId);
         }
 
+
+        [TestMethod]
+        public async Task Client_Search_TakesAMasterWithAnotherTitle_WhenNoReleaseHasIt()
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 5, \"title\": \"X - Y And More\"}]}")
+                .On("type=release", "{\"results\": [{\"id\": 6, \"master_id\": 7, \"title\": \"X - Y Again\"}]}");
+
+            using (var client = Client(handler))
+                Assert.AreEqual(5, (await client.SearchAsync("X", "Y", "CD", null, CancellationToken.None)).MasterId);
+
+            Assert.HasCount(2, handler.Requests);
+        }
+
+
+        [TestMethod]
+        public async Task Client_Search_FindsTheNameAReleaseCreditsTheArtistBy_Anywhere()
+        {
+            // As Discogs answered on 2026-12-15: the artist is filed as Bill Haley And His Comets; * marks another credit
+            var handler = new FakeHttpHandler()
+                .On("query=", "{\"results\": ["
+                    + "{\"id\": 605746, \"title\": \"Bill Haley And His Comets - Rockin'\", \"community\": {\"have\": 99000}},"
+                    + "{\"id\": 287041, \"title\": \"Bill Haley And The Comets* - Rockin'\", \"community\": {\"have\": 15530}}]}")
+                .On("artist=", "{\"results\": []}");
+
+            using (var client = Client(handler))
+                Assert.AreEqual(287041, (await client.SearchAsync("Bill Haley & The Comets", "Rockin'", "Vinyl", null, CancellationToken.None)).MasterId);
+
+            Assert.Contains("query=Bill Haley The Comets Rockin'", handler.Paths.Last());
+        }
+
+
+        [TestMethod]
+        [DataRow("B. B. King", "artist=B.B. King", 2)]
+        [DataRow("C. V. Jørgensen", "artist=C. V. Jørgensen", 4)]
+        public async Task Client_Search_TriesInitialsTogetherAndApart(string artist, string spelling, int calls)
+        {
+            // As Discogs answered on 2026-12-15: it has the one artist without the space, the other with it
+            var handler = new FakeHttpHandler()
+                .On("type=release&" + spelling, $"{{\"results\": [{{\"id\": 8, \"master_id\": 9, \"title\": \"{artist} - Live\"}}]}}")
+                .On("type=master&" + spelling, "{\"results\": []}")
+                .On("database/search", "{\"results\": []}");
+
+            using (var client = Client(handler))
+                Assert.AreEqual(9, (await client.SearchAsync(artist, "Live", "CD", null, CancellationToken.None)).MasterId);
+
+            Assert.HasCount(calls, handler.Requests);
+        }
+
+
+        [TestMethod]
+        public async Task Client_Search_Anywhere_NeedsBothArtistAndTitle()
+        {
+            var handler = new FakeHttpHandler()
+                .On("query=", "{\"results\": [{\"id\": 1, \"title\": \"Other - Y\"}, {\"id\": 2, \"title\": \"X - Y Live\"}]}")
+                .On("artist=", "{\"results\": []}");
+
+            using (var client = Client(handler))
+                Assert.IsNull(await client.SearchAsync("X", "Y", "CD", null, CancellationToken.None));
+        }
+
+
+        [TestMethod]
+        public async Task Client_SearchCompilation_NeedsTheVeryTitle()
+        {
+            var handler = new FakeHttpHandler().On("database/search", "{\"results\": [{\"id\": 848770, \"master_id\": 848770, \"title\": \"Various - Now Dance 3\"}]}");
+
+            using (var client = Client(handler))
+                Assert.IsNull(await client.SearchCompilationAsync("Now 3", "Vinyl", null, null, CancellationToken.None));
+
+            Assert.Contains("artist=Various", handler.Paths[0]);
+        }
+
+
+        [TestMethod]
+        public async Task Client_SearchCompilation_PrefersTheAlbumsYears()
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 1, \"title\": \"Various - Irish Moments\", \"year\": \"2010\"}]}")
+                .On("type=release", "{\"results\": ["
+                    + "{\"id\": 26067112, \"master_id\": 0, \"title\": \"Various - Irish Moments\", \"year\": \"2003\", \"community\": {\"have\": 900}},"
+                    + "{\"id\": 10694229, \"master_id\": 0, \"title\": \"Various - Irish Moments\", \"year\": \"1999\", \"community\": {\"have\": 21}}]}");
+
+            using (var client = Client(handler))
+            {
+                Assert.AreEqual(10694229, (await client.SearchCompilationAsync("Irish Moments", "CD", null, new YearRange(1998, 2000), CancellationToken.None)).ReleaseId);
+                Assert.AreEqual(1, (await client.SearchCompilationAsync("Irish Moments", "CD", null, new YearRange(1970, 1972), CancellationToken.None)).MasterId, "None from the years");
+                Assert.AreEqual(1, (await client.SearchCompilationAsync("Irish Moments", "CD", null, null, CancellationToken.None)).MasterId, "No year known");
+            }
+        }
 
         [TestMethod]
         public async Task Client_Search_FallsBackToARelease_AndPrefersItsMaster()
@@ -389,8 +482,8 @@ namespace MediaCenter.MCReporting.Tests
             using (var client = Client(handler))
                 await client.SearchAsync("X", "Y", null, null, CancellationToken.None);
 
-            // The master search left 1 call, so the release search waited for the back-off
-            CollectionAssert.AreEqual(new[] { RateLimiter.LowRemainingPause }, _waits);
+            // Each search left 1 call, so each of the three after the first waited for the back-off
+            CollectionAssert.AreEqual(Enumerable.Repeat(RateLimiter.LowRemainingPause, 3).ToList(), _waits);
         }
 
 
@@ -432,7 +525,7 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual("Vinyl", match.Format);
             Assert.AreEqual("https://www.discogs.com/shop/list?master=10362&formatName=Vinyl", match.Url);
             CollectionAssert.AreEqual(new[] { 11, 21, 12 }, match.ReleaseIds, "Denmark has none, so US and UK make up for it");
-            Assert.AreEqual("US,Denmark,UK|1965-1982|3|collectors," + string.Join(",", ReportSettings.DefaultDiscogsSkipKinds), match.Selection);
+            Assert.AreEqual("US,Denmark,UK|1965-1982|3|collectors," + string.Join(",", ReportSettings.DefaultDiscogsSkipKinds) + "|" + DiscogsPriceFetcher.MatchRules, match.Selection);
             Assert.AreEqual(string.Empty, match.Issue ?? string.Empty);
             Assert.AreEqual(string.Empty, match.Note);
 
@@ -465,7 +558,7 @@ namespace MediaCenter.MCReporting.Tests
         public async Task Fetcher_PicksAgain_WithoutSearching_WhenTheSettingsChanged()
         {
             var handler = DarkSideHandler();
-            var known = new PriceMatch { MasterId = 10362, Format = "Vinyl", Selection = "Denmark,Europe,UK||3", ReleaseIds = new List<int> { 99 }, Url = "u" };
+            var known = new PriceMatch { MasterId = 10362, Format = "Vinyl", Selection = "Denmark,Europe,UK||3||" + DiscogsPriceFetcher.MatchRules, ReleaseIds = new List<int> { 99 }, Url = "u" };
             AlbumPriceResult result;
 
             using (var client = Client(handler))
@@ -474,7 +567,173 @@ namespace MediaCenter.MCReporting.Tests
             Assert.IsFalse(handler.Paths.Any(p => p.Contains("database/search")));
             CollectionAssert.AreEqual(new[] { 11, 21, 12 }, result.Match.ReleaseIds);
             Assert.AreEqual(DiscogsPriceFetcher.CreateSelection(Settings(), "Vinyl"), result.Match.Selection);
-            Assert.AreEqual("u", result.Match.Url);
+            Assert.AreEqual("https://www.discogs.com/shop/list?master=10362&formatName=Vinyl", result.Match.Url);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_SearchesAgain_WhenTheAlbumWasMatchedByOlderRules()
+        {
+            var handler = DarkSideHandler();
+            var known = new PriceMatch { MasterId = 1, Format = "Vinyl", Selection = "US,Denmark,UK|1965-1982|3|collectors", ReleaseIds = new List<int> { 99 } };
+            AlbumPriceResult result;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), known, CancellationToken.None);
+
+            Assert.AreEqual(10362, result.Match.MasterId);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_UsesAPinnedMaster_WithoutSearching()
+        {
+            var handler = DarkSideHandler();
+            var settings = Settings("[Discogs]\nMasters=Other / Album: 5; pink floyd / the dark side of the moon: 10362\n");
+            AlbumPriceResult first, second;
+
+            using (var client = Client(handler))
+            {
+                var fetcher = new DiscogsPriceFetcher(client, settings, true);
+
+                first = await fetcher.FetchAsync(Album(), new PriceMatch { MasterId = 1, Format = "Vinyl", Selection = DiscogsPriceFetcher.CreateSelection(settings, "Vinyl"), ReleaseIds = new List<int> { 99 } }, CancellationToken.None);
+
+                var calls = handler.Requests.Count;
+
+                second = await fetcher.FetchAsync(Album(), first.Match, CancellationToken.None);
+
+                Assert.HasCount(calls + first.Match.ReleaseIds.Count, handler.Requests, "The second time only the prices are fetched");
+            }
+
+            Assert.IsFalse(handler.Paths.Any(p => p.Contains("database/search")));
+            Assert.AreEqual(10362, first.Match.MasterId);
+            CollectionAssert.AreEqual(new[] { 11, 21, 12 }, first.Match.ReleaseIds);
+            CollectionAssert.AreEqual(first.Match.ReleaseIds, second.Match.ReleaseIds);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_SearchesAgain_WhenThePinIsRemoved()
+        {
+            var handler = DarkSideHandler();
+            var known = new PriceMatch { MasterId = 1, Format = "Vinyl", Selection = DiscogsPriceFetcher.CreateSelection(Settings(), "Vinyl") + "|pinned", ReleaseIds = new List<int> { 99 } };
+            AlbumPriceResult result;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), known, CancellationToken.None);
+
+            Assert.AreEqual(10362, result.Match.MasterId);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_SearchesWithoutDiscAndEdition()
+        {
+            var handler = DarkSideHandler();
+
+            using (var client = Client(handler))
+                await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(album: "The Dark Side Of The Moon (Deluxe Edition) (LP 1)"), null, CancellationToken.None);
+
+            Assert.Contains("release_title=The Dark Side Of The Moon&", handler.Paths[0]);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_MatchesACompilationOnItsTitle_AndPrefersItsYears()
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 50, \"title\": \"Various - Hits 2\", \"year\": \"1972\"}]}")
+                .On("country=US", "{\"versions\": ["
+                    + "{\"id\": 1, \"released\": \"1980\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 900}}},"
+                    + "{\"id\": 2, \"released\": \"1973\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 10}}}]}")
+                .On("versions", "{\"versions\": []}")
+                .On("price_suggestions/", _suggestions);
+            var album = Album("(Multiple Artists)", "Hits 2");
+            AlbumPriceResult result;
+
+            album.Year = "1972";
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(album, null, CancellationToken.None);
+
+            CollectionAssert.AreEqual(new[] { 2 }, result.Match.ReleaseIds);
+            Assert.AreEqual("compilation, matched on title", result.Match.Note);
+            Assert.EndsWith("|1971-1973", result.Match.Selection);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_NotesATitleThatDiffers_AndKeepsTheNote_WhenItPicksAgain()
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 10362, \"title\": \"Pink Floyd - Dark Side; Live\"}]}")
+                .On("type=release", "{\"results\": []}")
+                .On("versions", "{\"versions\": [{\"id\": 11, \"released\": \"1973\"}]}")
+                .On("price_suggestions/", _suggestions);
+            AlbumPriceResult found, pickedAgain, pinned;
+
+            using (var client = Client(handler))
+            {
+                found = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), null, CancellationToken.None);
+                pickedAgain = await new DiscogsPriceFetcher(client, Settings("[Discogs]\nMaxReleases=1\n"), true).FetchAsync(Album(), found.Match, CancellationToken.None);
+                pinned = await new DiscogsPriceFetcher(client, Settings("[Discogs]\nMasters=Pink Floyd / The Dark Side Of The Moon: 10362\n"), true).FetchAsync(Album(), found.Match, CancellationToken.None);
+            }
+
+            Assert.AreEqual("title differs: Dark Side, Live", found.Match.Note);
+            Assert.AreEqual(found.Match.Note, pickedAgain.Match.Note);
+            Assert.AreEqual(string.Empty, pinned.Match.Note, "The user has confirmed it");
+        }
+
+
+        [TestMethod]
+        [DataRow("{\"id\": 5, \"master_id\": 0, \"title\": \"Various - Hits 2\", \"year\": \"1972\"}", "1985", "; other year: 1972")]
+        [DataRow("{\"id\": 5, \"master_id\": 0, \"title\": \"Various - Hits 2\", \"year\": \"1984\"}", "1985", "")]
+        [DataRow("{\"id\": 5, \"master_id\": 0, \"title\": \"Various - Hits 2\"}", "1985", "")]
+        [DataRow("{\"id\": 5, \"master_id\": 0, \"title\": \"Various - Hits 2\", \"year\": \"1972\"}", "", "")]
+        [DataRow("{\"id\": 5, \"master_id\": 50, \"title\": \"Various - Hits 2\", \"year\": \"1972\"}", "1985", "; other year: 1970-1972")]
+        public async Task Fetcher_NotesACompilationFromAnotherYear(string release, string year, string note)
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": []}")
+                .On("type=release", "{\"results\": [" + release + "]}")
+                .On("versions", "{\"versions\": [{\"id\": 1, \"released\": \"1972\"}, {\"id\": 2, \"released\": \"1970\"}]}")
+                .On("price_suggestions/", _suggestions);
+            var album = Album("(Multiple Artists)", "Hits 2");
+            AlbumPriceResult result;
+
+            album.Year = year;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(album, null, CancellationToken.None);
+
+            Assert.AreEqual("compilation, matched on title" + note, result.Match.Note);
+        }
+
+
+        [TestMethod]
+        [DataRow("1972", 1971, 1973)]
+        [DataRow("1955-1972", null, null)]
+        [DataRow("", null, null)]
+        public void YearsAround_NeedsOneYear(string year, int? from, int? to)
+        {
+            var years = DiscogsPriceFetcher.YearsAround(year);
+
+            Assert.AreEqual(from, years?.From);
+            Assert.AreEqual(to, years?.To);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_DoesNotSearchForAnUnknownAlbum()
+        {
+            var handler = DarkSideHandler();
+            AlbumPriceResult result;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(album: "Unknown Album"), null, CancellationToken.None);
+
+            Assert.AreEqual("album title unknown", result.Match.Issue);
+            Assert.IsEmpty(handler.Requests);
         }
 
 
@@ -546,9 +805,30 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        [DataRow("Internet", "no Discogs format for media \"Internet\"")]
+        public async Task Fetcher_DoesNotPriceAnExcludedAlbum_AndSearchesAgain_WhenItNoLongerIs()
+        {
+            var handler = DarkSideHandler();
+            AlbumPriceResult excluded, again;
+
+            using (var client = Client(handler))
+            {
+                excluded = await new DiscogsPriceFetcher(client, Settings("[Discogs]\nMasters=Pink Floyd / The Dark Side Of The Moon: 0\n"), true).FetchAsync(Album(), null, CancellationToken.None);
+
+                Assert.IsEmpty(handler.Requests);
+
+                again = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), excluded.Match, CancellationToken.None);
+            }
+
+            Assert.AreEqual("not priced: excluded in MCReporting.ini", excluded.Match.Issue);
+            Assert.IsEmpty(excluded.Quotes);
+            Assert.AreEqual(10362, again.Match.MasterId);
+        }
+
+
+        [TestMethod]
+        [DataRow("Internet", "not priced: media \"Internet\" has no Discogs format")]
         [DataRow("CD + Vinyl", "more than one media")]
-        [DataRow("(none)", "no Discogs format for media \"(none)\"")]
+        [DataRow("(none)", "not priced: media \"(none)\" has no Discogs format")]
         public async Task Fetcher_SkipsMediaItCannotPrice_WithoutCallingDiscogs(string media, string issue)
         {
             var handler = DarkSideHandler();
@@ -591,7 +871,7 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
-        public async Task Fetcher_ReportsNoReleaseFromTheCountries_ButKeepsTheLink()
+        public async Task Fetcher_ReportsNoReleaseInTheFormat_ButKeepsTheLink()
         {
             var handler = new FakeHttpHandler()
                 .On("type=master", "{\"results\": [{\"id\": 10362}]}")
@@ -601,9 +881,31 @@ namespace MediaCenter.MCReporting.Tests
             using (var client = Client(handler))
                 result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), null, CancellationToken.None);
 
-            Assert.AreEqual("no US/Denmark/UK release", result.Match.Issue);
+            Assert.AreEqual("no Vinyl release", result.Match.Issue);
             Assert.AreEqual(10362, result.Match.MasterId);
             Assert.StartsWith("https://www.discogs.com/shop/list?master=10362", result.Match.Url);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_UsesReleasesFromAnyCountry_WhenTheChosenHaveNone_AndSaysSo()
+        {
+            // The fake takes the first rule that matches, so the last answers the call without a country
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 46491, \"title\": \"Pink Floyd - The Dark Side Of The Moon\"}]}")
+                .On("country=", "{\"versions\": []}")
+                .On("versions", "{\"versions\": ["
+                    + "{\"id\": 1, \"country\": \"Canada\", \"released\": \"1975\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 5}}},"
+                    + "{\"id\": 2, \"country\": \"Japan\", \"released\": \"1990\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 50}}}]}")
+                .On("price_suggestions/", _suggestions);
+            AlbumPriceResult result;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, Settings(), true).FetchAsync(Album(), null, CancellationToken.None);
+
+            CollectionAssert.AreEqual(new[] { 1 }, result.Match.ReleaseIds, "The years still apply");
+            Assert.AreEqual("no US/Denmark/UK release, used others", result.Match.Note);
+            Assert.HasCount(1, result.Quotes);
         }
 
 
@@ -790,16 +1092,6 @@ namespace MediaCenter.MCReporting.Tests
             CollectionAssert.AreEqual(new[] { 21, 22, 23 }, DiscogsPriceFetcher.PickReleases(new[] { V(), V(), V(21, 22, 23) }, 3).ToList());
             CollectionAssert.AreEqual(new[] { 1, 2 }, DiscogsPriceFetcher.PickReleases(new[] { V(1), V(1, 2) }, 3).ToList(), "No repeats");
             Assert.IsEmpty(DiscogsPriceFetcher.PickReleases(new[] { V(), V() }, 3));
-        }
-
-
-        [TestMethod]
-        [DataRow("Various Artists", "Various")]
-        [DataRow("various artists", "Various")]
-        [DataRow(" Bob Dylan ", "Bob Dylan")]
-        public void DiscogsArtist_NamesCompilationsAsDiscogsDoes(string artist, string expected)
-        {
-            Assert.AreEqual(expected, DiscogsPriceFetcher.DiscogsArtist(artist));
         }
 
 

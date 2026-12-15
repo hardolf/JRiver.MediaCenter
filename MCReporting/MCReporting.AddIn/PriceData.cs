@@ -55,7 +55,10 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the address of the album on the site, opened from a price cell; empty if none.</summary>
         public string Url { get; set; }
 
-        /// <summary>Gets or sets why the album has no price, such as <c>no match</c>; empty if it has one.</summary>
+        /// <summary>
+        /// Gets or sets why the album has no price, such as <c>no match</c>; empty if it has one. An album that the site
+        /// has no prices for by its nature starts with <see cref="NotPricedPrefix"/>; that is no issue to the user.
+        /// </summary>
         public string Issue { get; set; }
 
         /// <summary>Gets or sets when the album was last looked up or priced, UTC.</summary>
@@ -69,6 +72,21 @@ namespace MediaCenter.MCReporting
         /// <param name="albumKey">The album key.</param>
         /// <returns>The ID.</returns>
         public static string CreateId(string site, string albumKey) => site + AlbumRow.KeySeparator + albumKey;
+
+
+        /// <summary>The start of <see cref="Issue"/> for an album the site does not price by its nature, such as a download.</summary>
+        public const string NotPricedPrefix = "not priced: ";
+
+        /// <summary>The <see cref="Issue"/> of an album the user has excluded in the settings.</summary>
+        public const string Excluded = NotPricedPrefix + "excluded in MCReporting.ini";
+
+
+        /// <summary>
+        /// Tells whether an issue says that the site does not price such an album, so nothing is wrong with it.
+        /// </summary>
+        /// <param name="issue">The issue.</param>
+        /// <returns><c>true</c> if it does.</returns>
+        public static bool IsNotPriced(string issue) => (issue ?? string.Empty).StartsWith(NotPricedPrefix, StringComparison.Ordinal);
 
     }
 

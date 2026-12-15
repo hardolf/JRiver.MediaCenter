@@ -132,7 +132,7 @@ namespace MediaCenter.MCReporting
             using (var db = Open())
                 return db.GetCollection<PriceMatch>(_priceMatchesCollection)
                     .Find(m => m.Site == site)
-                    .ToDictionary(m => m.AlbumKey, StringComparer.Ordinal);
+                    .ToDictionary(m => m.AlbumKey, AlbumRow.KeyComparer);
         }
 
 
@@ -192,6 +192,44 @@ namespace MediaCenter.MCReporting
 
             using (var db = Open())
                 return db.GetCollection<PriceQuote>(_priceQuotesCollection).DeleteMany(q => q.FetchedUtc < olderThanUtc);
+        }
+
+
+        /// <summary>
+        /// Deletes the matches and prices on one site of every album not kept, in one transaction.
+        /// </summary>
+        /// <param name="site">The site.</param>
+        /// <param name="albumKeys">The keys of the albums to keep, see <see cref="AlbumRow.PriceKey"/>.</param>
+        /// <returns>The number of matches deleted.</returns>
+        /// <exception cref="ArgumentNullException">albumKeys</exception>
+        public int DeleteOtherPriceResults(string site, IEnumerable<string> albumKeys)
+        {
+            if (albumKeys is null) throw new ArgumentNullException(nameof(albumKeys));
+
+            if (!Exists)
+                return 0;
+
+            var keep = new HashSet<string>(albumKeys, AlbumRow.KeyComparer);
+
+            using (var db = Open())
+            {
+                var matches = db.GetCollection<PriceMatch>(_priceMatchesCollection);
+                var quotes = db.GetCollection<PriceQuote>(_priceQuotesCollection);
+                var staleMatches = matches.Find(m => m.Site == site).Where(m => !keep.Contains(m.AlbumKey)).Select(m => m.Id).ToList();
+                var staleQuotes = quotes.Find(q => q.Site == site).Where(q => !keep.Contains(q.AlbumKey)).Select(q => q.Id).ToList();
+
+                db.BeginTrans();
+
+                foreach (var id in staleMatches)
+                    matches.Delete(id);
+
+                foreach (var id in staleQuotes)
+                    quotes.Delete(id);
+
+                db.Commit();
+
+                return staleMatches.Count;
+            }
         }
 
 

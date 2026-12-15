@@ -52,10 +52,22 @@ namespace MediaCenter.MCReporting
             ret.Add(Row("[Discogs] SkipCollectorsItems", settings.DiscogsSkipCollectorsItems ? "Yes" : "No"));
             ret.Add(Row("[Discogs] SkipKinds", (settings.DiscogsSkipKinds.Count == 0) ? "-" : string.Join(", ", settings.DiscogsSkipKinds)));
             ret.Add(Row("[Discogs] MaxReleases", settings.DiscogsMaxReleases));
+            ret.Add(Row("[Discogs] Masters", PinnedText(settings.DiscogsMasters.Values.ToList())));
             ret.Add(Row("[Prices] Condition", settings.PriceCondition.Code));
             ret.Add(Row("[Prices] PriceMaxAgeHours", settings.PriceMaxAgeHours.HasValue ? (object)settings.PriceMaxAgeHours.Value : "prices kept"));
 
             return ret;
+        }
+
+
+        /// <summary>Gets how many albums are pinned, and excluded if any, such as <c>9 pinned, 1 excluded</c>.</summary>
+        private static string PinnedText(IReadOnlyCollection<int> masters)
+        {
+            var excluded = masters.Count(m => m == ReportSettings.ExcludedMaster);
+            var pinned = masters.Count - excluded;
+            var ret = (pinned == 0) ? "none pinned" : pinned.ToString(CultureInfo.CurrentCulture) + " pinned";
+
+            return (excluded == 0) ? ret : ret + ", " + excluded.ToString(CultureInfo.CurrentCulture) + " excluded";
         }
 
 
@@ -98,10 +110,54 @@ namespace MediaCenter.MCReporting
                     settings.PriceCondition.Name,
                     settings.DiscogsCallsPerMinute,
                     settings.DiscogsMaxReleases,
-                    prices.Count(s => s.Quotes.Count > 0),
-                    prices.Count(s => s.Issue.StartsWith("no match", StringComparison.Ordinal)),
+                    prices.Count(s => s.Source.Quotes.Count > 0),
+                    prices.Count(s => s.Source.Issue.StartsWith("no match", StringComparison.Ordinal)),
                     last.HasValue ? ToLocal(last.Value).ToString("g", CultureInfo.CurrentCulture) : "never");
             }).ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the causes of missing prices, and the notes on how releases were picked: cause, site, type
+        /// (<c>Issue</c>, <c>Not priced</c> or <c>Note</c>), albums, and albums per media, such as
+        /// <c>CD 112, Vinyl 57</c>. The most common first within each type. Every disc of a set counts.
+        /// </summary>
+        public static List<object[]> PriceIssues(IEnumerable<AlbumPrices> albums)
+        {
+            var types = new[] { "Issue", "Not priced", "Note" };
+
+            IEnumerable<(string Type, string Text)> Texts(SitePrices prices)
+            {
+                if (prices.Issue.Length > 0)
+                    yield return (types[0], prices.Issue);
+
+                if (prices.NotPriced.Length > 0)
+                    yield return (types[1], prices.NotPriced);
+
+                // Those that tell a title or a year are one cause
+                foreach (var note in DiscogsPriceFetcher.Notes(prices.Note))
+                {
+                    var kind = new[] { DiscogsPriceFetcher.TitleDiffers, DiscogsPriceFetcher.OtherYear }
+                        .FirstOrDefault(k => note.StartsWith(k, StringComparison.Ordinal));
+
+                    yield return (types[2], kind?.TrimEnd(':', ' ') ?? note);
+                }
+            }
+
+            return albums
+                .SelectMany(a => a.Sites.SelectMany(s => Texts(s.Source).Select(t => (s.Site, t.Type, t.Text, Media: a.Album.Media ?? string.Empty))))
+                .GroupBy(t => (t.Site, t.Type, t.Text))
+                .OrderBy(g => PriceReport.Sites.ToList().IndexOf(g.Key.Site))
+                .ThenBy(g => Array.IndexOf(types, g.Key.Type))
+                .ThenByDescending(g => g.Count())
+                .ThenBy(g => g.Key.Text, StringComparer.Ordinal)
+                .Select(g => Row(g.Key.Text, g.Key.Site, g.Key.Type, g.Count(), string.Join(", ", g
+                    .Where(t => t.Media.Length > 0)
+                    .GroupBy(t => t.Media, StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(m => m.Count())
+                    .ThenBy(m => m.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(m => $"{m.Key} {m.Count()}"))))
+                .ToList();
         }
 
 

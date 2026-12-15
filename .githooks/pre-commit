@@ -1,22 +1,38 @@
 #!/bin/sh
 # Authors: Bent, with Claude Opus 5.5 (Anthropic)
 #
-# Rejects a commit that would put JRiver Media Center data into git through an MCReporting
-# workbook. Enable once per clone:  git config core.hooksPath .githooks
-# The check itself is in check-mcreporting.ps1; only staged MCReporting workbooks are checked.
+# Rejects a commit of MCReporting files that must not go into git as they are:
+#  - a workbook that holds JRiver Media Center data; the check itself is in check-mcreporting.ps1
+#  - a VBA file that Visual Studio has reformatted as VB.NET, which Excel cannot compile
+# Enable once per clone:  git config core.hooksPath .githooks
+# Only staged files are checked, as they are staged.
+
+status=0
+
+# VBA: what Visual Studio's "Pretty listing" makes of it, none of which is valid VBA
+for f in $(git diff --cached --name-only --diff-filter=ACMR -- 'MCReporting/*.bas' 'MCReporting/*.cls' 'MCReporting/*.doccls'); do
+    found=$(git show ":$f" | tr -d '\r' | grep -nE '^[[:space:]]*(Finally|Option Explicit On|[A-Za-z_][A-Za-z0-9_]*\(\))[[:space:]]*$' | head -5)
+    if [ -n "$found" ]; then
+        echo "$f: reformatted as VB.NET, such as by Visual Studio:" >&2
+        echo "$found" | sed 's/^/  line /' >&2
+        echo "Commit rejected: restore the VBA syntax, and stage the file again." >&2
+        status=1
+    fi
+done
 
 files=$(git diff --cached --name-only --diff-filter=ACMR -- 'MCReporting/*.xlsm' 'MCReporting/*.xlsx')
-[ -z "$files" ] && exit 0
+[ -z "$files" ] && exit $status
 
 if command -v pwsh >/dev/null 2>&1; then ps=pwsh; else ps=powershell; fi
 
-status=0
+workbooks=0
 for f in $files; do
     tmp=$(mktemp --suffix=.xlsm 2>/dev/null || mktemp)
     git show ":$f" > "$tmp"
-    "$ps" -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/check-mcreporting.ps1" -Path "$tmp" -Name "$f" || status=1
+    "$ps" -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/check-mcreporting.ps1" -Path "$tmp" -Name "$f" || workbooks=1
     rm -f "$tmp"
 done
 
-[ $status -ne 0 ] && echo "Commit rejected: open the workbook, let it save (that empties the data), and stage it again." >&2
+[ $workbooks -ne 0 ] && echo "Commit rejected: open the workbook, let it save (that empties the data), and stage it again." >&2
+[ $workbooks -ne 0 ] && status=1
 exit $status

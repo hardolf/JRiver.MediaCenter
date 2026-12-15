@@ -12,13 +12,14 @@ namespace MediaCenter.MCReporting
     /// </summary>
     /// <remarks>
     /// Section and key names are case-insensitive. Values are trimmed and taken verbatim otherwise, so
-    /// backslashes in paths need no escaping. A key repeated within a section keeps its last value.
+    /// backslashes in paths need no escaping. A key repeated within a section has its last value,
+    /// unless every value is asked for, see <see cref="GetAll"/>.
     /// </remarks>
     internal sealed class IniFile
     {
 
-        private readonly Dictionary<string, Dictionary<string, string>> _sections
-            = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Dictionary<string, List<string>>> _sections
+            = new Dictionary<string, Dictionary<string, List<string>>>(StringComparer.OrdinalIgnoreCase);
 
 
         private IniFile()
@@ -37,7 +38,7 @@ namespace MediaCenter.MCReporting
             if (text is null) throw new ArgumentNullException(nameof(text));
 
             var ret = new IniFile();
-            Dictionary<string, string> section = null;
+            Dictionary<string, List<string>> section = null;
 
             using (var reader = new StringReader(text))
             {
@@ -56,7 +57,7 @@ namespace MediaCenter.MCReporting
 
                         if (!ret._sections.TryGetValue(name, out section))
                         {
-                            section = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                            section = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
                             ret._sections.Add(name, section);
                         }
 
@@ -68,7 +69,12 @@ namespace MediaCenter.MCReporting
                     if ((pos <= 0) || (section is null))
                         continue; // Not a key line, or a key before any section: ignored
 
-                    section[line.Substring(0, pos).Trim()] = line.Substring(pos + 1).Trim();
+                    var key = line.Substring(0, pos).Trim();
+
+                    if (!section.TryGetValue(key, out var values))
+                        section.Add(key, values = new List<string>());
+
+                    values.Add(line.Substring(pos + 1).Trim());
                 }
             }
 
@@ -84,9 +90,23 @@ namespace MediaCenter.MCReporting
         /// <returns>The trimmed value, or an empty string if the section or key is missing.</returns>
         public string Get(string section, string key)
         {
-            return (_sections.TryGetValue(section, out var keys) && keys.TryGetValue(key, out var value))
-                ? value
-                : string.Empty;
+            var values = GetAll(section, key);
+
+            return (values.Count > 0) ? values[values.Count - 1] : string.Empty;
+        }
+
+
+        /// <summary>
+        /// Gets every value of a key that may be repeated within its section.
+        /// </summary>
+        /// <param name="section">The section name.</param>
+        /// <param name="key">The key name.</param>
+        /// <returns>The trimmed values, in the order of the file; empty if the section or key is missing.</returns>
+        public IReadOnlyList<string> GetAll(string section, string key)
+        {
+            return (_sections.TryGetValue(section, out var keys) && keys.TryGetValue(key, out var values))
+                ? values
+                : new List<string>();
         }
 
     }
