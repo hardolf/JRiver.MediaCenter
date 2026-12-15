@@ -59,7 +59,6 @@
     <None Include="App.config" />
     <None Include="ReadMe - Developer.txt" />
     <None Include="ReadMe - Release.txt" />
-    <None Include="GitHubDownloads.xlsm" />
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
