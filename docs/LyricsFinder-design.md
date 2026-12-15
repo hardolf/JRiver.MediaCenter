@@ -1,6 +1,6 @@
 # LyricsFinder - design decisions and plans
 
-Status: decisions agreed, work on 1.4.1 not started. First written 2026-12-15, after the first
+Status: decisions agreed, work on 1.4.1 started 2026-12-15. First written 2026-12-15, after the first
 user report on 1.4.0. The architecture itself is described in `solution-overview.en.md`.
 
 ## Principles
@@ -42,10 +42,10 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
   - Coverage in a few samples: ABBA, Scooter, Kim Larsen and Gasolin' were found, TV-2 and
     Beausoleil were not. Miles Davis' "So What" gave records without lyrics, as it should.
   - It should be first in the service order of a new installation.
-- **Move AZLyrics, ChartLyrics and Lololyrics** to `LyricServices.Old`. Services are loaded
-  from the DLLs in the program folder, and 1.4.0 already removes services it does not know
-  from the data file, as it did with Apiseeds. To verify: an upgrade from 1.4.0 leaves none
-  of the three DLLs behind.
+- **Move AZLyrics, ChartLyrics and Lololyrics** to `LyricServices.Old`. Done 2026-12-15. Services are
+  loaded from the DLLs in the program folder, and an upgrade from 1.4.0 left the three DLLs there, so
+  `Setup.iss` now deletes them (`[InstallDelete]`). Zip users must delete them by hand; the release
+  notes say so. 1.4.0 already removes services it does not know from the data file.
 - **Fix CajunLyrics.**
   - Use `https://`. The `http://` address is redirected, so every lookup costs two requests.
     Existing data files hold the old address, so they need it changed too.
@@ -69,6 +69,19 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
   `File=-1`. Reproduced by Bent.
 - **A missing data file at the first start is logged as an error.** It is normal for a new
   installation and should be logged as information.
+
+### Projects and tests
+
+- **New projects are SDK-style.**
+- **The live tests of the lyric services are in `Tests\LyricServices.LiveTests`**, one class per service.
+  Done 2026-12-15. `LyricsFinder.Tests` stays free of network access.
+- **Convert the existing projects to SDK-style**, in two steps:
+  - Before LRCLIB: `LyricsFinder.Tests`, the three remaining services and `SharedComponents`.
+    `McWsProxy` and `Utility` wait for the MCReporting 1.1.0 release, as MCReporting uses them too.
+  - Last: `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`, `Documentation` and `Installation`.
+    This needs a full release build and a trial installation of both setups. It moves to 1.4.2 if time is short.
+- **`MessageInspection` and `HtmlAgilityPack` stay for now.** No service in the solution uses them after the
+  move: `MessageInspection` logs WCF/SOAP messages, which only ChartLyrics had. Decision postponed.
 
 ### Open: unreadable text in the main grid
 

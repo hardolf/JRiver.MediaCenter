@@ -163,7 +163,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PostBuildEvent>del /q App*.config
-xcopy /i /v /y "$(TargetName).*" "$(ProjectDir)..\..\Installation\Build\LyricServices\"
 </PostBuildEvent>
   </PropertyGroup>
   <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">

@@ -96,6 +96,12 @@ SignedUninstaller=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[InstallDelete]
+; Lyric services removed in 1.4.1. LyricsFinder loads every service DLL it finds in its folder, so an upgrade must delete them.
+Type: files; Name: "{app}\AZLyricsService.*"
+Type: files; Name: "{app}\ChartLyricsService.*"
+Type: files; Name: "{app}\LololyricsService.*"
+
 [Files]
 ; NOTE: Don't use "Flags: ignoreversion" on any shared system files
 ; Our own binaries come first, one entry each so they can be signed; the wildcard entries exclude them.
