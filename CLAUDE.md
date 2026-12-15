@@ -3,6 +3,7 @@
 ## Technology
 - Language: C#
 - Platform: .NET 4.8
+- New projects are SDK-style (`Microsoft.NET.Sdk`, `net48`)
 - Nullable reference types: disabled
 - Asynchronous code: use async/await throughout; avoid .Result and .Wait()
 - Dependency injection: use constructor injection where appropriate
@@ -43,7 +44,8 @@
     `obj\**\*.UnmanagedRegistration.cache` from an earlier Visual Studio build is being cleaned up.
     That is expected, self-healing, and not a compile error; the next VS build restores the cache.
   - Call it `MSBuild.exe`, not `msbuild` - a directory named `MSBuild` sits next to the exe on PATH.
-  - `dotnet build` cannot build this solution; the projects are old-style csproj, not SDK-style.
+  - `dotnet build` cannot build this solution; most projects are still old-style csproj.
+  - A new SDK-style project needs one NuGet restore before the compile-check can build it.
 
   It only verifies compilation. Anything beyond it - a real build, packaging or tests - still needs my go-ahead.
 - Do not modify existing tests to hide a defect without explaining why.

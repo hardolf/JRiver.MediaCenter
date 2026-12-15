@@ -4,13 +4,15 @@ using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using MediaCenter.LyricsFinder.Model;
+using MediaCenter.LyricsFinder.Model.LyricServices;
 using MediaCenter.McWs;
 
-namespace MediaCenter.LyricsFinder.Model.LyricServices.Test
+namespace MediaCenter.LyricsFinder.LiveTests
 {
 
     [TestClass]
-    public class UnitTest
+    public class Stands4Tests
     {
 
         private McMplItem _item;

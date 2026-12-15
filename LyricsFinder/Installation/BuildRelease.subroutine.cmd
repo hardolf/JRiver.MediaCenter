@@ -11,7 +11,7 @@ setlocal
 set _my_dir=%~dp0
 set _my_name=%~n0
 set _exit_code=0
-set _cmd=MSBuild.exe ..\..\LyricsFinder.sln -property:Configuration=Release -t:Clean,Build
+set _cmd=MSBuild.exe ..\..\LyricsFinder.sln -restore -property:Configuration=Release -t:Clean,Build
 set _out_file=BuildRelease.txt
 set _vswhere=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
 set _vs_net_var=

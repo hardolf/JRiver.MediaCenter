@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MediaCenter.LyricsFinder.LiveTests</RootNamespace>
+    <Description>Live tests of the lyric services: they need a network connection and the user's own LyricsFinder data file.</Description>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+    <PackageReference Include="MSTest.Analyzers" Version="4.5.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\LyricsFinder\LyricsFinderCore\LyricsFinderCore.csproj" />
+    <ProjectReference Include="..\..\LyricsFinder\LyricServices\CajunLyricsService\CajunLyricsService.csproj" />
+    <ProjectReference Include="..\..\LyricsFinder\LyricServices\MusiXmatchService\MusiXmatchService.csproj" />
+    <ProjectReference Include="..\..\LyricsFinder\LyricServices\Stands4Service\Stands4Service.csproj" />
+    <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
+  </ItemGroup>
+
+</Project>

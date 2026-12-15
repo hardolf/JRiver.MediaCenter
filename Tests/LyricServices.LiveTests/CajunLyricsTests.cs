@@ -1,20 +1,18 @@
 ﻿using System;
-using System.IO;
-using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Xml;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using MediaCenter.LyricsFinder.Model;
+using MediaCenter.LyricsFinder.Model.LyricServices;
 using MediaCenter.McWs;
-using MediaCenter.SharedComponents;
 
-namespace MediaCenter.LyricsFinder.Model.LyricServices.Test
+namespace MediaCenter.LyricsFinder.LiveTests
 {
 
     [TestClass]
-    public class UnitTest
+    public class CajunLyricsTests
     {
 
         private McMplItem _item1, _item2, _item3, _item4;
