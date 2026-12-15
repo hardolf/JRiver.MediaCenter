@@ -64,13 +64,16 @@ workbook. Fill it in, save it, and open the workbook again.
 
 - The workbook opens on `Start`, which shows a pie chart of the albums per media.
 - `Refresh Data` on `Start` or `Albums` reads Media Center into a local database, `Documents\MCReporting\MCReporting.db`.
-- `Print Complete` on `Start` prints all three sheets as one job; `Print Pretty` does the same
-  without the `Issues` column and the red marking.
+- `Print Report` on `Start` prints `Start`, `Albums` and `Summary` as one job. Check
+  `Include Prices` to print the prices too, and `Include Notes and Issues` to print the `Notes`
+  and `Issues` columns and the red marking.
   This takes a little while.
 - Opening the workbook fills the sheets from that database, without contacting Media Center.
 - Filter with the buttons in the table headings. To sort, **double-click a heading**; double-click
   it again to reverse the order. The sort commands in the filter menus do not work, because the
   sheet is protected.
+- Double-click an album on `Albums` to jump to it on `Prices`, and its artist or album on `Prices`
+  to jump back. It works when neither sheet has a filter, or both have the same one.
 - `Summary` counts the albums per media for the whole collection, whatever the filter shows.
   Without the `Media` column it shows only the total, and `Start` has no pie chart.
 - Two copies of an album are two rows: they differ in `Media`, or, without that column, in the

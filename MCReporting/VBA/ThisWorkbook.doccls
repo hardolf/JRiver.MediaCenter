@@ -19,11 +19,17 @@ End Sub
 
 
 Private Sub Workbook_AfterSave(ByVal Success As Boolean)
-    modMCReporting.FillData
+    modMCReporting.FillData Success ' Nothing left to save, unless the save was cancelled or failed
 End Sub
 
 
-' The sheets are protected, so sorting goes through a double-click on a table heading.
+' Stops a running Get Prices; what it fetched is kept.
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    modMCReporting.StopPrices
+End Sub
+
+
+' A heading on Albums sorts; an album on Albums or Prices jumps to the same album on the other sheet.
 Private Sub Workbook_SheetBeforeDoubleClick(ByVal Sh As Object, ByVal Target As Range, Cancel As Boolean)
-    modMCReporting.SortByHeading Sh, Target, Cancel
+    modMCReporting.SheetDoubleClick Sh, Target, Cancel
 End Sub

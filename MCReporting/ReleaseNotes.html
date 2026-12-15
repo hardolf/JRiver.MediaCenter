@@ -68,11 +68,16 @@
             <li>New: MCReporting.ini has a [Discogs] section for your Discogs token, the load on the site and which releases to price, and a [Prices] section for the condition priced and how old a price may be before it is fetched again.</li>
             <li>New: [Owner] Title in MCReporting.ini sets the report's title on every sheet and in the workbook's Title property; the default is "JRiver Media Center Music and Video Collection".</li>
             <li>New: A Help button on every sheet opens the MCReporting user manual.</li>
-            <li>New: An Include Prices checkbox on Start adds the Prices sheet to Print Complete and Print Pretty; unchecked, no prices are printed at all.</li>
+            <li>New: An Include Prices checkbox on Start adds the Prices sheet to the print; unchecked, no prices are printed at all.</li>
+            <li>New: An Include Notes and Issues checkbox on Start replaces the Print Pretty button; unchecked, the print leaves out the Notes and Issues columns and the red marking.</li>
+            <li>New: Double-click an album on Albums to jump to it on Prices, and its artist or album on Prices to jump back.</li>
             <li>New: The Prices sheet has a filter, and a Notes column telling how the releases priced were picked.</li>
             <li>Improved: The status line of every sheet starts with the MCReporting version.</li>
+            <li>Improved: The Print Complete button is now called Print Report.</li>
+            <li>Improved: The rows on Summary are alternately white and grey, as on Albums; so are those on Prices, also when filtered.</li>
             <li>Improved: Empty cells are truly empty, so End and Ctrl+Arrow stop at them.</li>
             <li>Improved: When the installer cannot replace a file, it names the file and the reason, and mentions that security software may be blocking it.</li>
+            <li>Fixed: Excel asked to save the workbook on every closing; now only when you have changed something in it.</li>
             <li>Fixed: Upgrading failed when security software, such as Norton's Ransomware Protection, blocked the installer from replacing the workbook. The new workbook is now installed beside the old one, with instructions on the installer's last page.</li>
         </ul>
     </div>

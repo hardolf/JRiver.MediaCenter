@@ -120,7 +120,9 @@ which is public: anyone must be able to download and use it.
 Agreed 2026-12-08.
 
 - The first sheet, and the one shown whenever the workbook opens. It holds the `Refresh Data`,
-  `Print Complete` and `Print Pretty` buttons in one row, with a pie chart below them.
+  `Print Complete` and `Print Pretty` buttons in one row, with a pie chart below them. (Phase 2
+  replaced `Print Pretty` by a checkbox and renamed `Print Complete` to `Print Report`, see
+  *Sheets* there.)
 - `Albums` has its own `Refresh Data` button in `G1`, beside the frozen heading rows (agreed
   2026-12-10). A refresh stays on the sheet whose button was clicked; the status line on every
   sheet shows the result.
@@ -272,7 +274,7 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
 
 ### Fetching
 
-- **`Get Prices` button** on `Start` (after `Refresh Data`, before `Print Complete`) and on
+- **`Get Prices` button** on `Start` (after `Refresh Data`, before `Print Report`) and on
   `Prices` (`G1`), not on `Albums`. It fetches exchange rates and prices. Every button in the
   workbook has the same width, that of the longest caption (round 1, point 15a, 2026-12-13).
   `Get Prices` is a shape drawn to look like the form buttons, since a form button cannot fill.
@@ -318,11 +320,15 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   `<lowest> - <highest>`, taken from the DKK columns on `Prices`.
   - Double-clicking a data cell jumps to the album's row on `Prices`, and double-clicking `Artist`
     or `Album` on `Prices` jumps back to the same album on `Albums` (agreed 2026-12-15, session
-    "MCReporting Project Phase 2 Testing and Finishing Continued 2", round 2, point 7a; not built
-    yet). Not on a single click, as `Worksheet_SelectionChange` in the sketch would have it: every
+    "MCReporting Project Phase 2 Testing and Finishing Continued 2", round 2, point 7a). Not on
+    a single click, as `Worksheet_SelectionChange` in the sketch would have it: every
     click and arrow key would then change sheet. A double-click on a heading still sorts; a single
-    click on a price cell still opens its link. An album hidden by a filter on the other sheet is not
-    shown: a message says so, such as `The album is hidden by the filter on Prices` (point 7b).
+    click on a price cell still opens its link. It works only when
+    neither sheet has an active filter or both have the same one, compared by heading and criteria;
+    otherwise a message says so, whichever sheet has the filter (2026-12-15, session "MCReporting
+    Project Phase 2 Testing and Finishing Continued 3", round 1, point 1h).
+  - The look of the headings on `Prices` is set only when a heading is new; later formatting is the
+    user's (same round, point 4a). Every start selects `A1` on every sheet and shows `Start` (4b).
 - **Sheet `Prices`**, after the existing sheets: `Artist`, `Album`, `Year` and `Media`, then one
   pair of columns per site, then `Issues` at the far right.
   - Heading row 1 is the site name (`Discogs`), centred and merged over its pair, with a bottom
@@ -339,22 +345,30 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
     `https://www.discogs.com/shop/list?master=<id>&formatName=<format>`.
   - `Issues` collects every site's problems and notes, such as `Discogs: no match`. `Albums`
     gets no price issues.
-- **Printing:** both print buttons include `Price Span [DKK]` on `Albums`. An `Include Prices`
-  checkbox under the print buttons on `Start` adds `Prices` to the same job, with the page numbers
-  running on. Sheets always print in tab order, so `Prices` comes before `Summary` (agreed
-  2026-12-13); `Print Pretty` leaves out its `Issues` column as on `Albums`. The
-  choice is saved with the workbook and is unchecked in the committed one. Unchecked, no
+- **Printing:** an `Include Prices` checkbox under `Print Report` on `Start` adds `Prices` to the
+  same job, with the page numbers running on. Sheets always print in tab order, so `Prices` comes
+  before `Summary` (agreed 2026-12-13). The choice is saved with the
+  workbook and is unchecked in the committed one. Unchecked, no
   prices are printed at all: the `Price Span [DKK]` columns and the collection value rows on `Albums`
   and `Summary` are hidden during the print and put back after (agreed 2026-12-14, session
   "MCReporting Project Phase 2 Testing and Finishing Continued 2", round 2, points 1k7b and 5).
-  - **To be built (same session, point 6a):** `Print Pretty` is removed, also from existing
-    workbooks, and replaced by a second checkbox, `Include Notes and Issues`, right under
-    `Include Prices`; unchecked, it leaves out `Notes`, `Issues` and the red marking as `Print
-    Pretty` did. `Print Complete` keeps its name, which tells it apart from Excel's own print of the
-    active or selected sheets only.
-- **Banded rows (point 6b, to be built):** the tables on `Prices` and `Summary` get alternating
+  - `Print Pretty` is removed, also from existing workbooks, and replaced by a second checkbox,
+    `Include Notes and Issues`, right under `Include Prices` (same session, point 6a). Unchecked, as
+    it is when added, it leaves out `Notes`, `Issues` and the red marking as `Print Pretty` did.
+    `Print Complete` is renamed `Print Report` (2026-12-15, session "MCReporting Project Phase 2
+    Testing and Finishing Continued 3", round 1, point 3a), since the checkboxes decide what it
+    holds; its macro is still `PrintComplete`, by which existing workbooks' button is found.
+  - Both checkboxes are saved with the workbook and are unchecked in the one released. On
+    closing, Excel asks to save only if the user changed something, such as a checkbox, a filter or a
+    column width: filling the sheets, `Get Prices` and printing leave the workbook marked as it was
+    (agreed 2026-12-15, session "MCReporting Project Phase 2 Testing and Finishing Continued 3",
+    round 1, points 2a, 2b and 1h5).
+- **Banded rows (point 6b):** the tables on `Prices` and `Summary` get alternating
   white and grey rows like the `Albums` table. `Prices` is a filtered plain range, so the banding
-  follows the visible rows, not the row numbers. `Master Data` stays as it is.
+  follows the visible rows, not the row numbers: a conditional format on a count of the visible rows.
+  Its formula is in the names `bandPrices` and `bandSummary`, so it does not depend on the active
+  cell. Both a name and a conditional format take a formula with the user's own list separator (`;`
+  in Denmark), so a cell translates it first. `Master Data` stays as it is.
 - **Collection value** (point 32, agreed 2026-12-13): a fourth heading row, right under the status
   line, on `Albums`, `Summary` and `Prices` - not on `Start` or `Master Data`. Same light-blue look
   as rows 1-3, copied from the status row, and repeated on every printed page with them. The
