@@ -76,10 +76,15 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
 - **The live tests of the lyric services are in `Tests\LyricServices.LiveTests`**, one class per service.
   Done 2026-12-15. `LyricsFinder.Tests` stays free of network access.
 - **Convert the existing projects to SDK-style**, in two steps:
-  - Before LRCLIB: `LyricsFinder.Tests`, the three remaining services and `SharedComponents`.
+  - Before LRCLIB: `LyricsFinder.Tests`, the three remaining services and `SharedComponents`. Done 2026-12-16.
     `McWsProxy` and `Utility` wait for the MCReporting 1.1.0 release, as MCReporting uses them too.
   - Last: `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`, `Documentation` and `Installation`.
     This needs a full release build and a trial installation of both setups. It moves to 1.4.2 if time is short.
+- **Macros in the build events:** `$(TargetDir)`, `$(TargetName)` and `$(ProjectDir)` are empty where an SDK-style
+  project sets its build events. The old pre-build `del /s /q "$(TargetDir)*.*"` would then delete from another folder
+  than intended, so leave it out when converting; the post-build events use the `$(MSBuildProject...)` macros instead.
+- **Converted projects do not need the `NetAnalyzers` package.** They use the analyzers of the .NET SDK
+  (`EnableNETAnalyzers`). The old projects keep the package until they are converted, so its update of 2026-12-15 waits.
 - **`MessageInspection` and `HtmlAgilityPack` stay for now.** No service in the solution uses them after the
   move: `MessageInspection` logs WCF/SOAP messages, which only ChartLyrics had. Decision postponed.
 

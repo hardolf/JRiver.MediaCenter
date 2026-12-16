@@ -44,7 +44,7 @@
     `obj\**\*.UnmanagedRegistration.cache` from an earlier Visual Studio build is being cleaned up.
     That is expected, self-healing, and not a compile error; the next VS build restores the cache.
   - Call it `MSBuild.exe`, not `msbuild` - a directory named `MSBuild` sits next to the exe on PATH.
-  - `dotnet build` cannot build this solution; most projects are still old-style csproj.
+  - `dotnet build` cannot build this solution; the main projects are still old-style csproj.
   - A new SDK-style project needs one NuGet restore before the compile-check can build it.
 
   It only verifies compilation. Anything beyond it - a real build, packaging or tests - still needs my go-ahead.
