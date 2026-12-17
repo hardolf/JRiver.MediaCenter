@@ -165,6 +165,29 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
 
         [TestMethod]
+        public async Task SongByAnotherArtist_IsOnlyFoundManually()
+        {
+            var records = new[] { Record(1, "Dylan's lyric", title: "Farewell, Angelina", artist: "Bob Dylan"), Record(2, "Other song", title: "Angelina", artist: "Joan Baez") };
+            var item = Item(title: "Farewell, Angelina", artist: "Joan Baez");
+            var automatic = Service(records);
+            var manual = Service(records);
+            var strict = Service(records);
+
+            strict.LyricsFinderData.MainData.StrictSearchOnly = true;
+
+            Assert.IsEmpty(await SearchAsync(automatic, item));
+            Assert.HasCount(1, automatic.RequestUris);
+
+            CollectionAssert.AreEqual(new[] { "Dylan's lyric" }, await SearchAsync(manual, item, isGetAll: true));
+            Assert.HasCount(2, manual.RequestUris, "The second search is for the title alone");
+            Assert.DoesNotContain("artist_name", manual.RequestUris[1].Query);
+            Assert.IsTrue(manual.FoundLyricList[0].IsOtherArtist);
+
+            Assert.IsEmpty(await SearchAsync(strict, item, isGetAll: true));
+        }
+
+
+        [TestMethod]
         public async Task InstrumentalTrack_IsNotFound()
         {
             var service = Service(Record(1, null), Record(2, ""));

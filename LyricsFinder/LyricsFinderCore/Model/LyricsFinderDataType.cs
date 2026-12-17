@@ -9,6 +9,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Xml;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 
 using MediaCenter.LyricsFinder.Model.Helpers;
@@ -34,6 +35,15 @@ namespace MediaCenter.LyricsFinder.Model
         // This means that only 1 thread can be granted access at a time. 
         // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
         private static readonly SemaphoreSlim _semaphoreSlim = new SemaphoreSlim(1, 1);
+
+        // The services that LyricsFinder itself has removed over time. Only their saved settings are deleted.
+        private static readonly HashSet<string> _retiredLyricServiceTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ApiseedsService", "AZLyricsService", "ChartLyricsService", "LololyricsService", "LyricWikiService"
+        };
+
+        // The saved settings of the services whose DLL is missing, by their position in the service list of the data file
+        private readonly SortedList<int, XElement> _unavailableLyricServices = new SortedList<int, XElement>();
 
 
         /// <summary>
@@ -146,13 +156,22 @@ namespace MediaCenter.LyricsFinder.Model
         public static List<Type> XmlKnownTypes { get; } = new List<Type>();
 
         /// <summary>
-        /// Gets the lyric service types that <see cref="Load"/> left out of the data file, because this version does not include them.
+        /// Gets the lyric service types that <see cref="Load"/> left out of the data file, because LyricsFinder no longer includes them.
         /// </summary>
         /// <value>
         /// The <c>xsi:type</c> names, e.g. "ApiseedsService"; empty if none.
         /// </value>
         [XmlIgnore]
         public IList<string> RemovedLyricServiceTypes { get; private set; } = new List<string>();
+
+        /// <summary>
+        /// Gets the lyric service types in the data file that could not be loaded, e.g. because their DLL is missing.
+        /// </summary>
+        /// <value>
+        /// The <c>xsi:type</c> names; empty if none. <see cref="SaveAsync"/> writes their settings back unchanged.
+        /// </value>
+        [XmlIgnore]
+        public IList<string> UnavailableLyricServiceTypes { get; private set; } = new List<string>();
 
 
         /// <summary>
@@ -266,8 +285,10 @@ namespace MediaCenter.LyricsFinder.Model
         /// <returns></returns>
         /// <exception cref="FileNotFoundException">The data file does not exist.</exception>
         /// <remarks>
-        /// Lyric services that this version does not include, e.g. Apiseeds that 1.3.x still added, are left out,
-        /// as the serializer cannot read the whole file otherwise; see <see cref="RemovedLyricServiceTypes"/>.
+        /// Lyric services without a loaded type are left out, as the serializer cannot read the whole file otherwise.
+        /// Those that LyricsFinder itself has removed, e.g. Apiseeds that 1.3.x still added, are gone for good, see
+        /// <see cref="RemovedLyricServiceTypes"/>. The settings of the others, e.g. an API key, are kept, see
+        /// <see cref="UnavailableLyricServiceTypes"/>.
         /// </remarks>
         public static LyricsFinderDataType Load(string xmlFilePath)
         {
@@ -284,15 +305,91 @@ namespace MediaCenter.LyricsFinder.Model
             xml = xml.Replace("<Service ", "<LyricService ").Replace("</Service>", "</LyricService>");
 
             var knownTypeNames = XmlKnownTypes.Select(t => t.Name);
-            xml = xml.RemoveElementsOfUnknownXsiType("LyricService", knownTypeNames, out var removedTypeNames);
+            var fileXml = xml;
+            xml = xml.RemoveElementsOfUnknownXsiType("LyricService", knownTypeNames, out var unknownTypeNames);
 
             var ret = Serialize.XmlDeserializeFromString<LyricsFinderDataType>(xml, OnUnknownElement, null, XmlKnownTypes.ToArray());
 
-            ret.RemovedLyricServiceTypes = removedTypeNames;
+            ret.RemovedLyricServiceTypes = unknownTypeNames.Where(IsRetired).ToList();
+            ret.UnavailableLyricServiceTypes = unknownTypeNames.Where(n => !IsRetired(n)).ToList();
+            ret.KeepUnavailableLyricServices(fileXml);
             ret.DataFilePath = xmlFilePath;
             ret.InitialXml = Serialize.XmlSerializeToString(ret, XmlKnownTypes.ToArray());
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Determines whether LyricsFinder itself has removed the lyric service.
+        /// </summary>
+        /// <param name="typeName">The <c>xsi:type</c> name, with or without a namespace prefix.</param>
+        private static bool IsRetired(string typeName)
+        {
+            return _retiredLyricServiceTypes.Contains(typeName.Substring(typeName.IndexOf(':') + 1));
+        }
+
+
+        /// <summary>
+        /// Keeps the saved settings of the <see cref="UnavailableLyricServiceTypes"/> for <see cref="SaveAsync"/>.
+        /// </summary>
+        /// <param name="fileXml">The XML text of the data file.</param>
+        private void KeepUnavailableLyricServices(string fileXml)
+        {
+            if (UnavailableLyricServiceTypes.Count == 0) return;
+
+            XNamespace xsi = "http://www.w3.org/2001/XMLSchema-instance";
+
+            // The retired services are not written back, so they do not count in the positions
+            var elements = XDocument.Parse(fileXml).Descendants("LyricService")
+                .Where(e => !RemovedLyricServiceTypes.Contains(e.Attribute(xsi + "type")?.Value))
+                .ToList();
+
+            for (var i = 0; i < elements.Count; i++)
+            {
+                if (UnavailableLyricServiceTypes.Contains(elements[i].Attribute(xsi + "type")?.Value))
+                    _unavailableLyricServices.Add(i, elements[i]);
+            }
+        }
+
+
+        /// <summary>
+        /// Writes the data file, including the settings of the services that could not be loaded.
+        /// </summary>
+        /// <param name="xml">The serialized data.</param>
+        private void WriteDataFile(string xml)
+        {
+            if (_unavailableLyricServices.Count == 0)
+            {
+                Serialize.XmlSerializeToFile(this, DataFilePath, XmlKnownTypes.ToArray());
+                return;
+            }
+
+            var doc = XDocument.Parse(xml);
+            var list = doc.Root.Element("LyricServices");
+
+            // In ascending order, so each one gets its old position back
+            foreach (var item in _unavailableLyricServices)
+            {
+                var next = list.Elements().ElementAtOrDefault(item.Key);
+
+                // A copy, as the next save needs the element again
+                if (next == null)
+                    list.Add(new XElement(item.Value));
+                else
+                    next.AddBeforeSelf(new XElement(item.Value));
+            }
+
+            // The same format as XmlSerializeToFile
+            using var stream = File.Create(DataFilePath);
+            using var writer = XmlWriter.Create(stream, new XmlWriterSettings
+            {
+                Indent = true,
+                NewLineHandling = NewLineHandling.Entitize,
+                Encoding = new UTF8Encoding(false)
+            });
+
+            doc.Save(writer);
         }
 
 
@@ -442,7 +539,7 @@ namespace MediaCenter.LyricsFinder.Model
                 {
                     var xml = Serialize.XmlSerializeToString(this, XmlKnownTypes.ToArray());
 
-                    await AsyncUtility.RetryOnSharingViolationAsync(() => Serialize.XmlSerializeToFile(this, DataFilePath, XmlKnownTypes.ToArray()));
+                    await AsyncUtility.RetryOnSharingViolationAsync(() => WriteDataFile(xml));
 
                     // Only after a successful write, otherwise a failed save would look as if it had been saved
                     InitialXml = xml;

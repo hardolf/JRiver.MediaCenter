@@ -37,7 +37,7 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
   - **An automatic search** takes a record only if artist and title match. A note such as "(Remastered 2011)" is
     ignored, "(Part 2)" is not. The nearest duration wins, then the album. MCWS writes the duration with the
     decimal separator of Windows, e.g. `198,426`.
-  - **A manual search** shows every different lyric, the matching ones first.
+  - **A manual search** shows every different lyric. Which songs fit is decided by the rule for all services, see below.
   - **The `User-Agent` names LyricsFinder**, its version and the repository, as LRCLIB requires. The other
     services still get the old one.
   - **Pause:** 700 ms, as the limit is about 90 requests a minute per IP address. The optional `Lrclib-App-Id`, set
@@ -54,15 +54,41 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 - **Move AZLyrics, ChartLyrics and Lololyrics** to `LyricServices.Old`. Done 2026-12-15. Services are
   loaded from the DLLs in the program folder, and an upgrade from 1.4.0 left the three DLLs there, so
   `Setup.iss` now deletes them (`[InstallDelete]`). Zip users must delete them by hand; the release
-  notes say so. 1.4.0 already removes services it does not know from the data file.
+  notes say so.
+  - **The saved settings of a service without a DLL are kept** in the data file and written back, except for the services
+    we have removed ourselves (`_retiredLyricServiceTypes`). Done 2026-12-17. 1.4.0 deleted them all, so one start without
+    the DLLs cost Bent the Musixmatch API key. **Add a service to that list when it is removed in the future.**
+  - If no services are found at all, a message says so at the start.
 - **Fix CajunLyrics.**
   - Use `https://`. Done 2026-12-17, for Musixmatch too, which got the user's API key unencrypted. CajunLyrics
     redirects `http://`, so every lookup cost two requests. An address saved in the data file is corrected at the
     start if `http` is its only difference from `App.config`. There is no fallback to `http://`.
-  - After about 7 quick requests the site answers 429 with a wait of about 10 seconds. One item takes 1-3 lookups
-    or more, so the limit is soon reached: Richard Martin's log shows a 429 on the first item. The shared limit
-    above handles the waiting; find a suitable pause for CajunLyrics.
-- **Musixmatch texts:** remove the mention of free requests and 30% of the lyrics from
+  - Pause of 1.5 seconds between requests. Done 2026-12-17. After about 10 quick requests the site answers 429 with a
+    wait of 10 seconds. A pause of 1 second was not enough, while 14 requests with 1.5 seconds went through.
+  - Compare artist and title, see below. The site answers with up to 25 songs that only share a word with the request,
+    even when the artist is included, so "Cass Elliot Dialogue" got a Hank Williams Jr. lyric.
+- **One rule for which songs fit, for all services.** Done 2026-12-17: `SelectMatchingSongs` in `AbstractLyricService`,
+  which each service calls with its own results, as only the service knows where the artist and title are.
+  - The title must always match. A note such as "(Live)" or "(w/ Cass Elliot)" is ignored, "(Part 2)" is not.
+    "(Part 2)", "(Part2)" and "(Pt. 2)" are the same. A CD number, e.g. "(CD 1)", is ignored like "(Live)", as it only tells
+    where the song is, while the parts of a song have different lyrics. Agreed 2026-12-17.
+    The note is left out of the request too, as LRCLIB found nothing with "(w/ Barry McGuire)" in the title.
+  - **"Search all" also requires the artist**, as nobody checks the lyric there. LRCLIB finds nothing without an artist;
+    the other services then accept the title alone.
+  - **A manual search** shows songs by other artists too, after those by the right one, e.g. for a Bob Dylan song sung by
+    Joan Baez. So it also searches for the title alone. "Strict search only" leaves the other artists out.
+  - Musixmatch now only gets the lyrics of the fitting tracks that have one (`has_lyrics`). Before, one item could cost 11
+    requests of the daily limit.
+- **A summary of the requests in the log after "Search all".** Done 2026-12-17: for each service the number of requests,
+  the average answer time, and how often and how long it asked us to wait. The progress is only logged for each 10%.
+- **Musixmatch: check the status of the lyric request too.** Fixed 2026-12-17. Musixmatch mailed Bent that the daily limit
+  was exceeded, but a run after that logged no failures. Only the search for the track checked the status in the JSON
+  header, so a rejected lyric request looked like "Not found". 401, 402 and 429 now suspend the service there too. 403 is
+  only a failure there, as it may be about that track alone.
+- **Musixmatch limits only the lyrics:** 500 `track.lyrics.get` a day with Bent's Basic Plan, and no limit on
+  `track.search`, according to the dashboard 2026-12-17. The number is not in the code, as it may depend on the plan;
+  LyricsFinder reacts to the status that Musixmatch answers.
+- **Musixmatch texts:** done 2026-12-17 in the two ReadMe files; the wiki (`Lyric-Service-List`) is only a draft. Remove the mention of free requests and 30% of the lyrics from
   `ReadMe.txt`, `ReadMe - Developer.txt` and wherever else it occurs, including the wiki.
 
 ### Errors found in the first user report
@@ -70,21 +96,38 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 Reported by markf2748 on the JRiver forum, 2026-12-15:
 <https://yabb.jriver.com/interact/index.php/topic,120908.0.html>
 
-- **One failing service stops the whole "Search all".** `SearchAllProcessWorkerAsync` in
-  `LyricsFinderCore.Process.cs` throws "A lyric service failed" as soon as any service has
-  failed on an item, which ends that worker. Decision: suspend the failing service for the
-  rest of the session, show the reason, and go on with the other services.
-  Also stop the searches still running for an item when another service has found its lyric: with one request
-  at a time per service, they would otherwise pile up in front of the next items.
-- **HTTP 500 in the item information window.** When "Include calculated fields" is saved as
+- **One failing service stops the whole "Search all".** Fixed 2026-12-17.
+  - A failing service no longer stops the search. One that fails 3 times in a row is left out of the rest of that
+    search (`SearchFailures`), but is not suspended, as the network may just have been down. A clear rejection (wrong
+    key, quota, bot protection) still suspends the service for the session.
+  - There are no messages during the search, as it must be able to run unattended. One message at the end names the
+    services that dropped out. Single failures are only logged and counted in the status line.
+  - An item that no service could answer gets the status "Error", not "Not found". When no services are left, the
+    search stops, and the remaining items stay unprocessed.
+  - When a lyric is found, the requests still running for that item are canceled. With one request at a time per
+    service, they would otherwise pile up in front of the next items.
+  - The option "Serial service requests" never saved any requests, as all services were called at once. Now they are
+    called one at a time until the first hit.
+- **HTTP 500 in the item information window.** Fixed 2026-12-17. When "Include calculated fields" is saved as
   checked, `ItemInfoForm_LoadAsync` sets the check mark before the fields are fetched. The
   `CheckedChanged` event then runs `FillData` with no `Key` field, and MCWS is asked for
   `File=-1`. Reproduced by Bent.
-- **A service without its API key fails instead of being skipped.** Musixmatch answered 401 in the log of a second
-  user, Richard Martin, on 2026-12-16. Musixmatch and STANDS4 must be skipped while their key is missing, with
-  a message that the service needs one.
-- **A missing data file at the first start is logged as an error.** It is normal for a new
+- **A service without its API key fails instead of being skipped.** Fixed 2026-12-17. Musixmatch answered 401 in the
+  log of a second user, Richard Martin, on 2026-12-16. Musixmatch and STANDS4 are now skipped while their key is
+  missing (`MissingSettingText`). The message after "Search all" and the status line of the lyric window say so.
+  - Being skipped must not be silent, as the user expects an active service to be used (Bent). "Search all" asks before it
+    starts and lists all such services, the log names them, and the Lyric Services window shows them in red with an icon.
+    The window opens with the first of them selected.
+- **Crash when closing.** Fixed 2026-12-17. The timer that polls Media Center was waiting for an answer while the window
+  closed, and then used images that were disposed. Closing now stops the timers first, and a waiting timer event ends
+  without touching the window. When Windows kills the process, no code can run, but then the timers are gone too.
+- **A missing data file at the first start is logged as an error.** Fixed 2026-12-17. It is normal for a new
   installation and should be logged as information.
+
+- **The options window could not be closed at the first start.** Fixed 2026-12-17. Every empty connection option kept the
+  focus, so only the X in the title bar worked, and then an error window came. Now the window can always be closed, after a
+  warning that names the missing options. LyricsFinder stays open without a connection, and the status line tells what to do.
+  Media Center is not closed, as the plug-in is only a guest there.
 
 ### Projects and tests
 
@@ -113,12 +156,12 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 
 - **Cause:** the main grid has no text colour of its own, so it takes the light one of the host, while its
   background is always the Windows window colour.
-- **Fix:** set `ForeColor` and `BackColor` explicitly in `LyricsFinderCore`. Check the other controls too: the
-  text of the `Start search all` button is also missing with this skin.
+- **Fix**, made 2026-12-17: `ForeColor` and `BackColor` are set explicitly in `LyricsFinderCore`, from which the other
+  controls take theirs, and in the rows of the main grid. Without it, the
+  text of the `Start search all` button was also missing with this skin.
 - **The colours are fixed, independent of the skin** (Bent, 2026-12-16). Test with `Black on Black` and one light
   skin; testing them all is not worth it, as each one needs a restart of Media Center.
-- **Not for 1.4.1:** letting LyricsFinder follow the colours of the skin. It is not known whether Media Center
-  passes them on to a plug-in.
+- **Not for 1.4.1:** letting LyricsFinder follow the colours of the skin, see 1.4.2.
 
 ### Carried over from 1.4.0
 
@@ -135,9 +178,20 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 
 ## 1.4.2
 
+- **Songs by other artists in "Search all".** Agreed 2026-12-17. If no service finds the song by the right artist, take
+  the lyric of the same title by another artist, unless "Strict search only" is set.
+  - Such items get their own status, e.g. "Found, other artist", so they can be checked, as songs with a common title
+    such as "Angel" may get a wrong lyric.
+  - It must be a second round, after all services have looked for the right artist. It costs extra requests for every item
+    without a hit.
 - **Add lyrics.ovh:** `https://api.lyrics.ovh/v1/{artist}/{title}`, JSON with a `lyrics`
   field, 404 when nothing is found. In a few samples it found ABBA, Pink Floyd and Kim
   Larsen, but not "Gasolin" without the apostrophe.
+- **Connect again when the connection options are changed.** Agreed 2026-12-17, the version is not decided. Today they are
+  only read at the start, so a change in Tools > Options needs a restart.
+- **Follow the colours of the skin in the plug-in.** Added 2026-12-17. Fixed colours do not last, as custom skins are so
+  popular (Bent). First find out whether Media Center passes its colours on to a plug-in, or whether they can be
+  read from the skin. May be postponed further.
 
 ## Considered and rejected
 

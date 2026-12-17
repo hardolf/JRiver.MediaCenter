@@ -29,7 +29,7 @@ Current lyrics services
 -----------------------
 CajunLyrics                  : https://www.cajunlyrics.com/ (No restrictions)
 LRCLIB                       : https://lrclib.net/ (No account required)
-Musixmatch                   : https://www.musixmatch.com (Account required, max. 2.000 free requests per day for 30% of the lyrics text, paid plans for full lyrics)
+Musixmatch                   : https://www.musixmatch.com (Account and API key required, only paid plans are available)
 STANDS4 Network Lyrics.com   : https://www.lyrics.com (Account required, max. 100 free requests per day)
 
 

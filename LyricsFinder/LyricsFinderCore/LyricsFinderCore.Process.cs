@@ -142,11 +142,7 @@ namespace MediaCenter.LyricsFinder
 
                 msg = "checking if private configuration is needed";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);
-                if ((LyricsFinderData.MainData == null)
-                    || LyricsFinderData.MainData.McAccessKey.IsNullOrEmptyTrimmed()
-                    || LyricsFinderData.MainData.McWsUrl.IsNullOrEmptyTrimmed()
-                    || LyricsFinderData.MainData.McWsUsername.IsNullOrEmptyTrimmed()
-                    || LyricsFinderData.MainData.McWsPassword.IsNullOrEmptyTrimmed())
+                if (!AreConnectionOptionsComplete())
                 {
                     using (var frm = new OptionForm("The LyricsFinder is not configured yet", LyricsFinderData))
                     {
@@ -180,11 +176,15 @@ namespace MediaCenter.LyricsFinder
 
                 msg = "initializing the Media Center MCWS connection parameters";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);
-                _mcRestServiceClient.Init(
-                    LyricsFinderData.MainData.McAccessKey,
-                    LyricsFinderData.MainData.McWsUrl,
-                    LyricsFinderData.MainData.McWsUsername,
-                    LyricsFinderData.MainData.McWsPassword);
+                if (AreConnectionOptionsComplete())
+                {
+                    _mcRestServiceClient.Init(
+                        LyricsFinderData.MainData.McAccessKey,
+                        LyricsFinderData.MainData.McWsUrl,
+                        LyricsFinderData.MainData.McWsUsername,
+                        LyricsFinderData.MainData.McWsPassword);
+                    _isConnectionInitialized = true;
+                }
 
                 msg = "initializing the update check";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);
@@ -207,6 +207,32 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Are all the options needed for the connection to the Media Center filled in?
+        /// </summary>
+        /// <returns><c>true</c> if they are; else <c>false</c>.</returns>
+        private bool AreConnectionOptionsComplete()
+        {
+            var data = LyricsFinderData.MainData;
+
+            return (data != null)
+                && !data.McAccessKey.IsNullOrEmptyTrimmed()
+                && !data.McWsUrl.IsNullOrEmptyTrimmed()
+                && !data.McWsUsername.IsNullOrEmptyTrimmed()
+                && !data.McWsPassword.IsNullOrEmptyTrimmed();
+        }
+
+
+        /// <summary>
+        /// Disables the menu items and buttons that need a playlist from the Media Center.
+        /// </summary>
+        private void DisablePlaylistItems()
+        {
+            EnableOrDisableToolStripItems(false, FileSelectPlaylistMenuItem, FileSaveMenuItem, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton
+                , ToolsPlayJumpAheadLargeMenuItem, ToolsPlayJumpAheadSmallMenuItem, ToolsPlayJumpBackLargeMenuItem, ToolsPlayJumpBackSmallMenuItem);
+        }
+
+
+        /// <summary>
         /// Reloads the playlist.
         /// </summary>
         /// <param name="isReconnect">if set to <c>true</c> reconnect to MediaCenter; else do not.</param>
@@ -217,6 +243,16 @@ namespace MediaCenter.LyricsFinder
 
             try
             {
+                // The connection options were incomplete at the start
+                if (!_isConnectionInitialized)
+                {
+                    EnableOrDisableToolStripItems(true);
+                    DisablePlaylistItems();
+                    await StatusMessageAsync("Not connected to the Media Center: fill in the connection options in Tools > Options, and restart "
+                        + (_isStandAlone ? "LyricsFinder." : "the Media Center."), true, true);
+                    return;
+                }
+
                 EnableOrDisableToolStripItems(false, FileMenuItem, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton
                     , ToolsPlayJumpAheadLargeMenuItem, ToolsPlayJumpAheadSmallMenuItem, ToolsPlayJumpBackLargeMenuItem, ToolsPlayJumpBackSmallMenuItem);
 
@@ -257,8 +293,7 @@ namespace MediaCenter.LyricsFinder
             catch (Exception ex)
             {
                 EnableOrDisableToolStripItems(true);
-                EnableOrDisableToolStripItems(false, FileSelectPlaylistMenuItem, FileSaveMenuItem, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton
-                    , ToolsPlayJumpAheadLargeMenuItem, ToolsPlayJumpAheadSmallMenuItem, ToolsPlayJumpBackLargeMenuItem, ToolsPlayJumpBackSmallMenuItem);
+                DisablePlaylistItems();
 
                 await StatusMessageAsync($"Error {msg}.", true, true);
                 await ErrorReportAsync(SharedComponents.Utility.GetActualAsyncMethodName(), ex, msg);
@@ -271,7 +306,10 @@ namespace MediaCenter.LyricsFinder
         /// </summary>
         /// <returns></returns>
         /// <remarks>
-        /// This routine gets the first (if any) search results for each song from the lyric services.
+        /// <para>This routine gets the first (if any) search results for each song from the lyric services.</para>
+        /// <para>A failing service does not stop the search, see <see cref="SearchFailures"/>. The search only stops early when
+        /// there are no services left to ask. Services that dropped out are shown in one message at the end, so that the
+        /// search can run unattended.</para>
         /// </remarks>
         private async Task SearchAllProcessAsync(CancellationToken cancellationToken)
         {
@@ -283,11 +321,15 @@ namespace MediaCenter.LyricsFinder
             var searchItemIndices = new List<int>();
             var queue = new Queue<int>(Enumerable.Range(0, _currentLyricsFinderPlaylist.Items.Count));
             var workers = new List<Task>();
+            var failures = new SearchFailures();
+            var oldStatistics = LyricsFinderData.LyricServices.ToDictionary(s => s, s => s.GetRequestStatistics());
+            var oldSuspendedServices = LyricsFinderData.LyricServices.Where(s => s.IsSuspended).ToList();
             var begin = DateTime.Now;
 
             try
             {
                 _progressPercentage = 0;
+                _loggedProgressTenth = 0;
                 EnableOrDisableToolStripItems(false, FileMenuItem);
                 await StatusMessageAsync($"Finding lyrics for the current playlist with {_currentLyricsFinderPlaylist.Items.Count} items...", true, true);
                 PrepareItemStatesBeforeSearch();
@@ -299,7 +341,7 @@ namespace MediaCenter.LyricsFinder
                 // Add the set of workers
                 for (var i = 0; i < LyricsFinderData.MainData.MaxQueueLength; i++)
                 {
-                    workers.Add(SearchAllProcessWorkerAsync(i, queue, searchItemIndices, foundItemIndices, cancellationToken));
+                    workers.Add(SearchAllProcessWorkerAsync(i, queue, searchItemIndices, foundItemIndices, failures, cancellationToken));
                 }
 
                 // Run the search on the set of workers
@@ -323,19 +365,129 @@ namespace MediaCenter.LyricsFinder
                     ? queue.Peek() + 1
                     : _currentLyricsFinderPlaylist.Items.Count;
 
-                var result = (isOk)
-                    ? (isCanceled)
-                        ? "was canceled"
-                        : "completed successfully"
-                    : "failed";
+                var isStopped = isOk && !isCanceled && (queue.Count > 0); // No services left to ask
+
+                var result = !isOk ? "failed"
+                    : isCanceled ? "was canceled"
+                    : isStopped ? "stopped, no lyric services are available"
+                    : "completed";
+
+                var failureText = (failures.FailureCount > 0) ? $", {failures.FailureCount} failed requests (see the log)" : string.Empty;
 
                 var duration = DateTime.Now - begin;
 
                 _progressPercentage = Convert.ToInt32(100 * processedCount / _currentLyricsFinderPlaylist.Items.Count);
-                await StatusMessageAsync($"Finding lyrics for the current playlist {result} with {processedCount} items processed, {searchItemIndices.Count} items searched "
+                await StatusMessageAsync($"Search all {result}{failureText}: {processedCount} items processed, {searchItemIndices.Count} items searched "
                     + $"and {foundItemIndices.Count} lyrics found in {duration:h\\:mm\\:ss}."
                     , true, true);
+
+                await LogRequestStatisticsAsync(oldStatistics);
+
+                if (isOk)
+                    await ShowDroppedServicesAsync(failures, oldSuspendedServices, isStopped);
             }
+        }
+
+
+        /// <summary>
+        /// Gets the active lyric services that are skipped in the searches, as they lack a setting, e.g. the API key.
+        /// </summary>
+        private List<AbstractLyricService> GetSkippedServices()
+        {
+            return LyricsFinderData.ActiveLyricServices.Where(s => s.MissingSettingText != null).ToList();
+        }
+
+
+        /// <summary>
+        /// Asks whether to search without the active lyric services that lack a setting, if there are any.
+        /// </summary>
+        /// <returns><c>true</c> if the search should start; otherwise, <c>false</c>.</returns>
+        private bool ConfirmSkippedServices()
+        {
+            var services = GetSkippedServices();
+
+            if (services.Count == 0)
+                return true;
+
+            var msg = "These lyric services are active, but will be skipped:" + Constants.DoubleNewLine
+                + string.Join(Constants.NewLine, services.Select(s => $"- {s.Credit.ServiceName}: {s.MissingSettingText}")) + Constants.DoubleNewLine
+                + "Enter what is missing in Tools > Lyric Services, or deactivate the service there to avoid this message." + Constants.DoubleNewLine
+                + "Do you want to search without them?";
+
+            return MessageBox.Show(this, msg, "Skipped lyric services", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+        }
+
+
+        /// <summary>
+        /// Logs the number of requests to each lyric service during the automatic search, and the time spent on them,
+        /// and which active services were skipped.
+        /// </summary>
+        /// <param name="oldStatistics">The statistics of each service before the search.</param>
+        private async Task LogRequestStatisticsAsync(Dictionary<AbstractLyricService, RequestStatistics> oldStatistics)
+        {
+            var lines = new List<string>();
+
+            foreach (var item in oldStatistics)
+            {
+                var statistics = item.Key.GetRequestStatistics().Since(item.Value);
+
+                if ((statistics.RequestCount == 0) && (statistics.WaitTime == TimeSpan.Zero)) continue;
+
+                var average = statistics.RequestTime.TotalSeconds / Math.Max(1, statistics.RequestCount);
+
+                lines.Add($"{item.Key.Credit.ServiceName}: {statistics.RequestCount} requests, {average:0.0} s on average, "
+                    + $"asked us to wait {statistics.WaitCount} times, {statistics.WaitTime.TotalSeconds:0} s in total.");
+            }
+
+            foreach (var service in GetSkippedServices())
+                lines.Add($"{service.Credit.ServiceName}: skipped, as {service.MissingSettingText}.");
+
+            if (lines.Count > 0)
+                await Logging.LogAsync(_progressPercentage, "Requests to the lyric services:" + Constants.NewLine + string.Join(Constants.NewLine, lines));
+        }
+
+
+        /// <summary>
+        /// Shows and logs the lyric services that dropped out of the automatic search, if any.
+        /// </summary>
+        /// <param name="failures">The failures during the search.</param>
+        /// <param name="oldSuspendedServices">The services that were suspended before the search.</param>
+        /// <param name="isStopped">if set to <c>true</c> the search stopped early, as no services were available.</param>
+        /// <remarks>
+        /// A service that is skipped because it lacks a setting is included, but does not cause the message by itself.
+        /// </remarks>
+        private async Task ShowDroppedServicesAsync(SearchFailures failures, List<AbstractLyricService> oldSuspendedServices, bool isStopped)
+        {
+            var leftOut = failures.LeftOutServices;
+            var lines = new List<string>();
+
+            foreach (var service in LyricsFinderData.LyricServices.Where(s => s.IsSuspended && !oldSuspendedServices.Contains(s)))
+                lines.Add($"{service.Credit.ServiceName} is suspended for this session: {service.SuspendedReason}");
+
+            foreach (var item in leftOut.Where(i => !i.Key.IsSuspended))
+                lines.Add($"{item.Key.Credit.ServiceName} was left out after {SearchFailures.MaxFailuresInARow} failures in a row. Last error: {item.Value}");
+
+            if ((lines.Count == 0) && !isStopped)
+                return;
+
+            foreach (var service in GetSkippedServices())
+                lines.Add($"{service.Credit.ServiceName} was skipped, as {service.MissingSettingText}.");
+
+            if (isStopped)
+            {
+                lines.Insert(0, "The search stopped, as there are no lyric services left to ask. The remaining items are not processed.");
+
+                if (oldSuspendedServices.Any(s => s.IsSuspended))
+                    lines.Add("Suspended already before this search: " + string.Join(", ", oldSuspendedServices.Where(s => s.IsSuspended).Select(s => s.Credit.ServiceName)) + ".");
+
+                lines.Add("Check the network connection and the services in Tools > Lyric Services.");
+            }
+
+            var msg = string.Join(Constants.DoubleNewLine, lines);
+
+            await Logging.LogAsync(_progressPercentage, msg);
+
+            MessageBox.Show(this, msg, "Lyric services in the automatic search", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
 
@@ -346,6 +498,7 @@ namespace MediaCenter.LyricsFinder
         /// <param name="queue">The queue.</param>
         /// <param name="searchItemIndices">The search item indices.</param>
         /// <param name="foundItemIndices">The found item indices.</param>
+        /// <param name="failures">The failures of the lyric services during this search, shared by all the workers.</param>
         /// <param name="cancellationToken">The cancellation token source.</param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException">queue
@@ -361,11 +514,12 @@ namespace MediaCenter.LyricsFinder
         /// cancellationTokenSource</exception>
         /// <exception cref="System.Exception"></exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
-        private async Task SearchAllProcessWorkerAsync(int workerNumber, Queue<int> queue, List<int> searchItemIndices, List<int> foundItemIndices, CancellationToken cancellationToken)
+        private async Task SearchAllProcessWorkerAsync(int workerNumber, Queue<int> queue, List<int> searchItemIndices, List<int> foundItemIndices, SearchFailures failures, CancellationToken cancellationToken)
         {
             if (queue == null) throw new ArgumentNullException(nameof(queue));
             if (searchItemIndices == null) throw new ArgumentNullException(nameof(searchItemIndices));
             if (foundItemIndices == null) throw new ArgumentNullException(nameof(foundItemIndices));
+            if (failures == null) throw new ArgumentNullException(nameof(failures));
             if (cancellationToken == null) throw new ArgumentNullException(nameof(cancellationToken));
 
             var i = 0;
@@ -373,15 +527,15 @@ namespace MediaCenter.LyricsFinder
             var msg = $"Process worker {workerNumber} failed. ";
             var lyricCell = row.Cells[(int)GridColumnEnum.Lyrics];
             var statusCell = row.Cells[(int)GridColumnEnum.Status];
-            var lyricExceptions = new List<Exception>();
 
             try
             {
-                while (queue.Count > 0)
+                // Stop when there are no services left to ask; the remaining items then stay unprocessed
+                while ((queue.Count > 0) && (LyricSearch.AvailableServices(LyricsFinderData, failures).Count > 0))
                 {
                     i = queue.Dequeue();
 
-                    var found = false;
+                    var lyricExceptions = new List<Exception>();
 
                     row = MainGridView.Rows[i];
                     msg = $"Process worker {workerNumber} failed at item {i + 1}. ";
@@ -414,7 +568,7 @@ namespace MediaCenter.LyricsFinder
                         statusCell.Value = $"{LyricsResultEnum.Processing.ResultText()}...";
 
                         // Try to get the first search hit
-                        var resultServices = await LyricSearch.SearchAsync(LyricsFinderData, _currentLyricsFinderPlaylist.Items[key], lyricExceptions, cancellationToken, false);
+                        var resultServices = await LyricSearch.SearchAsync(LyricsFinderData, _currentLyricsFinderPlaylist.Items[key], lyricExceptions, cancellationToken, false, failures);
 
                         // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
                         await _semaphoreSlim.WaitAsync();
@@ -436,8 +590,6 @@ namespace MediaCenter.LyricsFinder
                             if (service.LyricResult != LyricsResultEnum.Found) continue;
                             if (!service.FoundLyricList.IsNullOrEmpty())
                             {
-                                found = true;
-
                                 // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
                                 await _semaphoreSlim.WaitAsync();
 
@@ -463,24 +615,23 @@ namespace MediaCenter.LyricsFinder
                             : _currentLyricsFinderPlaylist.Items.Count;
 
                         _progressPercentage = Convert.ToInt32(100 * processedCount / _currentLyricsFinderPlaylist.Items.Count);
+
+                        // The status line shows every item, but the log only gets one line for each 10%
+                        var isLogged = (_progressPercentage / 10) > _loggedProgressTenth;
+
+                        if (isLogged)
+                            _loggedProgressTenth = _progressPercentage / 10;
+
                         await StatusMessageAsync($"Processed {processedCount} items, searched {searchItemIndices.Count} items and "
                             + $"found {foundItemIndices.Count} lyrics for the current playlist with {_currentLyricsFinderPlaylist.Items.Count} items..."
-                            , true, true);
+                            , true, isLogged);
 
-                        statusCell.Value = (found)
-                            ? LyricsResultEnum.Found.ResultText()
-                            : (cancellationToken.IsCancellationRequested)
-                                ? LyricsResultEnum.Canceled.ResultText()
-                                : LyricsResultEnum.NotFound.ResultText();
+                        statusCell.Value = LyricSearch.ItemResult(resultServices, cancellationToken.IsCancellationRequested).ResultText();
 
-                        if (lyricExceptions.Count > 0)
+                        // A failing service does not stop the search, see SearchFailures
+                        foreach (var lyricException in lyricExceptions)
                         {
-                            // All the failures are passed on, not just the first one.
-                            var lyricException = (lyricExceptions.Count == 1)
-                                ? lyricExceptions.First()
-                                : new AggregateException(lyricExceptions);
-
-                            throw new Exception("A lyric service failed.", lyricException);
+                            await ErrorHandling.ErrorLogAsync($"A lyric service failed at item {i + 1}.", lyricException, _progressPercentage);
                         }
                     }
                     else if (!OverwriteExistingLyricsMenuItem.Checked

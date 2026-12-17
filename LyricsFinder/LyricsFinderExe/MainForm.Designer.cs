@@ -98,7 +98,7 @@ namespace MediaCenter.LyricsFinder
             this.LyricsFinderCore.Dock = System.Windows.Forms.DockStyle.Fill;
             this.LyricsFinderCore.IsDataChanged = false;
             this.LyricsFinderCore.Location = new System.Drawing.Point(3, 3);
-            this.LyricsFinderCore.MinimumSize = new System.Drawing.Size(770, 200);
+            this.LyricsFinderCore.MinimumSize = new System.Drawing.Size(700, 200);
             this.LyricsFinderCore.Name = "LyricsFinderCore";
             this.LyricsFinderCore.Size = new System.Drawing.Size(978, 617);
             this.LyricsFinderCore.TabIndex = 1;

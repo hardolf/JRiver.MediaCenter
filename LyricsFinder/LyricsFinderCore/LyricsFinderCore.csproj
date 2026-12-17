@@ -75,6 +75,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xaml" />
     <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
     <Reference Include="WindowsBase" />
     <Reference Include="WindowsFormsIntegration" />
   </ItemGroup>
@@ -165,6 +166,11 @@
     <Compile Include="Model\LyricsResultEnum.cs" />
     <Compile Include="Model\GridColumnEnum.cs" />
     <Compile Include="Model\LyricServices\FoundLyricType.cs" />
+    <Compile Include="Model\LyricServices\SongMatcher.cs" />
+    <Compile Include="Model\SearchFailures.cs" />
+    <Compile Include="GridColumnWidths.cs" />
+    <Compile Include="PercentProgressBar.cs" />
+    <Compile Include="WrappingStatusLabel.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Properties\Resources.Designer.cs">
       <AutoGen>True</AutoGen>

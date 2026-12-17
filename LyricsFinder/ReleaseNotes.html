@@ -88,6 +88,29 @@
             <li>New: LRCLIB lyric service added - <a href="https://lrclib.net" target="_blank">https://lrclib.net</a>. It needs no account and is active from the start, also after an upgrade, where it is last in the list of services.</li>
             <li>Improved: The requests to a lyric service are sent one at a time, and LyricsFinder waits when the service asks for it. "Delay between searches" in the options is now the shortest delay between two requests to the same service.</li>
             <li>Improved: CajunLyrics and Musixmatch are called with https instead of http. An address saved by an earlier version is corrected at the start, unless you have changed it yourself.</li>
+            <li>Improved: Musixmatch and STANDS4 are skipped as long as their API key or user ID is missing. "Search all" tells so before it starts, and the Lyric Services window marks them.</li>
+            <li>Improved: Titles match, however a part number is written, e.g. "(Part 1)", "(Part1)" or "(Pt. 1)".</li>
+            <li>Improved: The log shows the progress of "Search all" for each 10% instead of for each song.</li>
+            <li>Improved: When a lyric is found during "Search all", the requests still running for the same song are canceled.</li>
+            <li>Fixed: The controls at the right edge of the main window were cut off when the window was made narrow.</li>
+            <li>Improved: The log tells when a DLL in the program folder cannot be read, e.g. a lyric service built for another version of LyricsFinder.</li>
+            <li>Improved: The Artist, Album, Title and Lyrics columns follow the width of the main window and keep their proportions.</li>
+            <li>Improved: The status line wraps a long text instead of clipping it, and the progress bar shows the percentage.</li>
+            <li>Improved: After "Search all", the log shows the number of requests to each lyric service, and how long the service asked LyricsFinder to wait.</li>
+            <li>Improved: A note in the title, such as "(Live)", "(Remastered)", "(CD 1)" or "(w/ Cass Elliot)", is left out of the search, which gives more hits.</li>
+            <li>Improved: The manual search also shows lyrics of songs with the same title by other artists, after those by the right artist, unless "Strict search only" is set.</li>
+            <li>Improved: Musixmatch is asked for fewer lyrics, only those of the songs that fit, which saves your daily limit.</li>
+            <li>Fixed: "Search all" could take the lyric of another song, especially from CajunLyrics, which answers with loose guesses. Now both artist and title must match.</li>
+            <li>Fixed: When the usage limit of Musixmatch was reached for the lyrics, but not for the searches, the result was "Not found". Now the service is suspended, and the reason is shown.</li>
+            <li>Fixed: The saved settings of a lyric service, e.g. its API key, were lost if LyricsFinder was started while the DLL of the service was missing. Now they are kept, and a message tells if no lyric services are found at all.</li>
+            <li>Fixed: The Lyric Services window failed with an error when no lyric services were found.</li>
+            <li>Fixed: The text of the main window could not be read in the plug-in with a dark Media Center skin, e.g. "Black on Black".</li>
+            <li>Fixed: The item information window failed with an error (HTTP 500) when it was opened with "Include calculated fields" checked.</li>
+            <li>Fixed: The missing data file of a new installation was logged as an error.</li>
+            <li>Fixed: The options window of a new installation could not be closed with "Close" or Esc while the connection options were empty. Now a warning names the missing options, and LyricsFinder stays open without a connection.</li>
+            <li>Fixed: LyricsFinder could crash while it was being closed, if it was waiting for an answer from Media Center.</li>
+            <li>Fixed: One failing lyric service stopped the whole "Search all". Now the search goes on with the other services. A service that fails 3 times in a row is left out of the rest of the search, and a message at the end tells which services dropped out and why.</li>
+            <li>Fixed: "Serial service requests during automatic search all" in the options still called all the services at the same time. Now they are called one at a time, until one of them finds a lyric.</li>
             <li>Removed: The lyric services AZLyrics, ChartLyrics and Lololyrics, as their search services no longer exist. The setup programs delete them from an existing installation. If you install by unpacking LyricsFinderFiles.&lt;version&gt;.zip over an earlier version, delete AZLyricsService.*, ChartLyricsService.* and LololyricsService.* from the folder yourself.</li>
         </ul>
     </div>

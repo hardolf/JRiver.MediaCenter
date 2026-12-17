@@ -71,6 +71,7 @@ namespace MediaCenter.LyricsFinder
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle6 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle7 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle8 = new System.Windows.Forms.DataGridViewCellStyle();
+            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle9 = new System.Windows.Forms.DataGridViewCellStyle();
             this.MainContainer = new System.Windows.Forms.ToolStripContainer();
             this.BottomMenu = new System.Windows.Forms.MenuStrip();
             this.SearchAllStartStopButton = new MediaCenter.LyricsFinder.StartStopToolStripButton();
@@ -78,8 +79,8 @@ namespace MediaCenter.LyricsFinder
             this.TestTextBox = new System.Windows.Forms.ToolStripTextBox();
             this.OverwriteExistingLyricsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.MainStatusStrip = new System.Windows.Forms.StatusStrip();
-            this.MainStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
-            this.MainProgressBar = new System.Windows.Forms.ToolStripProgressBar();
+            this.MainStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
+            this.MainProgressBar = new MediaCenter.LyricsFinder.PercentProgressBar();
             this.MainGridView = new System.Windows.Forms.DataGridView();
             this.PlayImage = new System.Windows.Forms.DataGridViewImageColumn();
             this.Index = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -279,7 +280,6 @@ namespace MediaCenter.LyricsFinder
             this.MainProgressBar.AutoToolTip = true;
             this.MainProgressBar.Name = "MainProgressBar";
             this.MainProgressBar.Size = new System.Drawing.Size(100, 16);
-            this.MainProgressBar.Style = System.Windows.Forms.ProgressBarStyle.Continuous;
             // 
             // MainGridView
             // 
@@ -299,6 +299,13 @@ namespace MediaCenter.LyricsFinder
             this.Title,
             this.Lyrics,
             this.Status});
+            dataGridViewCellStyle9.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
+            dataGridViewCellStyle9.BackColor = System.Drawing.SystemColors.Window;
+            dataGridViewCellStyle9.ForeColor = System.Drawing.SystemColors.WindowText;
+            dataGridViewCellStyle9.SelectionBackColor = System.Drawing.SystemColors.Highlight;
+            dataGridViewCellStyle9.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
+            dataGridViewCellStyle9.WrapMode = System.Windows.Forms.DataGridViewTriState.False;
+            this.MainGridView.DefaultCellStyle = dataGridViewCellStyle9;
             this.MainGridView.Dock = System.Windows.Forms.DockStyle.Fill;
             this.MainGridView.Location = new System.Drawing.Point(0, 0);
             this.MainGridView.MultiSelect = false;
@@ -374,36 +381,42 @@ namespace MediaCenter.LyricsFinder
             // 
             // Artist
             // 
+            this.Artist.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             dataGridViewCellStyle4.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopLeft;
             dataGridViewCellStyle4.Padding = new System.Windows.Forms.Padding(1);
             dataGridViewCellStyle4.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.Artist.DefaultCellStyle = dataGridViewCellStyle4;
+            this.Artist.FillWeight = 150F;
             this.Artist.HeaderText = "Artist";
+            this.Artist.MinimumWidth = 50;
             this.Artist.Name = "Artist";
             this.Artist.ReadOnly = true;
-            this.Artist.Width = 150;
             // 
             // Album
             // 
+            this.Album.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             dataGridViewCellStyle5.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopLeft;
             dataGridViewCellStyle5.Padding = new System.Windows.Forms.Padding(1);
             dataGridViewCellStyle5.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.Album.DefaultCellStyle = dataGridViewCellStyle5;
+            this.Album.FillWeight = 150F;
             this.Album.HeaderText = "Album";
+            this.Album.MinimumWidth = 50;
             this.Album.Name = "Album";
             this.Album.ReadOnly = true;
-            this.Album.Width = 150;
             // 
             // Title
             // 
+            this.Title.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             dataGridViewCellStyle6.Alignment = System.Windows.Forms.DataGridViewContentAlignment.TopLeft;
             dataGridViewCellStyle6.Padding = new System.Windows.Forms.Padding(1);
             dataGridViewCellStyle6.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.Title.DefaultCellStyle = dataGridViewCellStyle6;
+            this.Title.FillWeight = 150F;
             this.Title.HeaderText = "Title";
+            this.Title.MinimumWidth = 50;
             this.Title.Name = "Title";
             this.Title.ReadOnly = true;
-            this.Title.Width = 150;
             // 
             // Lyrics
             // 
@@ -412,7 +425,9 @@ namespace MediaCenter.LyricsFinder
             dataGridViewCellStyle7.Padding = new System.Windows.Forms.Padding(1);
             dataGridViewCellStyle7.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.Lyrics.DefaultCellStyle = dataGridViewCellStyle7;
+            this.Lyrics.FillWeight = 300F;
             this.Lyrics.HeaderText = "Lyrics";
+            this.Lyrics.MinimumWidth = 50;
             this.Lyrics.Name = "Lyrics";
             this.Lyrics.ReadOnly = true;
             // 
@@ -809,8 +824,10 @@ namespace MediaCenter.LyricsFinder
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoSize = true;
             this.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.BackColor = System.Drawing.SystemColors.Control;
             this.Controls.Add(this.MainContainer);
-            this.MinimumSize = new System.Drawing.Size(770, 200);
+            this.ForeColor = System.Drawing.SystemColors.ControlText;
+            this.MinimumSize = new System.Drawing.Size(700, 200);
             this.Name = "LyricsFinderCore";
             this.Size = new System.Drawing.Size(770, 200);
             this.Load += new System.EventHandler(this.LyricsFinderCore_LoadAsync);
@@ -844,7 +861,7 @@ namespace MediaCenter.LyricsFinder
 
         private System.Windows.Forms.ToolStripContainer MainContainer;
         private System.Windows.Forms.StatusStrip MainStatusStrip;
-        private System.Windows.Forms.ToolStripStatusLabel MainStatusLabel;
+        private WrappingStatusLabel MainStatusLabel;
         private System.Windows.Forms.MenuStrip TopMenu;
         private System.Windows.Forms.ToolStripMenuItem FileMenuItem;
         private System.Windows.Forms.ToolStripSeparator FileSepMenuItem2;
@@ -853,7 +870,7 @@ namespace MediaCenter.LyricsFinder
         private System.Windows.Forms.ToolStripMenuItem ToolsTestMenuItem;
         private System.Windows.Forms.MenuStrip BottomMenu;
         private StartStopToolStripButton SearchAllStartStopButton;
-        private System.Windows.Forms.ToolStripProgressBar MainProgressBar;
+        private PercentProgressBar MainProgressBar;
         private System.Windows.Forms.DataGridView MainGridView;
         private System.Windows.Forms.ToolStripTextBox TestTextBox;
         private System.Windows.Forms.ToolStripMenuItem FileSaveMenuItem;

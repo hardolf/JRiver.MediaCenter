@@ -120,12 +120,12 @@ namespace MediaCenter.LyricsFinder.Forms
         private async void LyricServicesContainer_RightPanelButton_ClickAsync(object sender, EventArgs e)
         {
             var dgv = LyricServiceListDataGridView;
-            DataGridViewRow row = dgv.SelectedRows?[0] ?? null;
 
             try
             {
                 if (dgv.SelectedRows.Count == 0) return;
 
+                var row = dgv.SelectedRows[0];
                 var rowIdxBefore = row.Index;
                 var serviceIdx = -1;
                 var service = GetSelectedService(out serviceIdx);
@@ -247,9 +247,15 @@ namespace MediaCenter.LyricsFinder.Forms
                         var isChecked = service.IsActive && !service.IsSuspended;
 
                         dgv.Rows.Add(isChecked, service.Credit.ServiceName, dailyQuota, service.RequestCountToday, service.RequestCountTotal, service.HitCountToday, service.HitCountTotal, quotaResetTimeString);
-                        ShowSuspension(dgv.Rows[dgv.Rows.Count - 1], service);
+                        ShowServiceStatus(dgv.Rows[dgv.Rows.Count - 1], service);
                     }
                 }
+
+                // Start at the first service that lacks a setting, so that e.g. an API key is not entered for another service
+                var incompleteRow = dgv.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Cells[1].ErrorText.Length > 0);
+
+                if (incompleteRow != null)
+                    dgv.CurrentCell = incompleteRow.Cells[1];
 
                 _isListReady = true;
 
@@ -294,6 +300,18 @@ namespace MediaCenter.LyricsFinder.Forms
                 e.Handled = true;
 
                 var dgv = LyricServiceListDataGridView;
+
+                // The list is empty when no lyric service DLLs were found
+                if (dgv.SelectedRows.Count == 0)
+                {
+                    if (e.KeyCode == Keys.Escape)
+                        Close();
+                    else
+                        e.Handled = false;
+
+                    return;
+                }
+
                 var row = dgv.SelectedRows[0];
                 var serviceIdx = -1;
                 var service = GetSelectedService(out serviceIdx);
@@ -710,6 +728,9 @@ namespace MediaCenter.LyricsFinder.Forms
             }
 
             service.ValidateDisplayProperties();
+
+            // A missing setting may have been filled in
+            ShowServiceStatus(LyricServiceListDataGridView.SelectedRows[0], service);
         }
 
 
@@ -723,7 +744,7 @@ namespace MediaCenter.LyricsFinder.Forms
             var isChecked = (row.Cells[0].Value == null) || !((bool)row.Cells[0].Value);
 
             row.Cells[0].Value = isChecked;
-            ShowSuspension(row);
+            ShowServiceStatus(row);
             ShowDetails(isChecked);
         }
 
@@ -731,10 +752,11 @@ namespace MediaCenter.LyricsFinder.Forms
         /// <summary>
         /// Shows whether the service of the specified row is suspended for this session: a grey row with the reason
         /// as tooltip, as long as its check box is not ticked. Otherwise a normal row with the service comment.
+        /// A ticked service that lacks a setting, e.g. its API key, is shown in red with an error icon, as it is skipped.
         /// </summary>
         /// <param name="row">The service list row.</param>
         /// <param name="service">The service in the row; looked up by the service name in the row if <c>null</c>.</param>
-        private void ShowSuspension(DataGridViewRow row, AbstractLyricService service = null)
+        private void ShowServiceStatus(DataGridViewRow row, AbstractLyricService service = null)
         {
             var serviceName = row.Cells[1].Value as string ?? string.Empty;
 
@@ -751,7 +773,15 @@ namespace MediaCenter.LyricsFinder.Forms
                     + "Tick the check box to resume the service now. Otherwise it is active again when LyricsFinder restarts."
                 : string.Empty;
 
-            row.DefaultCellStyle.ForeColor = isSuspendedShown ? SystemColors.GrayText : Color.Empty;
+            var missingText = isChecked ? service.MissingSettingText : null;
+
+            if (missingText != null)
+                status = $"This service is skipped in the searches, as {missingText}.";
+
+            row.DefaultCellStyle.ForeColor = (missingText != null) ? Color.Firebrick
+                : isSuspendedShown ? SystemColors.GrayText
+                : Color.Empty;
+            row.Cells[1].ErrorText = (missingText != null) ? status : string.Empty;
 
             foreach (DataGridViewCell cell in row.Cells)
             {
@@ -760,7 +790,7 @@ namespace MediaCenter.LyricsFinder.Forms
 
             row.Cells[1].ToolTipText = service.Comment.IsNullOrEmptyTrimmed()
                 ? status
-                : (isSuspendedShown ? status + Constants.DoubleNewLine : string.Empty) + service.Comment;
+                : ((status.Length > 0) ? status + Constants.DoubleNewLine : string.Empty) + service.Comment;
         }
 
 
@@ -773,6 +803,15 @@ namespace MediaCenter.LyricsFinder.Forms
 
             AbstractLyricService service = null;
             var dgv = LyricServiceListDataGridView;
+
+            // The list is empty when no lyric service DLLs were found
+            if (dgv.SelectedRows.Count == 0)
+            {
+                MoveDownButton.Enabled = false;
+                MoveUpButton.Enabled = false;
+                return;
+            }
+
             var row = dgv.SelectedRows[0];
             var serviceIdx = -1;
             var tlp = LyricServiceDetailsTableLayoutPanel;

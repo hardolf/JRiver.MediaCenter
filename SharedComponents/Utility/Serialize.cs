@@ -319,7 +319,13 @@ namespace MediaCenter.SharedComponents
 
             var declaration = doc.Declaration?.ToString() ?? string.Empty;
 
-            return declaration + doc.ToString(SaveOptions.DisableFormatting);
+            var ret = new StringBuilder(declaration);
+
+            // XDocument.ToString would write a CR as a plain character, and the next reader would drop it
+            using (var writer = XmlWriter.Create(ret, new XmlWriterSettings { OmitXmlDeclaration = true, NewLineHandling = NewLineHandling.Entitize }))
+                doc.Save(writer);
+
+            return ret.ToString();
         }
 
 

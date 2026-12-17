@@ -831,15 +831,12 @@ namespace MediaCenter.LyricsFinder
 
             try
             {
-                // Save the columns' widths
-                var colDisplayWidths = new List<int>();
+                // Save the columns' widths, unless the columns only follow the width of the window
+                var columnWidths = GridColumnWidths.ToText(MainGridView);
 
-                foreach (DataGridViewColumn col in MainGridView.Columns)
-                {
-                    colDisplayWidths.Add(col.Width);
-                }
+                if (columnWidths == LyricsFinderData.MainData.MainGridColumnWidths) return;
 
-                LyricsFinderData.MainData.MainGridColumnWidths = string.Join(",", colDisplayWidths);
+                LyricsFinderData.MainData.MainGridColumnWidths = columnWidths;
                 await LyricsFinderData.SaveAsync();
             }
             catch (Exception ex)
@@ -969,6 +966,8 @@ namespace MediaCenter.LyricsFinder
 
                 await SetPlayingImagesAndMenusAsync();
 
+                if (_isOnHandleDestroyedDone) return; // Closed while we waited for Media Center
+
                 // Source: https://blog.cdemi.io/async-waiting-inside-c-sharp-locks/
                 await _semaphoreSlim.WaitAsync();
 
@@ -998,6 +997,8 @@ namespace MediaCenter.LyricsFinder
             }
             catch (Exception ex)
             {
+                if (_isOnHandleDestroyedDone) return; // Closed while we waited for Media Center
+
                 // We don't bother the user with this error, since MC could just be shut down.
                 // Instead we set up the timer interval and try again.
                 // Also, we only log the first incident.
@@ -1011,9 +1012,12 @@ namespace MediaCenter.LyricsFinder
             }
             finally
             {
-                McStatusTimer.Start();
+                if (!_isOnHandleDestroyedDone)
+                {
+                    McStatusTimer.Start();
 
-                GC.Collect();
+                    GC.Collect();
+                }
             }
         }
 
@@ -1149,6 +1153,12 @@ namespace MediaCenter.LyricsFinder
                 if (!_isDesignTime && !_isOnHandleDestroyedDone)
                 {
                     _isOnHandleDestroyedDone = true;
+
+                    // Before anything is disposed. A timer event that is waiting for an answer checks the flag when it continues.
+                    McStatusTimer.Stop();
+                    ReadyTimer.Stop();
+                    UpdateCheckTimer.Stop();
+
                     _progressPercentage = 0;
 #pragma warning disable CS4014 // Because this call is not awaited, execution of the current method continues before the call is completed
                     StatusLogAsync("LyricsFinder for JRiver Media Center closed.");
@@ -1253,8 +1263,9 @@ namespace MediaCenter.LyricsFinder
             {
                 var duration = DateTime.Now - begin;
 
-                if ((!_isStandAlone && LyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectPlugin)
-                    || (_isStandAlone && LyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectStandalone))
+                if (!_isOnHandleDestroyedDone
+                    && ((!_isStandAlone && LyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectPlugin)
+                        || (_isStandAlone && LyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectStandalone)))
                     await StatusMessageAsync($"Collected playlists for the current items in {duration:m\\:ss}.", true, true, 10);
             }
         }
@@ -1272,6 +1283,14 @@ namespace MediaCenter.LyricsFinder
             try
             {
                 if (_isDesignTime) return;
+
+                // Asked before the search starts, while the user is still there
+                if (!ConfirmSkippedServices())
+                {
+                    SearchAllStartStopButton.SetRunningState(false);
+                    ToolsSearchAllStartStopButton.SetRunningState(false);
+                    return;
+                }
 
                 ToolsSearchAllStartStopButton.Start();
 
@@ -1436,6 +1455,8 @@ namespace MediaCenter.LyricsFinder
             {
                 // We ignore this exception for now
                 // ErrorReport(SharedComponents.Utility.GetActualAsyncMethodName(), ex);
+
+                if (_isOnHandleDestroyedDone) return;
 
                 UpdateCheckTimer.Interval *= 10;
                 UpdateCheckTimer.Start();

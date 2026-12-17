@@ -1,6 +1,7 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Threading;
@@ -123,6 +124,20 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
+        /// Searches for records.
+        /// </summary>
+        /// <param name="uri">The URI of the search.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The found records.</returns>
+        private async Task<List<LrclibRecord>> SearchRecordsAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            var json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
+
+            return JsonConvert.DeserializeObject<List<LrclibRecord>>(json) ?? new List<LrclibRecord>();
+        }
+
+
+        /// <summary>
         /// Processes the specified MediaCenter item.
         /// </summary>
         /// <param name="mcItem">The current Media Center item.</param>
@@ -153,16 +168,30 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 var serviceUrl = Credit.ServiceUrl.AbsoluteUri.TrimEnd('/');
 
-                uri = Utility.BuildRequestUri($"{serviceUrl}/search", ("track_name", mcItem.Name.Trim()),
-                    ("artist_name", mcItem.Artist.IsNullOrEmptyTrimmed() ? null : mcItem.Artist.Trim()));
+                var title = SongMatcher.RemoveRecordingNote(mcItem.Name);
+                var hasArtist = !mcItem.Artist.IsNullOrEmptyTrimmed();
+
+                uri = Utility.BuildRequestUri($"{serviceUrl}/search", ("track_name", title),
+                    ("artist_name", hasArtist ? mcItem.Artist.Trim() : null));
 
                 // The answer holds the complete lyrics, so one request is enough
-                var json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
-                var records = JsonConvert.DeserializeObject<List<LrclibRecord>>(json) ?? new List<LrclibRecord>();
+                var records = await SearchRecordsAsync(uri, cancellationToken).ConfigureAwait(false);
 
-                foreach (var record in LrclibMatcher.Select(records, mcItem, isMatchRequired: !isGetAll))
+                // But search for the title alone too, if lyrics by other artists are wanted
+                if (hasArtist && !IsArtistRequired(mcItem, isGetAll))
                 {
-                    await AddFoundLyric(record.PlainLyrics, new Uri($"{serviceUrl}/get/{record.Id}")).ConfigureAwait(false);
+                    uri = Utility.BuildRequestUri($"{serviceUrl}/search", ("track_name", title));
+                    records.AddRange(await SearchRecordsAsync(uri, cancellationToken).ConfigureAwait(false));
+                }
+
+                var matches = SelectMatchingSongs(records.Where(r => r != null), r => (r.ArtistName, r.TrackName), mcItem, isGetAll);
+
+                foreach (var (record, isArtistMatch) in LrclibMatcher.Sort(matches, mcItem))
+                {
+                    var foundLyric = await AddFoundLyric(record.PlainLyrics, new Uri($"{serviceUrl}/get/{record.Id}")).ConfigureAwait(false);
+
+                    if (foundLyric != null)
+                        foundLyric.IsOtherArtist = !isArtistMatch;
 
                     if (!isGetAll)
                         break;

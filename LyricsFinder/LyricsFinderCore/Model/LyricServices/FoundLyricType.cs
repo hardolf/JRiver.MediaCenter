@@ -111,6 +111,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
+        /// Gets or sets a value indicating whether the lyric is from a song with the right title, but by another artist.
+        /// </summary>
+        public bool IsOtherArtist { get; set; }
+
+
+        /// <summary>
         /// Gets or sets the found lyrics credit text.
         /// </summary>
         /// <value>

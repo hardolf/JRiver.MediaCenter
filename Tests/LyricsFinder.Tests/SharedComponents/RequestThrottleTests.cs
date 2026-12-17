@@ -126,6 +126,26 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
 
 
         [TestMethod]
+        public async Task Statistics_CountRequestsAndWaits()
+        {
+            var throttle = new RequestThrottle();
+            var before = throttle.GetStatistics();
+            var count = 0;
+
+            await throttle.RunAsync(() => (++count == 1)
+                ? throw new HttpStatusException("Test", HttpStatusException.TooManyRequests, TimeSpan.FromMilliseconds(100))
+                : Task.FromResult(42), 0);
+
+            var statistics = throttle.GetStatistics().Since(before);
+
+            Assert.AreEqual(2, statistics.RequestCount);
+            Assert.AreEqual(1, statistics.WaitCount);
+            Assert.IsGreaterThan(50.0, statistics.WaitTime.TotalMilliseconds);
+            Assert.AreEqual(0, before.RequestCount, "An earlier reading does not change");
+        }
+
+
+        [TestMethod]
         public async Task Waiting_CanBeCanceled()
         {
             var throttle = new RequestThrottle();

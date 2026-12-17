@@ -29,6 +29,9 @@ namespace MediaCenter.SharedComponents
         private TimeSpan _blockedUntil = TimeSpan.Zero;
         private TimeSpan? _lastRequestEnd;
 
+        // Replaced by a new instance at every change, so it can be read at any time
+        private volatile RequestStatistics _statistics = new RequestStatistics(0, TimeSpan.Zero, 0, TimeSpan.Zero);
+
 
         /// <summary>
         /// Gets the maximum number of times one request is sent.
@@ -78,12 +81,17 @@ namespace MediaCenter.SharedComponents
                 {
                     await WaitForTurnAsync(pause, cancellationToken).ConfigureAwait(false);
 
+                    var begin = _clock.Elapsed;
+                    var isWaitAsked = false;
+
                     try
                     {
                         return await request().ConfigureAwait(false);
                     }
                     catch (HttpStatusException ex) when (ex.IsRetryRequested)
                     {
+                        isWaitAsked = true;
+
                         var retryAfter = ex.RetryAfter ?? _defaultRetryAfter;
 
                         // GetRandomizedDelay gives 50-150% of its argument, so this adds 10-30%
@@ -97,6 +105,7 @@ namespace MediaCenter.SharedComponents
                     finally
                     {
                         _lastRequestEnd = _clock.Elapsed;
+                        AddStatistics(1, _lastRequestEnd.Value - begin, isWaitAsked ? 1 : 0, TimeSpan.Zero);
                     }
                 }
             }
@@ -104,6 +113,25 @@ namespace MediaCenter.SharedComponents
             {
                 _gate.Release();
             }
+        }
+
+
+        /// <summary>
+        /// Gets the statistics since this instance was created.
+        /// </summary>
+        /// <returns>The statistics until now. They do not change later.</returns>
+        public RequestStatistics GetStatistics() => _statistics;
+
+
+        /// <summary>
+        /// Adds to the statistics. Only called while the gate is held.
+        /// </summary>
+        private void AddStatistics(int requestCount, TimeSpan requestTime, int waitCount, TimeSpan waitTime)
+        {
+            var old = _statistics;
+
+            _statistics = new RequestStatistics(old.RequestCount + requestCount, old.RequestTime + requestTime,
+                old.WaitCount + waitCount, old.WaitTime + waitTime);
         }
 
 
@@ -129,7 +157,17 @@ namespace MediaCenter.SharedComponents
                 wait = blocked;
 
             if (wait > TimeSpan.Zero)
-                await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+            {
+                try
+                {
+                    await Task.Delay(wait, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (blocked > TimeSpan.Zero)
+                        AddStatistics(0, TimeSpan.Zero, 0, _clock.Elapsed - now); // Also when the waiting is canceled
+                }
+            }
             else
                 cancellationToken.ThrowIfCancellationRequested();
         }

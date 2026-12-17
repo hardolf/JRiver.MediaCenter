@@ -78,6 +78,20 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
 
 
         [TestMethod]
+        public void RemoveElementsOfUnknownXsiType_WithAnUnknownService_KeepsTheSavedCarriageReturnsInTheOtherServices()
+        {
+            // LyricsFinder saves CR+LF as "&#xD;" and a line feed
+            var result = DataXml.Replace("Line 1\r\n", "Line 1&#xD;\n").RemoveElementsOfUnknownXsiType("LyricService", KnownTypes, out _);
+
+            var doc = new XmlDocument();
+            using (var reader = XmlReader.Create(new StringReader(result)))
+                doc.Load(reader);
+
+            Assert.AreEqual("Line 1\r\nLine 2", doc.GetElementsByTagName("Comment")[0].InnerText);
+        }
+
+
+        [TestMethod]
         public void RemoveElementsOfUnknownXsiType_WithOnlyKnownServices_ReturnsTheSameText()
         {
             var knownTypes = new[] { "Stands4Service", "ApiseedsService", "MusiXmatchService" };

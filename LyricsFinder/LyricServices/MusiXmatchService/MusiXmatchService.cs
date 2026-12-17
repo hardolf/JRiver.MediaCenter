@@ -28,6 +28,14 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
     public class MusiXmatchService : AbstractLyricService, ILyricService
     {
 
+        // The current search, for the error message when a lyric request fails. Each search has its own clone of the service.
+        [NonSerialized]
+        private McMplItem _mcItem;
+
+        [NonSerialized]
+        private bool _isGetAll;
+
+
         /// <summary>
         /// Gets or sets the token.
         /// </summary>
@@ -36,6 +44,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// </value>
         [XmlElement]
         public string Token { get; set; }
+
+        /// <inheritdoc />
+        [XmlIgnore]
+        public override string MissingSettingText => Token.IsNullOrEmptyTrimmed() ? "the API key (Token) is missing" : null;
 
 
         /// <summary>
@@ -111,6 +123,17 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             // Deserialize the returned JSON
             var lyricDyn = JsonConvert.DeserializeObject<dynamic>(json);
+
+            // As in the search, the real status is in the JSON header. The search may still be answered when the
+            // usage limit is reached for the lyrics, so it must be checked here too.
+            var statusCode = (int?)lyricDyn?.message?.header?.status_code ?? 0;
+
+            if (statusCode == 404)
+                return null; // The track has no lyric
+
+            if (statusCode != 200)
+                ApiStatusError(statusCode, (string)lyricDyn?.message?.header?.hint, _mcItem, _isGetAll, isLyricRequest: true);
+
             var lyricDynBody = lyricDyn.message.body;
             dynamic lyricsDyn;
 
@@ -138,6 +161,45 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
+        /// Searches for tracks.
+        /// </summary>
+        /// <param name="uri">The URI of the search.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The found tracks, without those that Musixmatch says have no lyric.</returns>
+        private async Task<List<(long TrackId, long CommonTrackId, string Artist, string Title)>> SearchTracksAsync(Uri uri, CancellationToken cancellationToken)
+        {
+            var ret = new List<(long TrackId, long CommonTrackId, string Artist, string Title)>();
+            var json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
+
+            // Deserialize the returned JSON
+            var searchDyn = JsonConvert.DeserializeObject<dynamic>(json);
+
+            // Musixmatch answers HTTP 200 even on failure; the real status is in the JSON header,
+            // and on failure the body is an empty array instead of an object holding track_list.
+            var statusCode = (int?)searchDyn?.message?.header?.status_code ?? 0;
+
+            if (statusCode == 404)
+                return ret; // Nothing found
+
+            if (statusCode != 200)
+                ApiStatusError(statusCode, (string)searchDyn?.message?.header?.hint, _mcItem, _isGetAll);
+
+            foreach (var trackDyn in searchDyn.message.body.track_list)
+            {
+                var track = trackDyn?.track;
+
+                if (((int?)track?.has_lyrics ?? 1) == 0)
+                    continue;
+
+                // The values are converted, so the dynamic JSON values do not make the later calls dynamically bound
+                ret.Add(((long)(track?.track_id ?? 0), (long)(track?.commontrack_id ?? 0), (string)track?.artist_name, (string)track?.track_name));
+            }
+
+            return ret;
+        }
+
+
+        /// <summary>
         /// Processes the specified MediaCenter item.
         /// </summary>
         /// <param name="mcItem">The current Media Center item.</param>
@@ -154,9 +216,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         {
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
-            var json = string.Empty;
+            _mcItem = mcItem;
+            _isGetAll = isGetAll;
+
+            var title = SongMatcher.RemoveRecordingNote(mcItem.Name);
             var uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search",
-                ("apikey", Token), ("q_artist", mcItem.Artist), ("q_track", mcItem.Name));
+                ("apikey", Token), ("q_artist", mcItem.Artist), ("q_track", title));
 
             try
             {
@@ -166,38 +231,22 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // https://api.musixmatch.com/ws/1.1/track.search?apikey=xxxxxxxxxxxxxxxxxxxxx&q_artist=Dire%20Straits&q_track=Lions
                 // https://api.musixmatch.com/ws/1.1/track.lyrics.get?apikey=xxxxxxxxxxxxxxxxxxxxx&track_id=72952844&commontrack_id=61695
 
-                // First we search for the track
-                json = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
+                // First we search for the track by the artist
+                var tracks = await SearchTracksAsync(uri, cancellationToken).ConfigureAwait(false);
 
-                // Deserialize the returned JSON
-                var searchDyn = JsonConvert.DeserializeObject<dynamic>(json);
-
-                // Musixmatch answers HTTP 200 even on failure; the real status is in the JSON header,
-                // and on failure the body is an empty array instead of an object holding track_list.
-                var statusCode = (int?)searchDyn?.message?.header?.status_code ?? 0;
-
-                if (statusCode == 404)
-                    return this; // Nothing found
-
-                if (statusCode != 200)
-                    ApiStatusError(statusCode, (string)searchDyn?.message?.header?.hint, mcItem, isGetAll);
-
-                var trackDyns = searchDyn.message.body.track_list;
-
-                // Now we get the lyrics for each search result
-                var uris = new List<Uri>();
-
-                foreach (var trackDyn in trackDyns)
+                // Then for the track title alone, if lyrics by other artists are wanted too
+                if (!mcItem.Artist.IsNullOrEmptyTrimmed() && !IsArtistRequired(mcItem, isGetAll))
                 {
-                    // The IDs are read as numbers, so the dynamic JSON values do not make the call dynamically bound
-                    var trackId = (long)(trackDyn?.track?.track_id ?? 0);
-                    var commonTrackId = (long)(trackDyn?.track?.commontrack_id ?? 0);
-
-                    uris.Add(Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.lyrics.get",
-                        ("apikey", Token), ("track_id", trackId), ("commontrack_id", commonTrackId)));
+                    uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search", ("apikey", Token), ("q_track", title));
+                    tracks = tracks.Union(await SearchTracksAsync(uri, cancellationToken).ConfigureAwait(false)).ToList();
                 }
 
-                await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
+                // Now we get the lyrics for the matching tracks, each with one request
+                var matches = SelectMatchingSongs(tracks, t => (t.Artist, t.Title), mcItem, isGetAll)
+                    .Select(m => (Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.lyrics.get",
+                        ("apikey", Token), ("track_id", m.Song.TrackId), ("commontrack_id", m.Song.CommonTrackId)), m.IsArtistMatch));
+
+                await ExtractMatchingLyricTextsAsync(matches, cancellationToken, isGetAll).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -232,9 +281,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="hint">The hint from the JSON response header, if any.</param>
         /// <param name="mcItem">The current Media Center item.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all search hits; else get the first one only.</param>
-        /// <exception cref="LyricsQuotaExceededException">On status 401, 402, 403 or 429; the service is suspended for the rest of the session.</exception>
+        /// <param name="isLyricRequest">if set to <c>true</c> the failing request was for a lyric; else it was the search for the track.</param>
+        /// <exception cref="LyricsQuotaExceededException">On status 401, 402 or 429, or 403 from the search; the service is suspended for the rest of the session.</exception>
         /// <exception cref="LyricServiceBaseException">On any other failure status.</exception>
-        private void ApiStatusError(int statusCode, string hint, McMplItem mcItem, bool isGetAll)
+        private void ApiStatusError(int statusCode, string hint, McMplItem mcItem, bool isGetAll, bool isLyricRequest = false)
         {
             var reason = statusCode switch
             {
@@ -251,7 +301,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             var msg = $"{Credit.ServiceName} returned status {statusCode} ({reason}) for: " + Constants.NewLine
                 + $"\"{mcItem.Artist}\" - \"{mcItem.Album}\" - \"{mcItem.Name}\".";
 
-            if (statusCode is 401 or 402 or 403 or 429)
+            // A 403 on a lyric may be about that track only, so it is a failure but does not suspend the service
+            if ((statusCode is 401 or 402 or 429) || ((statusCode == 403) && !isLyricRequest))
             {
                 IsActive = false;
 

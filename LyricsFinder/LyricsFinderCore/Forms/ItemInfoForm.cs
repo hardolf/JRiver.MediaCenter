@@ -27,6 +27,8 @@ namespace MediaCenter.LyricsFinder.Forms
     public partial class ItemInfoForm : Form
     {
 
+        private bool _isDataReady = false;
+
         const string _emptyPlayListCollection = "<Not collected yet, try again later...>";
 
         private readonly int _mcItemKey = -1;
@@ -102,6 +104,9 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
+                // Setting the saved check mark in the load event comes here too, before the fields are fetched
+                if (!_isDataReady) return;
+
                 await FillData();
             }
             catch (Exception ex)
@@ -169,6 +174,8 @@ namespace MediaCenter.LyricsFinder.Forms
 
                 if (_itemFields.TryGetValue("Name", out var text))
                     Text = text;
+
+                _isDataReady = true;
 
                 await FillData();
             }

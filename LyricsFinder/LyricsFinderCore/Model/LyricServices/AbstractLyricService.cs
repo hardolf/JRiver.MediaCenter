@@ -47,6 +47,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         // One throttle per service type, shared by the service and all its search clones
         private static readonly ConcurrentDictionary<Type, RequestThrottle> _throttles = new ConcurrentDictionary<Type, RequestThrottle>();
 
+        // Shared by the service and its search clones
+        private RequestThrottle Throttle => _throttles.GetOrAdd(GetType(), _ => new RequestThrottle());
+
 
         /**********************/
         /***** Properties *****/
@@ -231,6 +234,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// </value>
         [XmlIgnore]
         public virtual LyricsFinderDataType LyricsFinderData { get; set; }
+
+        /// <summary>
+        /// Gets the text telling which setting the service needs but does not have, e.g. its API key.
+        /// </summary>
+        /// <value>
+        /// The text, e.g. "the API key (Token) is missing"; <c>null</c> if nothing is missing.
+        /// </value>
+        /// <remarks>
+        /// A service with a missing setting is skipped in the searches, as its requests can only fail.
+        /// </remarks>
+        [XmlIgnore]
+        public virtual string MissingSettingText => null;
 
         /// <summary>
         /// Gets the shortest pause in milliseconds between two requests that this service allows.
@@ -528,6 +543,96 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
+        /// Gets the statistics of the requests to this service since the program started.
+        /// </summary>
+        /// <returns>The statistics, shared by all search clones of the service.</returns>
+        public RequestStatistics GetRequestStatistics() => Throttle.GetStatistics();
+
+
+        /// <summary>
+        /// Determines whether a found song must have the artist of the item, and not only the title.
+        /// </summary>
+        /// <param name="mcItem">The Media Center item.</param>
+        /// <param name="isGetAll">if set to <c>true</c> the user chooses among all the lyrics; else the first one is taken.</param>
+        /// <returns>
+        /// <c>true</c> in an automatic search, where nobody checks the lyric, and with
+        /// <see cref="MainDataType.StrictSearchOnly"/>; <c>false</c> in other manual searches, e.g. to find a song that
+        /// Joan Baez sings with the lyric found for Bob Dylan, and for an item without an artist.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">mcItem</exception>
+        protected bool IsArtistRequired(McMplItem mcItem, bool isGetAll)
+        {
+            if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
+
+            return !mcItem.Artist.IsNullOrEmptyTrimmed()
+                && (!isGetAll || (LyricsFinderData?.MainData?.StrictSearchOnly ?? false));
+        }
+
+
+        /// <summary>
+        /// Selects the songs found by the service that fit the item, those with the item's artist first.
+        /// </summary>
+        /// <typeparam name="T">The service's own type of a found song.</typeparam>
+        /// <param name="songs">The songs.</param>
+        /// <param name="getNames">The function getting the artist and title of a song.</param>
+        /// <param name="mcItem">The Media Center item.</param>
+        /// <param name="isGetAll">if set to <c>true</c> the user chooses among all the lyrics; else the first one is taken.</param>
+        /// <returns>The songs with the item's title, and with its artist if <see cref="IsArtistRequired"/>. The order is
+        /// otherwise kept. An item without an artist matches all artists.</returns>
+        /// <exception cref="ArgumentNullException">songs
+        /// or
+        /// getNames
+        /// or
+        /// mcItem</exception>
+        /// <remarks>
+        /// Use this in every service that does not only answer with the exact song, as most services also answer with
+        /// songs that merely resemble the one asked for.
+        /// </remarks>
+        protected List<(T Song, bool IsArtistMatch)> SelectMatchingSongs<T>(IEnumerable<T> songs, Func<T, (string Artist, string Title)> getNames, McMplItem mcItem, bool isGetAll)
+        {
+            if (songs == null) throw new ArgumentNullException(nameof(songs));
+            if (getNames == null) throw new ArgumentNullException(nameof(getNames));
+            if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
+
+            var isArtistRequired = IsArtistRequired(mcItem, isGetAll);
+            var hasArtist = !mcItem.Artist.IsNullOrEmptyTrimmed();
+
+            return songs
+                .Select(s => (Song: s, Names: getNames(s)))
+                .Where(x => SongMatcher.IsTitleMatch(x.Names.Title, mcItem.Name))
+                .Select(x => (x.Song, IsArtistMatch: !hasArtist || SongMatcher.IsArtistMatch(x.Names.Artist, mcItem.Artist)))
+                .Where(x => x.IsArtistMatch || !isArtistRequired)
+                .OrderByDescending(x => x.IsArtistMatch)
+                .ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the lyrics of the matching songs in their order.
+        /// </summary>
+        /// <param name="songs">The address of each lyric, and whether the song has the item's artist.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <param name="isGetAll">if set to <c>true</c> get all the lyrics; else stop at the first one.</param>
+        /// <exception cref="ArgumentNullException">songs</exception>
+        protected async Task ExtractMatchingLyricTextsAsync(IEnumerable<(Uri Uri, bool IsArtistMatch)> songs, CancellationToken cancellationToken, bool isGetAll)
+        {
+            if (songs == null) throw new ArgumentNullException(nameof(songs));
+
+            foreach (var (uri, isArtistMatch) in songs)
+            {
+                var oldCount = FoundLyricList.Count;
+                var lyricText = await ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
+
+                foreach (var foundLyric in FoundLyricList.Skip(oldCount))
+                    foundLyric.IsOtherArtist = !isArtistMatch;
+
+                if (!isGetAll && !lyricText.IsNullOrEmptyTrimmed())
+                    break;
+            }
+        }
+
+
+        /// <summary>
         /// Get string asynchronous from HTTP request to the lyric service.
         /// </summary>
         /// <param name="requestUri">The request URI. Build it with <see cref="SharedComponents.Utility.BuildRequestUri"/>,
@@ -548,7 +653,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             var ret = string.Empty;
 
-            var throttle = _throttles.GetOrAdd(GetType(), _ => new RequestThrottle());
+            var throttle = Throttle;
             var pause = Math.Max(MinimumPauseMilliSeconds,
                 AsyncUtility.GetRandomizedDelay(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches));
 

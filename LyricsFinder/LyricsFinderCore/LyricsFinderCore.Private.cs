@@ -47,6 +47,7 @@ namespace MediaCenter.LyricsFinder
         private static int _globalExceptionHandlersRegistered; // 0 or 1, set once with Interlocked
 
         private bool _isConnectedToMc = false;
+        private bool _isConnectionInitialized = false;
         private readonly bool _isDesignTime = false;
         private bool _isGridDataChanged = false; // Do not change this in code, always change the <c>IsDataChanged</c> property instead.
         private bool _isOnHandleDestroyedDone = false;
@@ -58,6 +59,9 @@ namespace MediaCenter.LyricsFinder
         private int _playingKey = -1;
         private int _selectedKey = -1;
         private static int _progressPercentage = -1;
+
+        // The last 10% step of the automatic search that was logged
+        private int _loggedProgressTenth;
 
         private readonly string _logHeader = "".PadRight(80, '-');
 
@@ -199,6 +203,9 @@ namespace MediaCenter.LyricsFinder
         /// </remarks>
         private async Task ErrorReportAsync(string methodName, Exception exception, string message = null)
         {
+            // An error in something that was still running when LyricsFinder was closed
+            if (_isOnHandleDestroyedDone) return;
+
             // Stop the timers
             McStatusTimer.Stop();
             UpdateCheckTimer.Stop();
@@ -473,16 +480,21 @@ namespace MediaCenter.LyricsFinder
 
                     if (LyricsFinderData.RemovedLyricServiceTypes.Count > 0)
                     {
-                        await Logging.LogAsync(_progressPercentage, "Removed lyric services that this version does not include: "
+                        await Logging.LogAsync(_progressPercentage, "Removed lyric services that LyricsFinder no longer includes: "
                             + string.Join(", ", LyricsFinderData.RemovedLyricServiceTypes) + ".");
 
                         // Keep the file as it was, as the next save leaves those services out
                         await LyricsFinderData.EnsureMigrationBackupAsync();
                     }
+
+                    if (LyricsFinderData.UnavailableLyricServiceTypes.Count > 0)
+                        await Logging.LogAsync(_progressPercentage, "Warning: These lyric services are not available, as their DLLs are missing or cannot be read: "
+                            + string.Join(", ", LyricsFinderData.UnavailableLyricServiceTypes) + ". Their settings are kept in the data file.");
                 }
-                catch (FileNotFoundException ex)
+                catch (FileNotFoundException) when (!File.Exists(dataFile))
                 {
-                    await ErrorHandling.ErrorLogAsync($"LyricsFinder data file \"{dataFile}\" not found, initializing a new set of services.", ex);
+                    // Normal for a new installation
+                    await Logging.LogAsync(_progressPercentage, $"The LyricsFinder data file \"{dataFile}\" does not exist yet, initializing a new set of services.");
                     LyricsFinderData = new LyricsFinderDataType(dataFile)
                     {
                         IsSaveOk = true
@@ -541,6 +553,16 @@ namespace MediaCenter.LyricsFinder
                 }
 
                 await LyricsFinderData.SaveAsync();
+
+                if (services.Count == 0)
+                {
+                    var msg = "No lyric services were found, so LyricsFinder cannot search for lyrics." + Constants.DoubleNewLine
+                        + $"Their DLL files are missing in the program folder \"{Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)}\". "
+                        + "Please install LyricsFinder again. Saved settings, e.g. API keys, are kept.";
+
+                    await Logging.LogAsync(_progressPercentage, "Warning: " + msg);
+                    MessageBox.Show(this, msg, "No lyric services", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
             catch (Exception ex)
             {
@@ -634,8 +656,13 @@ namespace MediaCenter.LyricsFinder
                        .GetTypes()
                        .Where(t => t.IsSubclassOf(typeof(AbstractLyricService)));
                 }
-                catch (ReflectionTypeLoadException)
+                catch (ReflectionTypeLoadException ex)
                 {
+                    // E.g. a lyric service built for another version of LyricsFinder. The loader exceptions tell the cause.
+                    var reasons = ex.LoaderExceptions.Where(e => e != null).Select(e => e.Message).Distinct();
+
+                    await Logging.LogAsync(_progressPercentage, $"Warning: \"{file}\" is skipped, as its types cannot be read. "
+                        + $"If it contains a lyric service, that service is not available. Reason: {string.Join(" ", reasons)}");
                     continue;
                 }
                 catch (Exception ex)
@@ -682,17 +709,10 @@ namespace MediaCenter.LyricsFinder
 
             // Restore the columns' widths
             seq = LyricsFinderData.MainData.MainGridColumnWidths;
+            GridColumnWidths.Restore(MainGridView, seq);
 
-            if (!seq.IsNullOrEmptyTrimmed())
-            {
-                var colDisplayWidths = seq.Split(',');
-
-                for (int i = 0; i < colDisplayWidths.Length; i++)
-                {
-                    if (int.TryParse(colDisplayWidths[i], NumberStyles.None, ci, out var width))
-                        MainGridView.Columns[i].Width = width;
-                }
-            }
+            // The ColumnWidthChanged event may have stored the widths when only some of them were restored
+            LyricsFinderData.MainData.MainGridColumnWidths = seq;
 
             // Restore the columns' display indices
             seq = LyricsFinderData.MainData.MainGridColumnDisplaySequence;
@@ -1016,6 +1036,9 @@ namespace MediaCenter.LyricsFinder
             var selectedKeyCell = selectedRows[0].Cells[(int)GridColumnEnum.Key] as DataGridViewTextBoxCell;
             var selectedKey = (int)(selectedKeyCell?.Value ?? -1);
             var mcInfo = await McService.InfoAsync();
+
+            if (_isOnHandleDestroyedDone)
+                return; // Closed meanwhile, so the images and controls are disposed
 
             _playingIndex = -1;
             _playingKey = -1;

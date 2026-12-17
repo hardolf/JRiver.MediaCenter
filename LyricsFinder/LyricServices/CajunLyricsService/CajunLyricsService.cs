@@ -68,25 +68,34 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
-        /// Extracts all lyric IDs.
+        /// Gets the shortest pause in milliseconds between two requests to the service.
         /// </summary>
-        /// <param name="xmlText">The XML text.</param>
-        /// <returns>List of found lyric IDs.</returns>
-        private static List<string> ExtractAllLyricIds(string xmlText)
+        /// <remarks>
+        /// Measured 2026-12-17: 11 requests with a pause of 1 second gave "429 Too Many Requests" with a wait of 10 seconds,
+        /// while 14 requests with a pause of 1.5 seconds gave none.
+        /// </remarks>
+        protected override int MinimumPauseMilliSeconds => 1500;
+
+
+        /// <summary>
+        /// Searches for songs.
+        /// </summary>
+        /// <param name="uri">The URI of the search.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>The found songs. The service answers with up to 25 songs that only share a word or less with the item,
+        /// also when the artist is in the request.</returns>
+        private async Task<List<(string Id, string Artist, string Title)>> SearchSongsAsync(Uri uri, CancellationToken cancellationToken)
         {
-            var ret = new List<string>();
+            string Text(XElement parent, string name) => parent.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value;
 
-            // Deserialize the returned XML
-            var loadOptions = LoadOptions.PreserveWhitespace;
-            var xElement = XElement.Parse(xmlText, loadOptions);
-            var idElements = xElement.DescendantNodes()
-                         .OfType<XElement>()
-                         .Where(n => n.Name.LocalName == "Id");
+            var xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
 
-            ret.AddRange(from xEl in idElements
-                         where (int.TryParse(xEl.Value, out int _))
-                         select xEl.Value);
-            return ret;
+            return XElement.Parse(xmlText, LoadOptions.PreserveWhitespace)
+                .Descendants()
+                .Where(e => e.Name.LocalName == "SearchLyricsResult")
+                .Select(e => (Id: Text(e, "Id"), Artist: Text(e, "Artist"), Title: Text(e, "Title")))
+                .Where(x => int.TryParse(x.Id, out _))
+                .ToList();
         }
 
 
@@ -132,7 +141,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all search hits; else get the first one only.</param>
         /// <returns>
-        ///   <see cref="AbstractLyricService" /> descendant object of type <see cref="Stands4Service" />.
+        ///   <see cref="AbstractLyricService" /> descendant object of type <see cref="CajunLyricsService" />.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
@@ -142,7 +151,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         {
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
-            var xmlText = string.Empty;
             Uri uri = null;
 
             try
@@ -154,8 +162,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // https://api.cajunlyrics.com/LyricDirectSearch.php?artist=Bruce%20Daigrepont&title=La%20Jalouserie
                 // https://api.cajunlyrics.com/LyricDirectSearch.php?ID=64
 
-                var itemName = mcItem.Name.Trim();
-                var uris = new List<Uri>();
+                var itemName = SongMatcher.RemoveRecordingNote(mcItem.Name);
                 var uriText = Credit.ServiceUrl.ToString();
 
                 if (itemName.EndsWith("?", StringComparison.InvariantCultureIgnoreCase))
@@ -167,28 +174,19 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // First we search for the artist and track title
                 uri = Utility.BuildRequestUri($"{uriText}/LyricSearchList.php", ("artist", mcItem.Artist), ("title", itemName));
 
-                xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
+                var songs = await SearchSongsAsync(uri, cancellationToken).ConfigureAwait(false);
 
-                // Deserialize the returned XML
-                var lyricIds = ExtractAllLyricIds(xmlText);
-
-                // If no results where found, repeat the search with the track title alone (no artist)
-                if (IsActive && !LyricsFinderData.MainData.StrictSearchOnly && lyricIds.Count == 0)
+                // Then for the track title alone, if lyrics by other artists are wanted too
+                if (!mcItem.Artist.IsNullOrEmptyTrimmed() && !IsArtistRequired(mcItem, isGetAll))
                 {
                     uri = Utility.BuildRequestUri($"{uriText}/LyricSearchList.php", ("title", itemName));
-
-                    xmlText = await HttpGetStringAsync(uri, cancellationToken).ConfigureAwait(false);
-
-                    // Deserialize the returned XML
-                    lyricIds = ExtractAllLyricIds(xmlText);
+                    songs = songs.Union(await SearchSongsAsync(uri, cancellationToken).ConfigureAwait(false)).ToList();
                 }
 
-                foreach (var lyricId in lyricIds)
-                {
-                    uris.Add(Utility.BuildRequestUri($"{uriText}/LyricDirectSearch.php", ("id", lyricId)));
-                }
+                var matches = SelectMatchingSongs(songs, x => (x.Artist, x.Title), mcItem, isGetAll)
+                    .Select(m => (Utility.BuildRequestUri($"{uriText}/LyricDirectSearch.php", ("id", m.Song.Id)), m.IsArtistMatch));
 
-                await ExtractAllLyricTextsAsync(uris, cancellationToken, isGetAll).ConfigureAwait(false);
+                await ExtractMatchingLyricTextsAsync(matches, cancellationToken, isGetAll).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

@@ -66,6 +66,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         [XmlElement]
         public string UserId { get; set; }
 
+        /// <inheritdoc />
+        [XmlIgnore]
+        public override string MissingSettingText => (Token.IsNullOrEmptyTrimmed() || UserId.IsNullOrEmptyTrimmed())
+            ? "the user ID or the token is missing"
+            : null;
+
 
         /// <summary>
         /// Initializes a new instance of the <see cref="LyricsStandsService"/> class.
@@ -163,66 +169,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             if (!errMsg.IsNullOrEmptyTrimmed())
                 throw new Exception(errMsg);
-        }
-
-
-        /// <summary>
-        /// Extracts all the lyrics from all the results.
-        /// </summary>
-        /// <param name="item">The item.</param>
-        /// <param name="resultList">The result list.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <param name="isGetAll">if set to <c>true</c> extracts all lyrics from all the Uris; else exits after the first hit.</param>
-        /// <param name="isRigorous">if set to <c>true</c> the match criteria are rigorous; else they are lax.</param>
-        /// <returns></returns>
-        /// <exception cref="ArgumentNullException">uris</exception>
-        protected virtual async Task ExtractAllLyricTextsAsync(McMplItem item, StandsResultListType resultList, CancellationToken cancellationToken, bool isGetAll = false, bool isRigorous = false)
-        {
-            if (item == null) throw new ArgumentNullException(nameof(item));
-            if (resultList == null) throw new ArgumentNullException(nameof(resultList));
-            if (!IsActive) return;
-
-            if (isGetAll)
-            {
-                // Parallel search
-                var tasks = new List<Task>();
-
-                // If any of the results match our playlist item (song), process it
-                foreach (var result in resultList)
-                {
-                    if (!result.Artist.Equals(item.Artist, StringComparison.InvariantCultureIgnoreCase)
-                        || !result.Song.Equals(item.Name, StringComparison.InvariantCultureIgnoreCase))
-                        continue;
-
-                    if (isRigorous
-                        && !result.Album.Equals(item.Album, StringComparison.InvariantCultureIgnoreCase))
-                        continue;
-
-                    tasks.Add(ExtractOneLyricTextAsync(new UriBuilder(result.SongLink).Uri, cancellationToken));
-                }
-
-                await Task.WhenAll(tasks).ConfigureAwait(false);
-            }
-            else
-            {
-                // Serial search, probably hits on the first try
-                // If any of the results match our playlist item (song), process it
-                foreach (var result in resultList)
-                {
-                    if (!result.Artist.Equals(item.Artist, StringComparison.InvariantCultureIgnoreCase)
-                        || !result.Song.Equals(item.Name, StringComparison.InvariantCultureIgnoreCase))
-                        continue;
-
-                    if (isRigorous
-                        && !result.Album.Equals(item.Album, StringComparison.InvariantCultureIgnoreCase))
-                        continue;
-
-                    var lyricText = await ExtractOneLyricTextAsync(new UriBuilder(result.SongLink).Uri, cancellationToken).ConfigureAwait(false);
-
-                    if (!lyricText.IsNullOrEmptyTrimmed())
-                        break;
-                }
-            }
         }
 
 
@@ -339,7 +285,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             var credit = Credit as CreditType;
-            var uri = SharedComponents.Utility.BuildRequestUri(Credit.ServiceUrl.ToString(), ("uid", UserId), ("tokenid", Token), ("term", mcItem.Name));
+            var uri = SharedComponents.Utility.BuildRequestUri(Credit.ServiceUrl.ToString(), ("uid", UserId), ("tokenid", Token), ("term", SongMatcher.RemoveRecordingNote(mcItem.Name)));
             var txt = string.Empty;
 
             try
@@ -365,13 +311,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // Did we get results back from the service?
                 if (results != null)
                 {
-                    // First we try a rigorous test
-                    await ExtractAllLyricTextsAsync(mcItem, results, cancellationToken, isGetAll, true).ConfigureAwait(false);
+                    // Songs on the same album first; a strict search takes only those
+                    bool IsAlbumMatch(StandsResultType r) => string.Equals(r.Album, mcItem.Album, StringComparison.InvariantCultureIgnoreCase);
 
-                    // If not found or if we want all possible results, we next try a more lax test without the album
-                    if (IsActive && !LyricsFinderData.MainData.StrictSearchOnly
-                        && (isGetAll || (LyricResult != LyricsResultEnum.Found)))
-                        await ExtractAllLyricTextsAsync(mcItem, results, cancellationToken, isGetAll, false).ConfigureAwait(false);
+                    var songs = results
+                        .Where(r => !r.SongLink.IsNullOrEmptyTrimmed() && (IsAlbumMatch(r) || !LyricsFinderData.MainData.StrictSearchOnly))
+                        .OrderByDescending(IsAlbumMatch);
+
+                    // The search is always for the title alone, so the other artists are already among the results
+                    var matches = SelectMatchingSongs(songs, r => (r.Artist, r.Song), mcItem, isGetAll)
+                        .Select(m => (new UriBuilder(m.Song.SongLink).Uri, m.IsArtistMatch));
+
+                    await ExtractMatchingLyricTextsAsync(matches, cancellationToken, isGetAll).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

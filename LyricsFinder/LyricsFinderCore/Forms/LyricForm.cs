@@ -1231,6 +1231,12 @@ namespace MediaCenter.LyricsFinder.Forms
                 }
             }
 
+            // The lyrics by the right artist first, otherwise in the order of the services
+            var sortedLyrics = _foundLyricList.OrderBy(l => l.IsOtherArtist).ToList();
+
+            _foundLyricList.Clear();
+            _foundLyricList.AddRange(sortedLyrics);
+
             // Set the trackbar and call the Scroll event handler to initialize the text box
             LyricFormTrackBar.Maximum = _foundLyricList.Count - 1;
             LyricFormTrackBar_ScrollAsync(this, new EventArgs());
@@ -1239,6 +1245,11 @@ namespace MediaCenter.LyricsFinder.Forms
             var lyricStr = (_foundLyricList.Count > 1) ? "lyrics" : "lyric";
 
             LyricFormStatusLabel.Text = $"{_foundLyricList.Count} {lyricStr} found total in {(end - begin).TotalSeconds:###,##0.} seconds";
+
+            foreach (var service in LyricsFinderData.ActiveLyricServices.Where(s => s.MissingSettingText != null))
+            {
+                LyricFormStatusLabel.Text += $" - {service.Credit.ServiceName} skipped, {service.MissingSettingText}";
+            }
 
             if (lyricExceptions.Count > 0)
             {

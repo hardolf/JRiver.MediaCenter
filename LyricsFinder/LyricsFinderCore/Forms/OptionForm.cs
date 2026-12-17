@@ -93,6 +93,21 @@ namespace MediaCenter.LyricsFinder.Forms
                 var newText = OptionLayoutPanel.GetAllControlText();
                 var question = "Do you want to use the new values?";
                 var result = DialogResult.No;
+                var missing = GetMissingConnectionOptions();
+
+                // Closing is always possible, but tell the user what it means when the connection options are incomplete
+                if ((missing.Count > 0) && (e.CloseReason != CloseReason.WindowsShutDown) && (e.CloseReason != CloseReason.TaskManagerClosing))
+                {
+                    var warning = "LyricsFinder cannot connect to the Media Center without these options:" + Constants.NewLine + Constants.NewLine
+                        + string.Join(Constants.NewLine, missing) + Constants.NewLine + Constants.NewLine
+                        + "Do you want to close the window anyway?";
+
+                    if (MessageBox.Show(this, warning, "Options are missing", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                    {
+                        e.Cancel = true;
+                        return;
+                    }
+                }
 
                 if (newText != _initialText)
                     result = MessageBox.Show(this, question, "Values are changed", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
@@ -225,6 +240,23 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Gets the names of the empty options that are needed for the connection to the Media Center.
+        /// </summary>
+        /// <returns>The label texts of the empty options.</returns>
+        private List<string> GetMissingConnectionOptions()
+        {
+            var ret = new List<string>();
+
+            if (McAccessKeyTextBox.Text.IsNullOrEmptyTrimmed()) ret.Add(McAccessKeyLabel.Text);
+            if (McWsUsernameTextBox.Text.IsNullOrEmptyTrimmed()) ret.Add(McWsUsernameLabel.Text);
+            if (McWsPasswordTextBox.Text.IsNullOrEmptyTrimmed()) ret.Add(McWsPassword.Text);
+            if (McWsUrlTextBox.Text.IsNullOrEmptyTrimmed()) ret.Add(McWsLabel.Text);
+
+            return ret;
+        }
+
+
+        /// <summary>
         /// Handles the Click event of the OpenFolderButton control: opens the data folder in File Explorer.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -262,6 +294,10 @@ namespace MediaCenter.LyricsFinder.Forms
                 {
                     case nameof(CollectPlaylistInfoOnMcReconnectPlugingCheckBox):
                     case nameof(LastUpdateCheckTextBox):
+                    case nameof(McAccessKeyTextBox): // An empty connection option is handled when the window closes
+                    case nameof(McWsPasswordTextBox):
+                    case nameof(McWsUrlTextBox):
+                    case nameof(McWsUsernameTextBox):
                     case nameof(MouseMoveOpenLyricsFormCheckBox):
                     case nameof(NoLyricsSearchFilterTextBox):
                     case nameof(SerialServiceRequestsDuringAutomaticSearchCheckBox):
@@ -274,13 +310,6 @@ namespace MediaCenter.LyricsFinder.Forms
                     case nameof(UpdateCheckIntervalDaysUpDown):
                     case nameof(DelayMilliSecondsBetweenSearchesUpDown):
                         e.Cancel = !int.TryParse(ctl.Text, out _);
-                        break;
-
-                    case nameof(McAccessKeyTextBox):
-                    case nameof(McWsPasswordTextBox):
-                    case nameof(McWsUrlTextBox):
-                    case nameof(McWsUsernameTextBox):
-                        e.Cancel = ctl.Text.IsNullOrEmptyTrimmed();
                         break;
 
                     default:
