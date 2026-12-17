@@ -85,6 +85,9 @@
         <p>Not released yet.</p>
         <p>Changes:</p>
         <ul>
+            <li>New: LRCLIB lyric service added - <a href="https://lrclib.net" target="_blank">https://lrclib.net</a>. It needs no account and is active from the start, also after an upgrade, where it is last in the list of services.</li>
+            <li>Improved: The requests to a lyric service are sent one at a time, and LyricsFinder waits when the service asks for it. "Delay between searches" in the options is now the shortest delay between two requests to the same service.</li>
+            <li>Improved: CajunLyrics and Musixmatch are called with https instead of http. An address saved by an earlier version is corrected at the start, unless you have changed it yourself.</li>
             <li>Removed: The lyric services AZLyrics, ChartLyrics and Lololyrics, as their search services no longer exist. The setup programs delete them from an existing installation. If you install by unpacking LyricsFinderFiles.&lt;version&gt;.zip over an earlier version, delete AZLyricsService.*, ChartLyricsService.* and LololyricsService.* from the folder yourself.</li>
         </ul>
     </div>

@@ -1,5 +1,6 @@
 ﻿// Authors: Bent, with Claude Opus 5 and Claude Opus 5.5 (Anthropic)
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Configuration;
@@ -42,6 +43,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         // Guards the found lyric list: ExtractAllLyricTextsAsync extracts the URIs in parallel, on thread pool threads,
         // and each extraction adds its hit through AddFoundLyric.
         private readonly object _foundLyricLock = new object();
+
+        // One throttle per service type, shared by the service and all its search clones
+        private static readonly ConcurrentDictionary<Type, RequestThrottle> _throttles = new ConcurrentDictionary<Type, RequestThrottle>();
 
 
         /**********************/
@@ -229,6 +233,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         public virtual LyricsFinderDataType LyricsFinderData { get; set; }
 
         /// <summary>
+        /// Gets the shortest pause in milliseconds between two requests that this service allows.
+        /// </summary>
+        /// <value>
+        /// The shortest pause; 0 if the service has no limit of its own.
+        /// </value>
+        /// <remarks>
+        /// The pause is the longer of this one and the randomized <see cref="MainDataType.DelayMilliSecondsBetweenSearches"/>.
+        /// </remarks>
+        [XmlIgnore]
+        protected virtual int MinimumPauseMilliSeconds => 0;
+
+        /// <summary>
         /// Gets the text telling that this service is exceeding its quota.
         /// </summary>
         /// <value>
@@ -239,6 +255,15 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// </remarks>
         [XmlIgnore]
         protected virtual string QuotaExceededText => $"Lyric service \"{Credit.ServiceName}\" is exceeding its quota.";
+
+        /// <summary>
+        /// Gets the HTTP headers to send with every request, e.g. a User-Agent naming LyricsFinder.
+        /// </summary>
+        /// <value>
+        /// The headers; <c>null</c> to send the default ones only.
+        /// </value>
+        [XmlIgnore]
+        protected virtual IReadOnlyDictionary<string, string> RequestHeaders => null;
 
         /// <summary>
         /// Gets or sets the request count today.
@@ -510,7 +535,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>Response text from lyric service.</returns>
         /// <exception cref="LyricServiceBlockedException">The site's bot protection answered with a challenge; the service is stopped.</exception>
-        /// <remarks>We use a central routine here, so that the request counters may be properly updated.</remarks>
+        /// <exception cref="LyricsQuotaExceededException">The service still answers "too many requests" after the waiting it asked for; the service is stopped.</exception>
+        /// <remarks>
+        /// <para>We use a central routine here, so that the request counters may be properly updated.</para>
+        /// <para>The requests to one service are sent one at a time, also when several items are searched at once,
+        /// see <see cref="RequestThrottle"/>.</para>
+        /// </remarks>
         protected virtual async Task<string> HttpGetStringAsync(Uri requestUri, CancellationToken cancellationToken)
         {
             if (IsActive && await IsQuotaExceededAsync())
@@ -518,11 +548,32 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             var ret = string.Empty;
 
-            await AsyncUtility.RandomizedDelayAsync(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches, cancellationToken);
+            var throttle = _throttles.GetOrAdd(GetType(), _ => new RequestThrottle());
+            var pause = Math.Max(MinimumPauseMilliSeconds,
+                AsyncUtility.GetRandomizedDelay(LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches));
 
             try
             {
-                ret = await SharedComponents.Utility.HttpGetStringAsync(requestUri, timeoutMilliSeconds: TimeoutMilliSeconds, cancellationToken: cancellationToken).ConfigureAwait(false);
+                ret = await throttle.RunAsync(async () =>
+                {
+                    try
+                    {
+                        return await SendHttpGetAsync(requestUri, cancellationToken).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        await IncrementRequestCountersAsync().ConfigureAwait(false); // Every attempt counts
+                    }
+                }, pause, cancellationToken).ConfigureAwait(false);
+            }
+            catch (HttpStatusException ex) when (ex.StatusCode == HttpStatusException.TooManyRequests)
+            {
+                IsActive = false;
+
+                throw new LyricsQuotaExceededException(Constants.NewLine
+                    + $"Lyric service \"{Credit.ServiceName}\" answers that it gets too many requests. " + Constants.NewLine
+                    + "The service is suspended for the rest of this session; it can be resumed in the lyric service form.",
+                    false, Credit, null, ex);
             }
             catch (HttpBotChallengeException ex)
             {
@@ -536,12 +587,24 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                     + "The service is suspended for the rest of this session; it can be resumed in the lyric service form.",
                     false, Credit, null, ex);
             }
-            finally
-            {
-                await IncrementRequestCountersAsync();
-            }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Sends one HTTP GET request to the lyric service.
+        /// </summary>
+        /// <param name="requestUri">The request URI.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>Response text from lyric service.</returns>
+        /// <remarks>
+        /// Call <see cref="HttpGetStringAsync(Uri, CancellationToken)"/> instead, which also counts the requests and
+        /// limits how often they are sent. A network-free test overrides this one to return a fixed answer.
+        /// </remarks>
+        protected virtual Task<string> SendHttpGetAsync(Uri requestUri, CancellationToken cancellationToken)
+        {
+            return SharedComponents.Utility.HttpGetStringAsync(requestUri, RequestHeaders, TimeoutMilliSeconds, cancellationToken);
         }
 
 
@@ -720,7 +783,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 };
             }
             else
-                await RestoreFlattenedLineBreaksAsync(assy);
+                await MigrateSavedSettingsAsync(assy);
 
             Credit.CreditDate = DateTime.Now;
             DelayMilliSecondsBetweenSearches = LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches;
@@ -736,8 +799,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
-        /// Restores the line breaks that older versions flattened to spaces in <see cref="Comment"/> and
-        /// <see cref="CreditType.CreditTextFormat"/>.
+        /// Corrects the settings that an older version saved in the data file: the line breaks it flattened to spaces
+        /// in <see cref="Comment"/> and <see cref="CreditType.CreditTextFormat"/>, and a service address with HTTP.
         /// </summary>
         /// <param name="assembly">The lyric service assembly, whose configuration file holds the multi-line originals.</param>
         /// <remarks>
@@ -747,11 +810,15 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// otherwise stay forever.</para>
         /// <para>A value is only replaced if it is exactly the configured text with its line breaks flattened - see
         /// <see cref="SharedComponents.Utility.IsLineBreakFlattenedOf(string, string)"/> - so a text the user has
-        /// edited is left alone. Nothing is changed unless
+        /// edited is left alone.</para>
+        /// <para>The service address is only replaced if HTTP instead of HTTPS is its only difference from the
+        /// configured one, so an address the user has changed is left alone too. CajunLyrics redirects HTTP to HTTPS,
+        /// which costs an extra request, and Musixmatch would get the user's API key unencrypted.</para>
+        /// <para>Nothing is changed unless
         /// <see cref="LyricsFinderDataType.EnsureMigrationBackupAsync"/> has a backup in place first. An unreadable
         /// configuration file only skips the migration; it is reported elsewhere, where it is needed.</para>
         /// </remarks>
-        private async Task RestoreFlattenedLineBreaksAsync(Assembly assembly)
+        private async Task MigrateSavedSettingsAsync(Assembly assembly)
         {
             Dictionary<string, string> settings;
 
@@ -766,11 +833,15 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
             settings.TryGetValue("Comment", out var comment);
             settings.TryGetValue("CreditTextFormat", out var creditTextFormat);
+            settings.TryGetValue("ServiceUrl", out var serviceUrlText);
 
             var isCommentFlattened = Comment.IsLineBreakFlattenedOf(comment);
             var isCreditTextFormatFlattened = Credit.CreditTextFormat.IsLineBreakFlattenedOf(creditTextFormat);
 
-            if (!isCommentFlattened && !isCreditTextFormatFlattened)
+            var isServiceUrlHttp = Uri.TryCreate(serviceUrlText, UriKind.Absolute, out var serviceUrl)
+                && Credit.ServiceUrl.IsHttpVersionOf(serviceUrl);
+
+            if (!isCommentFlattened && !isCreditTextFormatFlattened && !isServiceUrlHttp)
                 return;
 
             if ((LyricsFinderData == null) || !await LyricsFinderData.EnsureMigrationBackupAsync())
@@ -782,7 +853,15 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (isCreditTextFormatFlattened)
                 Credit.CreditTextFormat = creditTextFormat;
 
-            await Logging.LogAsync(0, $"Restored the line breaks in the {Credit.ServiceName} settings that an older version had flattened.");
+            if (isServiceUrlHttp)
+            {
+                Credit.ServiceUrl = serviceUrl;
+
+                await Logging.LogAsync(0, $"Changed the address of {Credit.ServiceName} from http to https.");
+            }
+
+            if (isCommentFlattened || isCreditTextFormatFlattened)
+                await Logging.LogAsync(0, $"Restored the line breaks in the {Credit.ServiceName} settings that an older version had flattened.");
         }
 
 

@@ -572,6 +572,20 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Gets the time to wait from the Retry-After header, which holds either a number of seconds or a date.
+        /// </summary>
+        /// <param name="response">The response.</param>
+        /// <returns>The time to wait; <c>null</c> if the response has no such header.</returns>
+        private static TimeSpan? GetRetryAfter(HttpResponseMessage response)
+        {
+            var retryAfter = response.Headers.RetryAfter;
+            var ret = retryAfter?.Delta ?? (retryAfter?.Date - DateTimeOffset.UtcNow);
+
+            return (ret < TimeSpan.Zero) ? TimeSpan.Zero : ret;
+        }
+
+
+        /// <summary>
         /// Throws if the response is a bot protection challenge instead of the real response.
         /// </summary>
         /// <param name="response">The response.</param>
@@ -621,15 +635,18 @@ namespace MediaCenter.SharedComponents
         /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: 100 seconds.</param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <param name="readContent">The function reading the response content.</param>
+        /// <param name="headers">The request headers, or <c>null</c>. A header given here replaces the default one, e.g. User-Agent.</param>
         /// <returns>
         /// The response content.
         /// </returns>
+        /// <exception cref="HttpStatusException">The service answered with a status code that is not a success.</exception>
         /// <exception cref="HttpRequestException">\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".
         /// or
         /// \"The call to the service timed out after {timeout} ms. Request: \"{requestUrl.RedactQuery()}\".</exception>
         /// <exception cref="HttpBotChallengeException">The service answered with a bot protection challenge.</exception>
         /// <exception cref="OperationCanceledException">The <c>cancellationToken</c> was canceled.</exception>
-        private static async Task<T> HttpGetAsync<T>(Uri requestUrl, string userName, string password, int timeoutMilliSeconds, CancellationToken cancellationToken, Func<HttpContent, Task<T>> readContent)
+        private static async Task<T> HttpGetAsync<T>(Uri requestUrl, string userName, string password, int timeoutMilliSeconds, CancellationToken cancellationToken, Func<HttpContent, Task<T>> readContent,
+            IEnumerable<KeyValuePair<string, string>> headers = null)
         {
             var client = GetHttpClient(userName, password);
             var timeout = (timeoutMilliSeconds > 0) ? timeoutMilliSeconds : _defaultHttpTimeoutMilliSeconds;
@@ -637,6 +654,14 @@ namespace MediaCenter.SharedComponents
             using (var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             using (var request = new HttpRequestMessage(HttpMethod.Get, requestUrl))
             {
+                HttpStatusCode? failedStatusCode = null;
+                TimeSpan? retryAfter = null;
+
+                foreach (var header in headers ?? Enumerable.Empty<KeyValuePair<string, string>>())
+                {
+                    request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+                }
+
                 timeoutSource.CancelAfter(timeout);
 
                 try
@@ -646,6 +671,12 @@ namespace MediaCenter.SharedComponents
                     {
                         // Before the status check: a challenge may come with a success status such as 202
                         await ThrowIfBotChallengeAsync(response, requestUrl).ConfigureAwait(false);
+
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            failedStatusCode = response.StatusCode;
+                            retryAfter = GetRetryAfter(response);
+                        }
 
                         response.EnsureSuccessStatusCode();
 
@@ -658,7 +689,12 @@ namespace MediaCenter.SharedComponents
                 }
                 catch (HttpRequestException ex)
                 {
-                    throw new HttpRequestException($"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".", ex);
+                    var msg = $"\"The call to the service failed: \"{ex.Message}\". Request: \"{requestUrl.RedactQuery()}\".";
+
+                    if (failedStatusCode.HasValue)
+                        throw new HttpStatusException(msg, failedStatusCode.Value, retryAfter, ex);
+
+                    throw new HttpRequestException(msg, ex);
                 }
                 catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
                 {
@@ -714,6 +750,27 @@ namespace MediaCenter.SharedComponents
             var ret = await HttpGetAsync(requestUrl, userName, password, timeoutMilliSeconds, cancellationToken, content => content.ReadAsStringAsync()).ConfigureAwait(false);
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Sends the request with the specified headers and reads the response.
+        /// </summary>
+        /// <param name="requestUrl">The request URL.</param>
+        /// <param name="headers">The request headers, or <c>null</c>. A header given here replaces the default one, e.g. User-Agent.</param>
+        /// <param name="timeoutMilliSeconds">The timeout in milliseconds. 0 or negative: 100 seconds.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>
+        /// The response string.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">requestUrl</exception>
+        /// <exception cref="HttpRequestException">The call to the service failed or timed out.</exception>
+        /// <exception cref="HttpStatusException">The service answered with a status code that is not a success.</exception>
+        public static Task<string> HttpGetStringAsync(this Uri requestUrl, IEnumerable<KeyValuePair<string, string>> headers, int timeoutMilliSeconds = 0, CancellationToken cancellationToken = default)
+        {
+            if (requestUrl is null) throw new ArgumentNullException(nameof(requestUrl));
+
+            return HttpGetAsync(requestUrl, string.Empty, string.Empty, timeoutMilliSeconds, cancellationToken, content => content.ReadAsStringAsync(), headers);
         }
 
 
@@ -1452,6 +1509,28 @@ namespace MediaCenter.SharedComponents
             }
 
             return new UriBuilder(sb.ToString()).Uri;
+        }
+
+
+        /// <summary>
+        /// Determines whether the address is the same as the specified HTTPS address, except that it uses HTTP.
+        /// </summary>
+        /// <param name="uri">The address, or <c>null</c>.</param>
+        /// <param name="httpsUri">The HTTPS address, or <c>null</c>.</param>
+        /// <returns>
+        ///   <c>true</c> if HTTP instead of HTTPS is the only difference; otherwise, <c>false</c>. A trailing slash is ignored.
+        /// </returns>
+        public static bool IsHttpVersionOf(this Uri uri, Uri httpsUri)
+        {
+            if ((uri is null) || (httpsUri is null)
+                || (uri.Scheme != Uri.UriSchemeHttp) || (httpsUri.Scheme != Uri.UriSchemeHttps)
+                || !uri.IsDefaultPort || !httpsUri.IsDefaultPort)
+                return false;
+
+            const UriComponents components = UriComponents.UserInfo | UriComponents.Host | UriComponents.PathAndQuery;
+
+            return uri.GetComponents(components, UriFormat.UriEscaped).TrimEnd('/')
+                == httpsUri.GetComponents(components, UriFormat.UriEscaped).TrimEnd('/');
         }
 
 

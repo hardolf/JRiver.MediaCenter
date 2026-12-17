@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\LyricsFinder\LyricsFinderCore\LyricsFinderCore.csproj" />
     <ProjectReference Include="..\..\LyricsFinder\LyricServices\CajunLyricsService\CajunLyricsService.csproj" />
+    <ProjectReference Include="..\..\LyricsFinder\LyricServices\LrclibService\LrclibService.csproj" />
     <ProjectReference Include="..\..\LyricsFinder\LyricServices\MusiXmatchService\MusiXmatchService.csproj" />
     <ProjectReference Include="..\..\LyricsFinder\LyricServices\Stands4Service\Stands4Service.csproj" />
     <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />

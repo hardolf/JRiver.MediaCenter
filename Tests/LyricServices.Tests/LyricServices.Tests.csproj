@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MediaCenter.LyricsFinder.ServiceTests</RootNamespace>
+    <Description>Unit tests of the lyric services against fixed answers: no network, no data file and no user configuration.</Description>
+    <Nullable>disable</Nullable>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.5.3" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.5.3" />
+    <PackageReference Include="MSTest.Analyzers" Version="4.5.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\LyricsFinder\LyricsFinderCore\LyricsFinderCore.csproj" />
+    <ProjectReference Include="..\..\LyricsFinder\LyricServices\LrclibService\LrclibService.csproj" />
+    <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
+    <ProjectReference Include="..\..\SharedComponents\Utility\Utility.csproj" />
+    <Reference Include="System.Net.Http" />
+  </ItemGroup>
+
+</Project>

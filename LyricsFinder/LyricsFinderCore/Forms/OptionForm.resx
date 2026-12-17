@@ -121,9 +121,12 @@
     <value>17, 17</value>
   </metadata>
   <data name="DelayMilliSecondsBetweenSearchesUpDown.ToolTip" xml:space="preserve">
-    <value>Delay milliseconds between searches.
+    <value>Shortest delay in milliseconds between two
+requests to the same lyric service.
 Can be used as a countermeasure 
 against service banning of your IP address.
+A service that needs a longer delay, e.g. LRCLIB,
+uses its own.
 Half of the specified value is randomized, 
 e.g. if you enter 2000 (2 seconds), the actual
 delay varies between 1 and 3 seconds.</value>

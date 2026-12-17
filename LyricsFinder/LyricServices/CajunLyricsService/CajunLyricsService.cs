@@ -150,9 +150,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 await base.ProcessAsync(mcItem, cancellationToken).ConfigureAwait(false); // Result: not found
 
                 // Example GET requests:
-                // http://api.cajunlyrics.com/LyricSearchList.php?artist=Bruce%20Daigrepont&title=La%20Jalouserie
-                // http://api.cajunlyrics.com/LyricDirectSearch.php?artist=Bruce%20Daigrepont&title=La%20Jalouserie
-                // http://api.cajunlyrics.com/LyricDirectSearch.php?ID=64
+                // https://api.cajunlyrics.com/LyricSearchList.php?artist=Bruce%20Daigrepont&title=La%20Jalouserie
+                // https://api.cajunlyrics.com/LyricDirectSearch.php?artist=Bruce%20Daigrepont&title=La%20Jalouserie
+                // https://api.cajunlyrics.com/LyricDirectSearch.php?ID=64
 
                 var itemName = mcItem.Name.Trim();
                 var uris = new List<Uri>();

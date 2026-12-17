@@ -29,28 +29,39 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 
 ### Services
 
-- **Add LRCLIB.** Documentation: <https://lrclib.net/docs.md>.
-  - Endpoints: `/api/get` and `/api/search` on `https://lrclib.net`. The lyric is in
-    `plainLyrics`, which is `null` for instrumental tracks. `syncedLyrics` holds the timed
-    version and is not used for now.
-  - The `User-Agent` must name the application, its version and a link. With it the limit is
-    about 90 requests a minute per IP address. Free registration gives an `Lrclib-App-Id`
-    and about 180.
-  - On 429 the client must wait as long as `Retry-After` says. They ask for sequential
-    requests with 200-500 ms between them.
-  - A search returns up to 20 records for one song, so near-identical hits need handling.
+- **Add LRCLIB.** Built 2026-12-17. Documentation: <https://lrclib.net/docs.md>.
+  - **One request per item**, `/api/search` with title and artist. It returns up to 20 records with the complete
+    lyric in `plainLyrics`, which is `null` for instrumental tracks. `/api/get` is not used: without a duration it
+    may return a live version. `syncedLyrics`, the karaoke version, is not used: of 120 records in six searches,
+    none had only that one.
+  - **An automatic search** takes a record only if artist and title match. A note such as "(Remastered 2011)" is
+    ignored, "(Part 2)" is not. The nearest duration wins, then the album. MCWS writes the duration with the
+    decimal separator of Windows, e.g. `198,426`.
+  - **A manual search** shows every different lyric, the matching ones first.
+  - **The `User-Agent` names LyricsFinder**, its version and the repository, as LRCLIB requires. The other
+    services still get the old one.
+  - **Pause:** 700 ms, as the limit is about 90 requests a minute per IP address. The optional `Lrclib-App-Id`, set
+    in the lyric service form, gives about 180, so the pause is then 350 ms.
+  - **Active from the start**, also after an upgrade, as it needs no key. It is first in the list of a new
+    installation and last in an existing one.
   - Coverage in a few samples: ABBA, Scooter, Kim Larsen and Gasolin' were found, TV-2 and
-    Beausoleil were not. Miles Davis' "So What" gave records without lyrics, as it should.
-  - It should be first in the service order of a new installation.
+    Beausoleil were not.
+- **Limit the requests per service.** Built 2026-12-17 in `RequestThrottle` and `AbstractLyricService`, for all services.
+  - One request at a time per service, also when several items are searched at once. The pause is the longer of the
+    service's own and "Delay between searches" in the options.
+  - On 429, and on 503 with `Retry-After`, it waits as asked plus 10-30%, at most 60 seconds, and sends the request
+    up to three times. After that, 429 suspends the service for the session.
 - **Move AZLyrics, ChartLyrics and Lololyrics** to `LyricServices.Old`. Done 2026-12-15. Services are
   loaded from the DLLs in the program folder, and an upgrade from 1.4.0 left the three DLLs there, so
   `Setup.iss` now deletes them (`[InstallDelete]`). Zip users must delete them by hand; the release
   notes say so. 1.4.0 already removes services it does not know from the data file.
 - **Fix CajunLyrics.**
-  - Use `https://`. The `http://` address is redirected, so every lookup costs two requests.
-    Existing data files hold the old address, so they need it changed too.
-  - Honour `Retry-After`. After about 7 quick requests the site answers 429 with a wait of
-    about 10 seconds.
+  - Use `https://`. Done 2026-12-17, for Musixmatch too, which got the user's API key unencrypted. CajunLyrics
+    redirects `http://`, so every lookup cost two requests. An address saved in the data file is corrected at the
+    start if `http` is its only difference from `App.config`. There is no fallback to `http://`.
+  - After about 7 quick requests the site answers 429 with a wait of about 10 seconds. One item takes 1-3 lookups
+    or more, so the limit is soon reached: Richard Martin's log shows a 429 on the first item. The shared limit
+    above handles the waiting; find a suitable pause for CajunLyrics.
 - **Musixmatch texts:** remove the mention of free requests and 30% of the lyrics from
   `ReadMe.txt`, `ReadMe - Developer.txt` and wherever else it occurs, including the wiki.
 
@@ -63,10 +74,15 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
   `LyricsFinderCore.Process.cs` throws "A lyric service failed" as soon as any service has
   failed on an item, which ends that worker. Decision: suspend the failing service for the
   rest of the session, show the reason, and go on with the other services.
+  Also stop the searches still running for an item when another service has found its lyric: with one request
+  at a time per service, they would otherwise pile up in front of the next items.
 - **HTTP 500 in the item information window.** When "Include calculated fields" is saved as
   checked, `ItemInfoForm_LoadAsync` sets the check mark before the fields are fetched. The
   `CheckedChanged` event then runs `FillData` with no `Key` field, and MCWS is asked for
   `File=-1`. Reproduced by Bent.
+- **A service without its API key fails instead of being skipped.** Musixmatch answered 401 in the log of a second
+  user, Richard Martin, on 2026-12-16. Musixmatch and STANDS4 must be skipped while their key is missing, with
+  a message that the service needs one.
 - **A missing data file at the first start is logged as an error.** It is normal for a new
   installation and should be logged as information.
 
@@ -75,6 +91,8 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
 - **New projects are SDK-style.**
 - **The live tests of the lyric services are in `Tests\LyricServices.LiveTests`**, one class per service.
   Done 2026-12-15. `LyricsFinder.Tests` stays free of network access.
+- **The network-free tests of the lyric services are in `Tests\LyricServices.Tests`.** Added 2026-12-17 with LRCLIB.
+  A test version of the service overrides `SendHttpGetAsync` and returns fixed answers. The other services can follow.
 - **Convert the existing projects to SDK-style**, in two steps:
   - Before LRCLIB: `LyricsFinder.Tests`, the three remaining services and `SharedComponents`. Done 2026-12-16.
     `McWsProxy` and `Utility` wait for the MCReporting 1.1.0 release, as MCReporting uses them too.
@@ -88,18 +106,19 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
 - **`MessageInspection` and `HtmlAgilityPack` stay for now.** No service in the solution uses them after the
   move: `MessageInspection` logs WCF/SOAP messages, which only ChartLyrics had. Decision postponed.
 
-### Open: unreadable text in the main grid
+### Unreadable text in the main grid
 
-The same user sees very pale text on a bright background in the plug-in, readable only on
-mouse over. Bent cannot reproduce it with dark skins in Media Center.
+Reported by the same user, and reproduced by Bent on 2026-12-16 with the built-in skin `Black on Black`
+in Media Center 36: the rows are white on white, and only the selected row can be read.
 
-- **Theory, not confirmed:** the main grid never gets a text colour of its own, so it takes
-  the host's, while its background is always the Windows window colour. A .NET Framework test
-  showed that a light text colour on the parent does reach the grid. It is not known whether
-  Media Center passes on a colour, and the theory does not explain the mouse over effect.
-- **Possible fix:** set `ForeColor` and `BackColor` explicitly in `LyricsFinderCore`.
-- **Awaiting from the user:** skin name, a screenshot, and whether the stand-alone program
-  shows the same.
+- **Cause:** the main grid has no text colour of its own, so it takes the light one of the host, while its
+  background is always the Windows window colour.
+- **Fix:** set `ForeColor` and `BackColor` explicitly in `LyricsFinderCore`. Check the other controls too: the
+  text of the `Start search all` button is also missing with this skin.
+- **The colours are fixed, independent of the skin** (Bent, 2026-12-16). Test with `Black on Black` and one light
+  skin; testing them all is not worth it, as each one needs a restart of Media Center.
+- **Not for 1.4.1:** letting LyricsFinder follow the colours of the skin. It is not known whether Media Center
+  passes them on to a plug-in.
 
 ### Carried over from 1.4.0
 

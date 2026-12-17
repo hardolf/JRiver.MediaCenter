@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MediaCenter.LyricsFinder.Model.LyricServices</RootNamespace>
+    <Nullable>disable</Nullable>
+    <!-- The attributes are in Properties\AssemblyInfo.cs and the version in SharedAssemblyInfo.cs -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+  <!-- Runs in the output folder. The Target* and ProjectDir macros are still empty here in an SDK-style project. -->
+  <PropertyGroup>
+    <PostBuildEvent>xcopy /i /v /y "$(MSBuildProjectName).*" "$(MSBuildProjectDirectory)\..\..\Installation\Build\LyricServices\"</PostBuildEvent>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Installation\Properties\SharedAssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
+    <ProjectReference Include="..\..\..\SharedComponents\Utility\Utility.csproj" />
+    <ProjectReference Include="..\..\LyricsFinderCore\LyricsFinderCore.csproj" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>

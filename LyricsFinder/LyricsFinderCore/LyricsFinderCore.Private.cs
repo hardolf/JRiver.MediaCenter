@@ -524,9 +524,10 @@ namespace MediaCenter.LyricsFinder
                         LyricsFinderData.IsSaveOk = false;
                 }
 
-                // Add any lyric services that were not loaded before
+                // Add any lyric services that were not loaded before. Those that are active from the start come first,
+                // so that a new installation uses them first.
                 await Logging.LogAsync(_progressPercentage, "Adding additional lyric services...", true);
-                foreach (var service in services)
+                foreach (var service in services.OrderByDescending(s => s.IsActive))
                 {
                     if (!LyricsFinderData.LyricServices.Any(t => t.GetType() == service.GetType()))
                         LyricsFinderData.LyricServices.Add(service);

@@ -326,6 +326,23 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             Assert.ThrowsExactly<ArgumentNullException>(() => { _ = Utility.ExpandPath(null); });
         }
 
+
+        [TestMethod]
+        [DataRow("http://api.example.com/", "https://api.example.com", true)]
+        [DataRow("http://api.example.com/ws/1.1", "https://api.example.com/ws/1.1/", true)]
+        [DataRow("https://api.example.com", "https://api.example.com", false, DisplayName = "Already https")]
+        [DataRow("http://api.example.com", "http://api.example.com", false, DisplayName = "Configured as http")]
+        [DataRow("http://other.example.com", "https://api.example.com", false, DisplayName = "Another host")]
+        [DataRow("http://api.example.com/ws/1.0", "https://api.example.com/ws/1.1", false, DisplayName = "Another path")]
+        [DataRow("http://api.example.com:8080", "https://api.example.com", false, DisplayName = "Own port")]
+        [DataRow(null, "https://api.example.com", false)]
+        public void IsHttpVersionOf_IsTrue_OnlyWhenTheSchemeIsTheOnlyDifference(string address, string httpsAddress, bool expected)
+        {
+            var uri = (address == null) ? null : new Uri(address);
+
+            Assert.AreEqual(expected, uri.IsHttpVersionOf(new Uri(httpsAddress)));
+        }
+
     }
 
 }

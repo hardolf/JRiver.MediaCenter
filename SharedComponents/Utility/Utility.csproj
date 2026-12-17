@@ -58,7 +58,9 @@
     <Compile Include="DateTimeWithZone.cs" />
     <Compile Include="GlobalSuppressions.cs" />
     <Compile Include="HttpBotChallengeException.cs" />
+    <Compile Include="HttpStatusException.cs" />
     <Compile Include="MessageFilter.cs" />
+    <Compile Include="RequestThrottle.cs" />
     <Compile Include="Serialize.cs" />
     <Compile Include="UndoRedo.cs" />
     <Compile Include="Utility.cs" />
