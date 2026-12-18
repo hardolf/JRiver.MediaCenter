@@ -140,7 +140,7 @@ Reported by markf2748 on the JRiver forum, 2026-12-15:
   - Before LRCLIB: `LyricsFinder.Tests`, the three remaining services and `SharedComponents`. Done 2026-12-16.
     `McWsProxy` and `Utility` wait for the MCReporting 1.1.0 release, as MCReporting uses them too.
   - Last: `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`, `Documentation` and `Installation`.
-    This needs a full release build and a trial installation of both setups. It moves to 1.4.2 if time is short.
+    This needs a full release build and a trial installation of both setups. Moved to 1.4.2 (Bent, 2026-12-18).
 - **Macros in the build events:** `$(TargetDir)`, `$(TargetName)` and `$(ProjectDir)` are empty where an SDK-style
   project sets its build events. The old pre-build `del /s /q "$(TargetDir)*.*"` would then delete from another folder
   than intended, so leave it out when converting; the post-build events use the `$(MSBuildProject...)` macros instead.
@@ -169,15 +169,18 @@ in Media Center 36: the rows are white on white, and only the selected row can b
   `Build\LyricServices` first and skips duplicates, so the zip gets the copy that is never
   signed. Reorder the source folders, or let `BuildSetups.cmd` sign it.
 - **`BuildSetups.cmd` has no log.** Use the pattern from MCReporting.
-- **Search queue and grid access:** the `Queue<int>` is shared by several workers, which also
-  write to the grid. Use a `ConcurrentQueue` and explicit marshalling to the UI thread. This
-  touches the same code as the "Search all" error above.
 - **Versioned migration backup:** `LyricsFinder.pre-<version>.xml`, and rename an existing
   `pre-migration.xml` to `pre-1.4.0.xml`.
 - **`ReadMe - Release.txt` step 6c:** submit to Norton only if it blocks or flags a file.
 
 ## 1.4.2
 
+- **Search queue and grid access.** Moved from 1.4.1 (Bent, 2026-12-18), as no user has noticed it. The `Queue<int>` is
+  shared by several workers, which also write to the grid. Use a `ConcurrentQueue` and explicit marshalling to the UI
+  thread.
+- **Convert the last projects to SDK-style:** `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`,
+  `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
+  installation of both setups.
 - **Songs by other artists in "Search all".** Agreed 2026-12-17. If no service finds the song by the right artist, take
   the lyric of the same title by another artist, unless "Strict search only" is set.
   - Such items get their own status, e.g. "Found, other artist", so they can be checked, as songs with a common title
