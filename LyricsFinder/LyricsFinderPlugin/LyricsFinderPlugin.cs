@@ -111,6 +111,13 @@ namespace MediaCenter.LyricsFinder
         {
             try
             {
+                // Media Center runs no WinForms message loop (Application.Run), so WinForms would remove its synchronization
+                // context when the first modal dialog closes, and every later await would continue on a thread-pool thread.
+                // The status line and the error messages were then no longer shown.
+                WindowsFormsSynchronizationContext.AutoInstall = false;
+                if (!(SynchronizationContext.Current is WindowsFormsSynchronizationContext))
+                    SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+
                 MediaCenterReference = mediaCenterReference ?? throw new ArgumentNullException(nameof(mediaCenterReference));
 
                 // This tells MC to also call our MJEvent method

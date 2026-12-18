@@ -452,6 +452,31 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Logs where the window is and whether it is visible, at debug level.
+        /// </summary>
+        /// <param name="what">What happened to the window, e.g. "shown".</param>
+        /// <remarks>Added for a lyrics window that opened invisibly in the plug-in (1.4.1).</remarks>
+        private async Task LogWindowStateAsync(string what)
+        {
+            try
+            {
+                var screen = Screen.FromControl(this);
+                var ownerHandle = (Owner != null) ? Owner.Handle : IntPtr.Zero;
+
+                await Logging.LogAsync(0, $"Lyrics window {what}: bounds {Bounds}, visible {Visible}, state {WindowState}, "
+                    + $"start position {StartPosition}, opacity {Opacity}, DPI {DeviceDpi}, screen {screen.DeviceName} {screen.Bounds}, "
+                    + $"owner form {Owner?.Name ?? "none"} 0x{ownerHandle.ToInt64():X}, handle 0x{Handle.ToInt64():X}, "
+                    + $"thread {Thread.CurrentThread.ManagedThreadId} ({Thread.CurrentThread.GetApartmentState()}), "
+                    + $"sync context {SynchronizationContext.Current?.GetType().Name ?? "none"}.", true);
+            }
+            catch (Exception ex)
+            {
+                await Logging.LogAsync(0, $"Lyrics window {what}: the state could not be logged: {ex.Message}", true);
+            }
+        }
+
+
+        /// <summary>
         /// Handles the Load event of the LyricForm control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -463,8 +488,11 @@ namespace MediaCenter.LyricsFinder.Forms
             try
             {
                 msg = $"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event. ";
+                var requestedBounds = new Rectangle(Location, Size);
                 this.SetFormLocationAndSize(Location, Size);
                 BringToFront();
+                await LogWindowStateAsync($"loaded, requested {requestedBounds}");
+                Shown += async (s, ev) => await LogWindowStateAsync("shown");
 
                 if (_isSearch)
                 {

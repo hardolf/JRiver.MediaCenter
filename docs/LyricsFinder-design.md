@@ -192,6 +192,15 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 - **Follow the colours of the skin in the plug-in.** Added 2026-12-17. Fixed colours do not last, as custom skins are so
   popular (Bent). First find out whether Media Center passes its colours on to a plug-in, or whether they can be
   read from the skin. May be postponed further.
+- **Remember the position and size of each window.** Added 2026-12-18, 1.4.2 or later. Each window (main, lyrics, lyric
+  services, options, item information …) keeps its own position and size, with separate values for standalone and
+  plug-in, as they run on different screens and in different hosts. A saved position that is no longer on any screen
+  must fall back to a visible one.
+  - **To decide in the 1.4.2 design** (Bent, 2026-12-18): is a position relative to its host - Media Center for the
+    plug-in, the main window for standalone - or absolute on the screen, and then on which screen? Today all dialogs
+    except the lyrics window seem to be placed absolutely, and they only know one screen.
+  - Prompted by the plug-in's lyrics window, which opened invisibly in 1.4.1 and blocked Media Center until Esc closed
+    it.
 
 ## Considered and rejected
 

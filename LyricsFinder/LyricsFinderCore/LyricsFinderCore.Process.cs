@@ -126,6 +126,7 @@ namespace MediaCenter.LyricsFinder
             try
             {
                 EnableOrDisableToolStripItems(false, FileMenuItem, HelpMenuItem, ToolsMenuItem);
+                IsDataChanged = false; // The designer shows "Playlist data changed"; the plug-in, unlike MainForm, never resets it
                 await StatusMessageAsync("LyricsFinder initializes...", true, false); // Do NOT log here, before the InitLogging!
 
                 // Init the log. This must be done as the very first thing, before trying to write to the log.

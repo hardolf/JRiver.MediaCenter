@@ -1196,6 +1196,16 @@ namespace MediaCenter.LyricsFinder
 
             if (isAutoOpen)
                 location.Offset(-size.Width - 10, -Convert.ToInt32(size.Height / 2));
+            else
+            {
+                // The saved position is shared by the plug-in and the standalone program, so it may be on another screen
+                // than LyricsFinder, e.g. when Media Center is on a secondary screen. Then center it on LyricsFinder's screen.
+                var workingArea = Screen.FromControl(this).WorkingArea;
+
+                if (!workingArea.Contains(location))
+                    location = new Point(workingArea.Left + Math.Max(0, (workingArea.Width - size.Width) / 2),
+                        workingArea.Top + Math.Max(0, (workingArea.Height - size.Height) / 2));
+            }
 
             _lyricForm = new LyricForm(null, cell, location, size, ShowLyricsCallbackAsync, LyricsFinderData, this);
 

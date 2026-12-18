@@ -108,9 +108,11 @@
             <li>Fixed: The item information window failed with an error (HTTP 500) when it was opened with "Include calculated fields" checked.</li>
             <li>Fixed: The missing data file of a new installation was logged as an error.</li>
             <li>Fixed: The options window of a new installation could not be closed with "Close" or Esc while the connection options were empty. Now a warning names the missing options, and LyricsFinder stays open without a connection.</li>
+            <li>Fixed: In the plug-in, the status line and the error messages were no longer shown after a window such as Options had been closed. Also, "Playlist data changed" was shown at the start without a connection to Media Center.</li>
+            <li>Fixed: In the plug-in on a secondary screen, the lyrics window could open on another screen and could not be seen, while Media Center did not respond until Esc was pressed. Now it opens on the screen of LyricsFinder, if its saved position is on another screen.</li>
             <li>Fixed: LyricsFinder could crash while it was being closed, if it was waiting for an answer from Media Center.</li>
-            <li>Fixed: One failing lyric service stopped the whole "Search all". Now the search goes on with the other services. A service that fails 3 times in a row is left out of the rest of the search, and a message at the end tells which services dropped out and why.</li>
-            <li>Fixed: "Serial service requests during automatic search all" in the options still called all the services at the same time. Now they are called one at a time, until one of them finds a lyric.</li>
+            <li>Fixed: One failing lyric service stopped the whole "Search all". Now the search goes on with the other services. A service that fails 3 times in a row is left out of the rest of the search, and a message at the end tells which services dropped out and why. A song that no lyric service could answer now gets the status "Error" instead of "Not found".</li>
+            <li>Fixed: "Serial service requests during automatic search all" in the options still called all the services at the same time. Now they are called one at a time for each song, until one of them finds a lyric.</li>
             <li>Removed: The lyric services AZLyrics, ChartLyrics and Lololyrics, as their search services no longer exist. The setup programs delete them from an existing installation. If you install by unpacking LyricsFinderFiles.&lt;version&gt;.zip over an earlier version, delete AZLyricsService.*, ChartLyricsService.* and LololyricsService.* from the folder yourself.</li>
         </ul>
     </div>
