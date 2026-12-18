@@ -192,6 +192,21 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 - **Follow the colours of the skin in the plug-in.** Added 2026-12-17. Fixed colours do not last, as custom skins are so
   popular (Bent). First find out whether Media Center passes its colours on to a plug-in, or whether they can be
   read from the skin. May be postponed further.
+- **Musixmatch counts each returned track as a "Track" hit.** Proven 2026-12-18 with a debug line in `SearchTracksAsync`:
+  17 `track.search` calls returned 54 tracks, and the dashboard showed Track 54 (as `/track.get`), Lyrics 8 = the lyrics
+  found. The Basic plan lists "5k total calls / day" and 500 lyrics calls a day; the dashboard shows no limit for Track.
+  Unknown whether the 5k total counts calls or hits; with hits, a "Search all" of about 700 songs may reach it. A
+  rejection suspends the service for the session, so nothing breaks. Nothing changed in 1.4.1 (Bent); if needed later,
+  ask Musixmatch, or limit the search with `page_size`.
+- **The retry without parentheses wastes requests.** Found 2026-12-18: `ProcessAsyncWrapper` searches again with all
+  parenthesized text removed when an item is not found and its artist, album or title holds a parenthesis. The album is
+  not part of any service's search, and notes such as "(feat. ...)" are already removed by `RemoveRecordingNote`, so such
+  a retry sends the same request again: 3 of 17 searches in a test. Kept as it is in 1.4.1 (Bent). Proposal: retry only
+  when the artist or the title that is actually sent changes.
+- **Playback from another playlist than "Playing Now".** Found by Bent 2026-12-18, 1.4.2 or later, not reported by users.
+  After File > Select playlist with a playlist whose songs or order differ from "Playing Now", starting playback in
+  LyricsFinder makes Media Center play a random song from "Playing Now" when that does not hold the selected song. Find out
+  how playback addresses the song (probably by position in "Playing Now"), then design a fix.
 - **Remember the position and size of each window.** Added 2026-12-18, 1.4.2 or later. Each window (main, lyrics, lyric
   services, options, item information …) keeps its own position and size, with separate values for standalone and
   plug-in, as they run on different screens and in different hosts. A saved position that is no longer on any screen

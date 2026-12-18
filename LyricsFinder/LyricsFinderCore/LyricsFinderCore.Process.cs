@@ -1,5 +1,6 @@
 ﻿// Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
@@ -323,6 +324,7 @@ namespace MediaCenter.LyricsFinder
             var queue = new Queue<int>(Enumerable.Range(0, _currentLyricsFinderPlaylist.Items.Count));
             var workers = new List<Task>();
             var failures = new SearchFailures();
+            var lyricCounts = new ServiceLyricCounts();
             var oldStatistics = LyricsFinderData.LyricServices.ToDictionary(s => s, s => s.GetRequestStatistics());
             var oldSuspendedServices = LyricsFinderData.LyricServices.Where(s => s.IsSuspended).ToList();
             var begin = DateTime.Now;
@@ -342,7 +344,7 @@ namespace MediaCenter.LyricsFinder
                 // Add the set of workers
                 for (var i = 0; i < LyricsFinderData.MainData.MaxQueueLength; i++)
                 {
-                    workers.Add(SearchAllProcessWorkerAsync(i, queue, searchItemIndices, foundItemIndices, failures, cancellationToken));
+                    workers.Add(SearchAllProcessWorkerAsync(i, queue, searchItemIndices, foundItemIndices, failures, lyricCounts, cancellationToken));
                 }
 
                 // Run the search on the set of workers
@@ -382,7 +384,7 @@ namespace MediaCenter.LyricsFinder
                     + $"and {foundItemIndices.Count} lyrics found in {duration:h\\:mm\\:ss}."
                     , true, true);
 
-                await LogRequestStatisticsAsync(oldStatistics);
+                await LogRequestStatisticsAsync(oldStatistics, lyricCounts);
 
                 if (isOk)
                     await ShowDroppedServicesAsync(failures, oldSuspendedServices, isStopped);
@@ -424,7 +426,8 @@ namespace MediaCenter.LyricsFinder
         /// and which active services were skipped.
         /// </summary>
         /// <param name="oldStatistics">The statistics of each service before the search.</param>
-        private async Task LogRequestStatisticsAsync(Dictionary<AbstractLyricService, RequestStatistics> oldStatistics)
+        /// <param name="lyricCounts">The lyrics each service found during the search, and how many of them were used.</param>
+        private async Task LogRequestStatisticsAsync(Dictionary<AbstractLyricService, RequestStatistics> oldStatistics, ServiceLyricCounts lyricCounts)
         {
             var lines = new List<string>();
 
@@ -436,7 +439,9 @@ namespace MediaCenter.LyricsFinder
 
                 var average = statistics.RequestTime.TotalSeconds / Math.Max(1, statistics.RequestCount);
 
-                lines.Add($"{item.Key.Credit.ServiceName}: {statistics.RequestCount} requests, {average:0.0} s on average, "
+                var name = item.Key.Credit.ServiceName;
+
+                lines.Add($"{name}: {statistics.RequestCount} requests, {lyricCounts.Found(name)} lyrics found, {lyricCounts.Used(name)} used, {average:0.0} s on average, "
                     + $"asked us to wait {statistics.WaitCount} times, {statistics.WaitTime.TotalSeconds:0} s in total.");
             }
 
@@ -500,6 +505,7 @@ namespace MediaCenter.LyricsFinder
         /// <param name="searchItemIndices">The search item indices.</param>
         /// <param name="foundItemIndices">The found item indices.</param>
         /// <param name="failures">The failures of the lyric services during this search, shared by all the workers.</param>
+        /// <param name="lyricCounts">The lyrics found and used for each service, shared by all the workers.</param>
         /// <param name="cancellationToken">The cancellation token source.</param>
         /// <returns></returns>
         /// <exception cref="ArgumentNullException">queue
@@ -515,7 +521,7 @@ namespace MediaCenter.LyricsFinder
         /// cancellationTokenSource</exception>
         /// <exception cref="System.Exception"></exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
-        private async Task SearchAllProcessWorkerAsync(int workerNumber, Queue<int> queue, List<int> searchItemIndices, List<int> foundItemIndices, SearchFailures failures, CancellationToken cancellationToken)
+        private async Task SearchAllProcessWorkerAsync(int workerNumber, Queue<int> queue, List<int> searchItemIndices, List<int> foundItemIndices, SearchFailures failures, ServiceLyricCounts lyricCounts, CancellationToken cancellationToken)
         {
             if (queue == null) throw new ArgumentNullException(nameof(queue));
             if (searchItemIndices == null) throw new ArgumentNullException(nameof(searchItemIndices));
@@ -584,6 +590,9 @@ namespace MediaCenter.LyricsFinder
                         }
 
                         // Process the results
+                        foreach (var service in resultServices.Where(s => (s.LyricResult == LyricsResultEnum.Found) && !s.FoundLyricList.IsNullOrEmpty()))
+                            lyricCounts.AddFound(service.Credit.ServiceName);
+
                         // The first lyric found by any service is used for each item
                         foreach (var service in resultServices)
                         {
@@ -604,6 +613,8 @@ namespace MediaCenter.LyricsFinder
                                 }
 
                                 var newLyric = service.FoundLyricList.First().ToString();
+
+                                lyricCounts.AddUsed(service.Credit.ServiceName);
 
                                 lyricCell.Value = newLyric;
                                 IsDataChanged = true;
@@ -647,6 +658,27 @@ namespace MediaCenter.LyricsFinder
             }
         }
 
+
+        /// <summary>
+        /// The lyrics found and used for each lyric service during one automatic search, shared by the workers.
+        /// </summary>
+        private sealed class ServiceLyricCounts
+        {
+            private readonly ConcurrentDictionary<string, int> _found = new ConcurrentDictionary<string, int>();
+            private readonly ConcurrentDictionary<string, int> _used = new ConcurrentDictionary<string, int>();
+
+            /// <summary>Counts a lyric found by the service, whether or not it was used.</summary>
+            public void AddFound(string serviceName) => _found.AddOrUpdate(serviceName, 1, (_, n) => n + 1);
+
+            /// <summary>Counts a lyric by the service that was put in the playlist.</summary>
+            public void AddUsed(string serviceName) => _used.AddOrUpdate(serviceName, 1, (_, n) => n + 1);
+
+            /// <summary>Gets the number of lyrics the service found.</summary>
+            public int Found(string serviceName) => _found.TryGetValue(serviceName, out var n) ? n : 0;
+
+            /// <summary>Gets the number of lyrics by the service that were used.</summary>
+            public int Used(string serviceName) => _used.TryGetValue(serviceName, out var n) ? n : 0;
+        }
     }
 
 }

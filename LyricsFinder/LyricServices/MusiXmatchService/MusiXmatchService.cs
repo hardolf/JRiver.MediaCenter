@@ -184,9 +184,13 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             if (statusCode != 200)
                 ApiStatusError(statusCode, (string)searchDyn?.message?.header?.hint, _mcItem, _isGetAll);
 
+            var returnedCount = 0;
+
             foreach (var trackDyn in searchDyn.message.body.track_list)
             {
                 var track = trackDyn?.track;
+
+                returnedCount++;
 
                 if (((int?)track?.has_lyrics ?? 1) == 0)
                     continue;
@@ -194,6 +198,11 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // The values are converted, so the dynamic JSON values do not make the later calls dynamically bound
                 ret.Add(((long)(track?.track_id ?? 0), (long)(track?.commontrack_id ?? 0), (string)track?.artist_name, (string)track?.track_name));
             }
+
+            // To compare with the Musixmatch dashboard, which seems to count each returned track as a "Track" hit
+            int available = (int?)searchDyn?.message?.header?.available ?? -1;
+            await Helpers.Logging.LogAsync(0, $"{Credit.ServiceName} track.search for \"{_mcItem?.Artist}\" - \"{_mcItem?.Name}\": "
+                + $"{returnedCount} tracks returned, {ret.Count} with lyrics, {available} available.", true).ConfigureAwait(false);
 
             return ret;
         }

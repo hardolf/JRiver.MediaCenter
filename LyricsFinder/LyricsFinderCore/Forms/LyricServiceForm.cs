@@ -649,6 +649,9 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             if (!_isListReady) return false;
 
+            // No services, so no details were shown and nothing can be saved
+            if (LyricServiceListDataGridView.Rows.Count == 0) return false;
+
             var newText = LyricServiceDetailsTableLayoutPanel.GetAllControlText();
             var question = "Do you want to use the new values?";
             var result = DialogResult.No;
