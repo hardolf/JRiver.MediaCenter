@@ -43,6 +43,8 @@ Prerequisites
     - LyricsFinder\Installation\Output\LyricsFinderStandaloneSetup.exe       the standalone setup
     - LyricsFinder\Installation\Release\Setup.<version>.zip
     - LyricsFinder\Installation\Release\LyricsFinderFiles.<version>.zip
+    Installation.exe deletes every zip file in Release first, also those of earlier versions, which
+    are kept in ReleaseArchive (see 8a).
 
 
 3. Code signing (manual)
@@ -63,6 +65,8 @@ Prerequisites
       signed in the first compilation and skipped in the second;
     - both uninstallers and both setup programs in Output.
     Third-party DLLs (log4net, Newtonsoft.Json, HtmlAgilityPack, resource DLLs) are NOT signed.
+    The output also goes to LyricsFinder\Installation\BuildSetups.log, which is overwritten at each run.
+    Started by a double-click, the window waits for a key when it fails.
 3d. Verify the signatures:
         signtool verify /pa /v Output\LyricsFinderPluginSetup.exe
         signtool verify /pa /v Output\LyricsFinderStandaloneSetup.exe
@@ -77,6 +81,8 @@ Prerequisites
     be started from that folder).
 4b. Only now do Release\Setup.<version>.zip and Release\LyricsFinderFiles.<version>.zip contain the
     signed files. Skipping this step publishes the unsigned zip files from step 2.
+    A file found in several Build folders is taken from Build\Plugin or Build\Standalone, where 3c signed
+    it, not from Build\LyricServices. Check e.g. Utility.dll in LyricsFinderFiles.<version>.zip.
 
 
 5. Smoke test
@@ -112,10 +118,14 @@ Prerequisites
 6a. Upload both SIGNED setup programs to https://www.virustotal.com before publishing the release.
 6b. Compare with the previous release. Baseline (unsigned 1.3.6): clean in Microsoft, Symantec and
     Malwarebytes; only Arctic Wolf ("Unsafe", ML) and VBA32 ("TScope.Trojan.MSIL") flagged it.
-6c. If 5f showed the administrator message, submit both signed setup programs to Norton as a "False positive":
+6c. Submit to Norton only if it actually blocks or flags a file. After the smoke test in 5f, open
+    Norton > Security > History: if it shows only "Info" or "Allowed" entries for our files, e.g.
+    CyberCapture's "Clean sample" for the setups and their is-*.tmp loader, there is nothing to submit,
+    also when the administrator message from 5f was shown. Otherwise, submit the flagged files as a
+    "False positive":
         https://submissions.norton.com/submitsample
     Norton has no separate allowlisting page for publishers; the false positive form is the way to
-    get a clean file known to Norton, so Norton 360 users avoid the delay and the message in 5f.
+    get a clean file known to Norton. For 1.4.0 Norton logged only "Clean sample", so nothing was submitted.
 
 
 7. Tag and GitHub release

@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\LyricsFinder\LyricsFinderCore\LyricsFinderCore.csproj" />
     <ProjectReference Include="..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
     <ProjectReference Include="..\..\SharedComponents\Utility\Utility.csproj" />
     <Reference Include="System.Net.Http" />

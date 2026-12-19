@@ -88,8 +88,8 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 - **Musixmatch limits only the lyrics:** 500 `track.lyrics.get` a day with Bent's Basic Plan, and no limit on
   `track.search`, according to the dashboard 2026-12-17. The number is not in the code, as it may depend on the plan;
   LyricsFinder reacts to the status that Musixmatch answers.
-- **Musixmatch texts:** done 2026-12-17 in the two ReadMe files; the wiki (`Lyric-Service-List`) is only a draft. Remove the mention of free requests and 30% of the lyrics from
-  `ReadMe.txt`, `ReadMe - Developer.txt` and wherever else it occurs, including the wiki.
+- **Musixmatch texts:** the mention of free requests and 30% of the lyrics is removed from `ReadMe.txt`,
+  `ReadMe - Developer.txt` (2026-12-17) and the wiki clone (`Lyric-Service-List`), which is pushed on the release day.
 
 ### Errors found in the first user report
 
@@ -167,11 +167,19 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 
 - **Unsigned `Utility.dll` in the LyricsFinderFiles zip.** `Installation\Program.cs` packs
   `Build\LyricServices` first and skips duplicates, so the zip gets the copy that is never
-  signed. Reorder the source folders, or let `BuildSetups.cmd` sign it.
-- **`BuildSetups.cmd` has no log.** Use the pattern from MCReporting.
+  signed. Reorder the source folders, or let `BuildSetups.cmd` sign it. Done 2026-12-19: the order is now `Plugin`,
+  `Standalone`, `LyricServices`. The duplicates (`Utility.*`, `Newtonsoft.Json.*`) were byte-identical in all three
+  folders, so the zip holds the same files as before, only the signed copies. `Installation.exe` also deletes every zip in
+  `Release\` before packing (Bent, 2026-12-19), so an old version cannot be published by mistake; `ReleaseArchive` keeps them.
+- **`BuildSetups.cmd` has no log.** Use the pattern from MCReporting. Done 2026-12-19, with two differences: the log is
+  `Installation\BuildSetups.log`, not in `Output\`, which `Installation.exe` packs into both zip files; and it only waits for
+  a key on failure when its window was opened for it (`%cmdcmdline%` names the script), so the post-build event never hangs.
 - **Versioned migration backup:** `LyricsFinder.pre-<version>.xml`, and rename an existing
-  `pre-migration.xml` to `pre-1.4.0.xml`.
-- **`ReadMe - Release.txt` step 6c:** submit to Norton only if it blocks or flags a file.
+  `pre-migration.xml` to `pre-1.4.0.xml`. Done 2026-12-19. The version is that of the running LyricsFinder (major.minor.build),
+  so 1.4.1's https correction of a 1.4.0 data file gets a backup of its own. The rename runs at every start, right after the
+  `.bak` copy, and touches neither file if both exist. Tests in `LyricsFinder.Tests` (`MigrationBackupTests`), which now
+  references `LyricsFinderCore`.
+- **`ReadMe - Release.txt` step 6c:** submit to Norton only if it blocks or flags a file. Done 2026-12-19.
 
 ## 1.4.2
 

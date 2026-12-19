@@ -478,6 +478,9 @@ namespace MediaCenter.LyricsFinder
                     // Before the save at the end of this method can overwrite it
                     await LyricsFinderData.BackupAsync();
 
+                    // 1.4.0 named its backup without a version
+                    await LyricsFinderData.RenameLegacyMigrationBackupAsync();
+
                     if (LyricsFinderData.RemovedLyricServiceTypes.Count > 0)
                     {
                         await Logging.LogAsync(_progressPercentage, "Removed lyric services that LyricsFinder no longer includes: "

@@ -35,11 +35,22 @@ namespace MediaCenter.LyricsFinder
             // mainly because MC uses RegSvr32 for registering COM objects, while .NET COM callable objects need to use RegAsm.
             // MakeMjpFiles(assy, versionText, packageRootFolder);
 
+            // Only the zip files of this build may be found there, so an old one is never published by mistake;
+            // earlier releases are kept in ReleaseArchive
+            var releaseDir = Path.GetFullPath(@"..\..\Release");
+
+            Directory.CreateDirectory(releaseDir);
+
+            foreach (var oldZipPath in Directory.GetFiles(releaseDir, "*.zip"))
+                File.Delete(oldZipPath);
+
             // Pack the release files
             PackageSetupFile(new[] { Path.GetFullPath(@"..\..\..\Documentation\Build")
                 , Path.GetFullPath(@"..\..\Output") }, Path.GetFullPath(@"..\..\Release"), "Setup", versionText);
 
-            PackageSetupFile(new[] { Path.GetFullPath(@"..\..\..\Installation\Build\LyricServices"), Path.GetFullPath(@"..\..\..\Installation\Build\Plugin"), Path.GetFullPath(@"..\..\..\Installation\Build\Standalone")
+            // The first folder wins a duplicate name, so Plugin and Standalone come first: BuildSetups.cmd signs our own
+            // DLLs in place there, but not the copies in LyricServices, e.g. Utility.dll, which Setup.iss excludes
+            PackageSetupFile(new[] { Path.GetFullPath(@"..\..\..\Installation\Build\Plugin"), Path.GetFullPath(@"..\..\..\Installation\Build\Standalone"), Path.GetFullPath(@"..\..\..\Installation\Build\LyricServices")
                 , Path.GetFullPath(@"..\..\Output") }, Path.GetFullPath(@"..\..\Release"), "LyricsFinderFiles", versionText, packageRootFolder);
         }
 

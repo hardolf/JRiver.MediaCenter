@@ -421,12 +421,43 @@ namespace MediaCenter.LyricsFinder.Model
         public string BackupFilePath => DataFilePath + ".bak";
 
         /// <summary>
-        /// Gets the path of the backup taken before the first data migration, see <see cref="EnsureMigrationBackupAsync"/>.
+        /// Gets the path of the backup taken before this version's first data migration, see
+        /// <see cref="EnsureMigrationBackupAsync"/>: <c>LyricsFinder.pre-&lt;major.minor.build&gt;.xml</c>.
+        /// </summary>
+        /// <remarks>
+        /// The version is that of the running LyricsFinder, so each version that migrates the data keeps the file as
+        /// that version found it, also when an earlier version has left a backup of its own.
+        /// </remarks>
+        [XmlIgnore]
+        public string MigrationBackupFilePath => GetVersionedBackupFilePath(typeof(LyricsFinderDataType).Assembly.GetName().Version);
+
+        /// <summary>
+        /// Gets the path of the unversioned migration backup that LyricsFinder 1.4.0 took, see
+        /// <see cref="RenameLegacyMigrationBackupAsync"/>.
         /// </summary>
         [XmlIgnore]
-        public string MigrationBackupFilePath => Path.Combine(
+        public string LegacyMigrationBackupFilePath => GetSiblingFilePath(".pre-migration");
+
+
+        /// <summary>
+        /// Gets the path of the migration backup of the specified version.
+        /// </summary>
+        /// <param name="version">The version; only major, minor and build are used.</param>
+        /// <returns>The path, e.g. <c>LyricsFinder.pre-1.4.1.xml</c> next to the data file.</returns>
+        public string GetVersionedBackupFilePath(Version version)
+        {
+            if (version == null) throw new ArgumentNullException(nameof(version));
+
+            return GetSiblingFilePath($".pre-{version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}");
+        }
+
+
+        /// <summary>
+        /// Gets the path of a file next to the data file, with the infix between its name and extension.
+        /// </summary>
+        private string GetSiblingFilePath(string infix) => Path.Combine(
             Path.GetDirectoryName(DataFilePath),
-            Path.GetFileNameWithoutExtension(DataFilePath) + ".pre-migration" + Path.GetExtension(DataFilePath));
+            Path.GetFileNameWithoutExtension(DataFilePath) + infix + Path.GetExtension(DataFilePath));
 
         /// <summary>
         /// Whether the migration backup is in place: <c>null</c> until <see cref="EnsureMigrationBackupAsync"/> is first called.
@@ -492,12 +523,56 @@ namespace MediaCenter.LyricsFinder.Model
 
 
         /// <summary>
-        /// Makes sure the data file as it was before any migration is kept in <see cref="MigrationBackupFilePath"/>.
+        /// Renames the unversioned migration backup of LyricsFinder 1.4.0, <see cref="LegacyMigrationBackupFilePath"/>,
+        /// to the versioned name it would have had, <c>LyricsFinder.pre-1.4.0.xml</c>.
+        /// </summary>
+        /// <returns><c>true</c> if the file was renamed; otherwise, <c>false</c>.</returns>
+        /// <remarks>
+        /// Called at every start, right after <see cref="BackupAsync"/>, and does nothing when there is no such file. If
+        /// <c>LyricsFinder.pre-1.4.0.xml</c> exists already, neither file is touched, so no backup is ever overwritten.
+        /// A failure is logged and does not stop the start.
+        /// </remarks>
+        public async Task<bool> RenameLegacyMigrationBackupAsync()
+        {
+            var legacyPath = LegacyMigrationBackupFilePath;
+            var newPath = GetVersionedBackupFilePath(new Version(1, 4, 0));
+
+            if (!File.Exists(legacyPath))
+                return false;
+
+            if (File.Exists(newPath))
+            {
+                await Logging.LogAsync(0, $"Both \"{legacyPath}\" and \"{newPath}\" exist, so neither is renamed.");
+
+                return false;
+            }
+
+            try
+            {
+                File.Move(legacyPath, newPath);
+
+                await Logging.LogAsync(0, $"Renamed the migration backup \"{legacyPath}\" to \"{newPath}\".");
+
+                return true;
+            }
+            catch (Exception ex) when ((ex is IOException) || (ex is UnauthorizedAccessException))
+            {
+                await ErrorHandling.ErrorLogAsync($"Could not rename the migration backup \"{legacyPath}\" to \"{newPath}\".", ex);
+
+                return false;
+            }
+        }
+
+
+        /// <summary>
+        /// Makes sure the data file as it was before this version's first migration is kept in
+        /// <see cref="MigrationBackupFilePath"/>.
         /// </summary>
         /// <returns><c>true</c> if the migration backup exists, so a migration may change the data; otherwise, <c>false</c>.</returns>
         /// <remarks>
         /// <para>Call it right before a migration changes the first value. Only the first call does any work. The
-        /// backup is never overwritten: if it exists already, an earlier migration took it from the older file.</para>
+        /// backup is never overwritten: if it exists already, an earlier start of this version took it from the
+        /// file as this version first found it.</para>
         /// <para>A migration must be skipped when this returns <c>false</c>, so the data is never changed without a
         /// backup. The data file itself is not saved before the start-up refresh of the lyric services is over, so
         /// it is still the file as loaded when this runs.</para>
