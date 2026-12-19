@@ -229,8 +229,10 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             _isGetAll = isGetAll;
 
             var title = SongMatcher.RemoveRecordingNote(mcItem.Name);
+            // Musixmatch counts each returned track against the daily limit, not each call (proven 2026-12-19), so only
+            // tracks with lyrics are asked for; the others were dropped below anyway
             var uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search",
-                ("apikey", Token), ("q_artist", mcItem.Artist), ("q_track", title));
+                ("apikey", Token), ("q_artist", mcItem.Artist), ("q_track", title), ("f_has_lyrics", "1"));
 
             try
             {
@@ -246,7 +248,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 // Then for the track title alone, if lyrics by other artists are wanted too
                 if (!mcItem.Artist.IsNullOrEmptyTrimmed() && !IsArtistRequired(mcItem, isGetAll))
                 {
-                    uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search", ("apikey", Token), ("q_track", title));
+                    // Half the default page of 10: songs with the same title by other artists are only a fallback
+                    uri = Utility.BuildRequestUri($"{Credit.ServiceUrl}/track.search",
+                        ("apikey", Token), ("q_track", title), ("f_has_lyrics", "1"), ("page_size", "5"));
                     tracks = tracks.Union(await SearchTracksAsync(uri, cancellationToken).ConfigureAwait(false)).ToList();
                 }
 

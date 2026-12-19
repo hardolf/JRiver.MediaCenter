@@ -100,13 +100,8 @@ namespace MediaCenter.LyricsFinder
             {
                 if (_isDesignTime) return false;
 
-                // var ret = LyricsFinderData.IsChanged || _isGridDataChanged;
-                var ret = _isGridDataChanged;
-
-                FileSaveMenuItem.Enabled = ret;
-                DataChangedTextBox.Visible = ret;
-
-                return ret;
+                // No side effects: the setter, the only way to change the value, already shows it in the menu and the text box
+                return _isGridDataChanged;
             }
             set
             {
@@ -1069,7 +1064,7 @@ namespace MediaCenter.LyricsFinder
 
                         case nameof(HelpAboutMenuItem):
                             using (var about = new AboutBox(this))
-                                about.ShowDialog();
+                                about.ShowDialog(this);
                             break;
 
                         case nameof(HelpBugReportsMenuItem):
@@ -1090,8 +1085,14 @@ namespace MediaCenter.LyricsFinder
                             break;
 
                         case nameof(ToolsOptionsMenuItem):
+                            var oldConnectionOptions = GetConnectionOptions();
+
+                            // The window asks whether to use changed values, and only then are they saved
                             using (var frm = new OptionForm("LyricsFinder setup", LyricsFinderData))
                                 frm.ShowDialog(this);
+
+                            if (!GetConnectionOptions().Equals(oldConnectionOptions))
+                                await ApplyChangedConnectionOptionsAsync();
                             break;
 
                         case nameof(ToolsPlayJumpAheadLargeMenuItem):
@@ -1111,7 +1112,7 @@ namespace MediaCenter.LyricsFinder
                             break;
 
                         case nameof(ToolsShowLogMenuItem):
-                            Logging.ShowLogDir();
+                            Logging.ShowLogDir(this);
                             break;
 
                         case nameof(ToolsItemInfoMenuItem):

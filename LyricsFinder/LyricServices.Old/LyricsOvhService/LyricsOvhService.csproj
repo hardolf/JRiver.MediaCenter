@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <RootNamespace>MediaCenter.LyricsFinder.Model.LyricServices</RootNamespace>
+    <Nullable>disable</Nullable>
+    <!-- The attributes are in Properties\AssemblyInfo.cs and the version in SharedAssemblyInfo.cs -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+
+  <!--
+  Parked (Bent, 2026-12-19): opted out before the 1.4.1 release, see "Considered and rejected" in docs\LyricsFinder-design.md.
+  It is in no solution and has no post-build event, so it never reaches Installation\Build\LyricServices, from where every
+  service DLL would be loaded. Tests\ holds its tests from LyricServices.Tests and LyricServices.LiveTests; they are not
+  compiled here.
+  -->
+
+  <ItemGroup>
+    <Compile Include="..\..\Installation\Properties\SharedAssemblyInfo.cs" Link="Properties\SharedAssemblyInfo.cs" />
+    <Compile Remove="Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedComponents\McWsProxy\McWsProxy.csproj" />
+    <ProjectReference Include="..\..\..\SharedComponents\Utility\Utility.csproj" />
+    <ProjectReference Include="..\..\LyricsFinderCore\LyricsFinderCore.csproj" />
+    <Reference Include="System.Configuration" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>

@@ -11,8 +11,10 @@ setlocal
 set _my_dir=%~dp0
 set _my_name=%~n0
 set _exit_code=0
-set _cmd=MSBuild.exe ..\..\LyricsFinder.sln -restore -property:Configuration=Release -t:Clean,Build
-set _out_file=BuildRelease.txt
+rem The logs lie next to this script, not in Output\, which is packed into the zip files; each run overwrites them
+set _log=%_my_dir%BuildRelease.log
+set _warnings_log=%_my_dir%BuildRelease.warnings.log
+set _cmd=MSBuild.exe ..\..\LyricsFinder.sln -restore -property:Configuration=Release -t:Clean,Build -fl1 "-flp1:LogFile=%_log%;Verbosity=normal;Encoding=UTF-8" -fl2 "-flp2:LogFile=%_warnings_log%;WarningsOnly;ErrorsOnly;Encoding=UTF-8"
 set _vswhere=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe
 set _vs_net_var=
 echo.
@@ -27,19 +29,19 @@ echo Using "%_vs_net_var%"
 
 :run
 pushd "%_my_dir%"
-echo. > %_out_file%
 call "%_vs_net_var%"
 call :execute
 
 :end
 rem endlocal is not used
-if exist %_out_file% del /q %_out_file%
 echo.
 if %_exit_code% equ 0 (
     echo %_my_name% succeeded.
 ) else (
     echo %_my_name% FAILED!
 )
+echo The build log is "%_log%",
+echo its warnings and errors alone are in "%_warnings_log%".
 echo.
 popd
 pause

@@ -22,7 +22,7 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 | Musixmatch | Works. No free plan on the price page; the cheapest is $49 a month. | Keep, correct the texts |
 | STANDS4 | Blocked by bot protection on their side; support has been contacted | Keep, await their answer |
 | LRCLIB | Free, no key, documented JSON API | Add in 1.4.1 |
-| lyrics.ovh | Free, no key; one lookup took 5 seconds and no uptime promise was found | Add in 1.4.2 |
+| lyrics.ovh | Free, no key; one lookup took 5 seconds and no uptime promise was found | Opted out 2026-12-19, see Considered and rejected |
 | Genius | The API returns a link to the song page, not the lyric | Not used |
 
 ## 1.4.1
@@ -174,6 +174,14 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 - **`BuildSetups.cmd` has no log.** Use the pattern from MCReporting. Done 2026-12-19, with two differences: the log is
   `Installation\BuildSetups.log`, not in `Output\`, which `Installation.exe` packs into both zip files; and it only waits for
   a key on failure when its window was opened for it (`%cmdcmdline%` names the script), so the post-build event never hangs.
+  - `BuildRelease.cmd` logs too (Bent, 2026-12-19, after a warning about a test platform scrolled away): MSBuild's own file
+    loggers write `Installation\BuildRelease.log` (normal) and `BuildRelease.warnings.log` (warnings and errors only), so the
+    window shows the same as before. The unused `BuildRelease.txt` is gone.
+  - The first log had 0 warnings; the "test platform" line was `del` saying "Could Not Find" for
+    `Microsoft.VisualStudio.TestPlatform*.*`, a cleanup of files no longer built, like 10 more such lines. The cleanup
+    deletes in the post-build events of LyricsFinderCore, -Exe, -Plugin and Installation are now `if exist … del` (and
+    `for /r … do del` for the recursive one), so the log only shows real problems; `2>nul` was not used, as it would also
+    hide e.g. "Access is denied". `BuildSetups.cmd` needed nothing: its only such delete already has `if exist`.
 - **Versioned migration backup:** `LyricsFinder.pre-<version>.xml`, and rename an existing
   `pre-migration.xml` to `pre-1.4.0.xml`. Done 2026-12-19. The version is that of the running LyricsFinder (major.minor.build),
   so 1.4.1's https correction of a 1.4.0 data file gets a backup of its own. The rename runs at every start, right after the
@@ -181,11 +189,75 @@ in Media Center 36: the rows are white on white, and only the selected row can b
   references `LyricsFinderCore`.
 - **`ReadMe - Release.txt` step 6c:** submit to Norton only if it blocks or flags a file. Done 2026-12-19.
 
-## 1.4.2
+### Moved back from 1.4.2
 
-- **Search queue and grid access.** Moved from 1.4.1 (Bent, 2026-12-18), as no user has noticed it. The `Queue<int>` is
+Bent, 2026-12-19, after the four items carried over from 1.4.0 were done. A fourth item, lyrics.ovh, was built and then
+opted out the same day; see Considered and rejected.
+
+- **Search queue and grid access.** Moved to 1.4.2 on 2026-12-18, as no user has noticed it, and back. The `Queue<int>` is
   shared by several workers, which also write to the grid. Use a `ConcurrentQueue` and explicit marshalling to the UI
   thread.
+  - Done 2026-12-19. The real risk was not a `ConfigureAwait(false)` in a callee, which does not affect the worker's own
+    awaits, but a missing WinForms synchronization context: the plug-in lost it after the first modal dialog until
+    ccee496, and the workers then ran on thread-pool threads.
+  - `ConcurrentQueue<int>` with `TryDequeue`/`TryPeek`. Each worker touches the grid in two synchronous blocks per item,
+    read and mark before the search, write the result after it, through `RunOnUiThread` (`Invoke` when needed). The
+    search and the logging stay outside; `StatusMessageAsync` was split so the status text part (`ShowStatusText`) can
+    run inside a block.
+  - The `IsDataChanged` getter no longer sets `FileSaveMenuItem` and `DataChangedTextBox`. As `EnableOrDisableToolStripItems(true)`
+    enables File > Save with the rest of the menu, and a later getter call used to reset it, that method now sets
+    File > Save from `_isGridDataChanged` itself.
+  - No release note (Bent): nothing the user sees changes.
+  - Added 2026-12-19 for Bent's test: after "Search all" the log has a line under the final status with the count of
+    every status in the grid, also those with 0 (`GetGridStatusSummary`), so its numbers can be checked; the grid allows
+    only one selected row, so it cannot be copied out and counted.
+  - Done 2026-12-19 (Bent, 4c): a service that is suspended or left out during "Search all" gets a notice at once
+    (`NoticeDroppedServicesAsync`, after each song), so the user need not wait for the message at the end, which stays.
+    The notice line now holds several notices, one on each line (`AddNoticeAsync`, `RemoveNotice`, `ClearNotices`; a
+    `WrappingStatusLabel`); the connection notice is removed alone when the search is over, and the next "Search all"
+    clears them all. Services suspended before the search get no notice.
+- **Log files in UTF-8.** Found in Bent's test of the search queue, 2026-12-19: æ, ø and å in the Musixmatch debug lines
+  showed as codes in Notepad++. The logs were ANSI (Windows-1252), as `Log4net.*.xml` named no encoding; Notepad++ guessed
+  UTF-8 on the pure ASCII start and showed the ANSI bytes as codes. Done 2026-12-19: `<encoding value="utf-8" />` on
+  all four appenders, which writes a BOM at the start of a new file; a file already in ANSI gets UTF-8 appended until it
+  rolls over the next day.
+- **Dialogs on the other screen.** Found in Bent's plug-in test, 2026-12-19, with Media Center on the second screen: four
+  dialogs had no owner, so Windows placed them, mostly on the primary screen, where they are easily missed while
+  LyricsFinder waits. Done 2026-12-19: the "Data is changed" question of `ReloadPlaylistAsync`, Help > About, the item
+  information window and the log-file dialog now get LyricsFinder as owner; `Logging.ShowLogDir(IWin32Window)` is a new
+  overload, the old one stays. Left without an owner: the unhandled-exception box and the plug-in's "Fatal plugin error",
+  as they may run on any thread or while LyricsFinder is failing.
+- **Connect again when the connection options are changed.** Agreed 2026-12-17. Today they are
+  only read at the start, so a change in Tools > Options needs a restart.
+  - Done 2026-12-19. The Options window still asks "Do you want to use the new values?" when a value is changed, and only
+    Yes saves them; only then, and only if one of the four connection options differs, does LyricsFinder call
+    `McRestServiceClient.Init` again (`InitConnection`) and reload the playlist with a reconnect (Bent: always ask first).
+  - Unsaved changes in the grid: the reload asks as before; if the user keeps them, the new options are used at the next
+    File > Reload. Incomplete options give the "Not connected" status line, which no longer asks for a restart.
+  - During "Search all" (Tools > Options is not disabled then) nothing changes until the search is over; its `finally`
+    then connects again (`_isConnectionChangePending`). The notice has its own status line (`NoticeStatusStrip`, hidden
+    otherwise), as the progress of the search overwrote it in the status line at once (Bent's test, 2026-12-19).
+  - A short message instead of the technical error report (Bent, 2026-12-19), as a typo in the options now leads straight
+    to a connection attempt: `ConnectionProblem.GetUserMessage` recognizes "cannot reach" (refused connection, unknown host,
+    timeout) and 401 (user name or password), and `ReloadPlaylistAsync` shows its text; the full report is still logged.
+    Other failures keep the technical report. Tests in `LyricsFinder.Tests` (`ConnectionProblemTests`).
+  - Found on the way and fixed 2026-12-19 (Bent): `OptionForm_FormClosingAsync` is `async void` and set `e.Cancel = true`
+    after `await SaveAsync()` when saving failed, which is too late, so the window closed anyway despite "try again". Now
+    Yes keeps the window open first, and a successful save closes it with `BeginInvoke(Close)` and `_isSaved`.
+- **The retry without parentheses wastes requests.** Found 2026-12-18: `ProcessAsyncWrapper` searches again with all
+  parenthesized text removed when an item is not found and its artist, album or title holds a parenthesis. The album is
+  not part of any service's search, and notes such as "(feat. ...)" are already removed by `RemoveRecordingNote`, so such
+  a retry sends the same request again: 3 of 17 searches in a test. Proposal: retry only
+  when the artist or the title that is actually sent changes.
+  - Done 2026-12-19 in `SongMatcher.GetRetryItem`: it returns `null` when the artist and `RemoveRecordingNote` of the title
+    would be unchanged, and `ProcessAsyncWrapper` then makes no retry. The album no longer triggers a retry and is kept as
+    it is, as LRCLIB and STANDS4 use it to choose. A part number such as "(Part 2)" is kept in the retry's title: before,
+    the songs found were compared with the title without it, so the lyric of another part could be taken.
+    Tests in `LyricServices.Tests` (`SongMatcherTests`). `McMplItem.CloneAndRemoveParenthesizedText` is no longer used,
+    but stays, as it is public in `McWsProxy`.
+
+## 1.4.2
+
 - **Convert the last projects to SDK-style:** `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`,
   `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
   installation of both setups.
@@ -195,11 +267,6 @@ in Media Center 36: the rows are white on white, and only the selected row can b
     such as "Angel" may get a wrong lyric.
   - It must be a second round, after all services have looked for the right artist. It costs extra requests for every item
     without a hit.
-- **Add lyrics.ovh:** `https://api.lyrics.ovh/v1/{artist}/{title}`, JSON with a `lyrics`
-  field, 404 when nothing is found. In a few samples it found ABBA, Pink Floyd and Kim
-  Larsen, but not "Gasolin" without the apostrophe.
-- **Connect again when the connection options are changed.** Agreed 2026-12-17, the version is not decided. Today they are
-  only read at the start, so a change in Tools > Options needs a restart.
 - **Follow the colours of the skin in the plug-in.** Added 2026-12-17. Fixed colours do not last, as custom skins are so
   popular (Bent). First find out whether Media Center passes its colours on to a plug-in, or whether they can be
   read from the skin. May be postponed further.
@@ -209,11 +276,12 @@ in Media Center 36: the rows are white on white, and only the selected row can b
   Unknown whether the 5k total counts calls or hits; with hits, a "Search all" of about 700 songs may reach it. A
   rejection suspends the service for the session, so nothing breaks. Nothing changed in 1.4.1 (Bent); if needed later,
   ask Musixmatch, or limit the search with `page_size`.
-- **The retry without parentheses wastes requests.** Found 2026-12-18: `ProcessAsyncWrapper` searches again with all
-  parenthesized text removed when an item is not found and its artist, album or title holds a parenthesis. The album is
-  not part of any service's search, and notes such as "(feat. ...)" are already removed by `RemoveRecordingNote`, so such
-  a retry sends the same request again: 3 of 17 searches in a test. Kept as it is in 1.4.1 (Bent). Proposal: retry only
-  when the artist or the title that is actually sent changes.
+  - Settled 2026-12-19 and moved to 1.4.1 (Bent): the limit counts returned tracks. Bent's tests that day made 934
+    `track.search` calls, which returned 4,892 tracks (dashboard Track 5,545 in 24 hours), and Musixmatch sent its
+    over-quota warning, far below 5,000 calls. Only 1,304 of the tracks had lyrics; 355 calls returned a full page of 10.
+  - Done 2026-12-19, after reading docs.musixmatch.com: `f_has_lyrics=1` on both searches (returns only tracks with lyrics,
+    which were the only ones used), and `page_size=5` on the title-only search for other artists (default 10). Test in
+    `MusiXmatchServiceTests`. To check: one "Search all" the next day, comparing the log with the dashboard.
 - **Playback from another playlist than "Playing Now".** Found by Bent 2026-12-18, 1.4.2 or later, not reported by users.
   After File > Select playlist with a playlist whose songs or order differ from "Playing Now", starting playback in
   LyricsFinder makes Media Center play a random song from "Playing Now" when that does not hold the selected song. Find out
@@ -232,6 +300,18 @@ in Media Center 36: the rows are white on white, and only the selected row can b
 
 - **A low-intensity AZLyrics scraper:** see the table and the principles above.
 - **A menu opening AZLyrics in the user's browser:** goes against running unattended.
+- **lyrics.ovh** (`https://api.lyrics.ovh/v1/{artist}/{title}`, documented in the README of
+  <https://github.com/NTag/lyrics.ovh>). Moved to 1.4.1, built for manual searches only, and opted out the same day (Bent,
+  2026-12-19), before the release. The project is parked in `LyricServices.Old\LyricsOvhService`, its tests in its `Tests`
+  folder; the wiki lists it under the services that are opted out. `IsAutomaticSearchSupported`, added for it, was
+  removed again.
+  - It asks LRCLIB first, which LyricsFinder already asks directly with a check of artist and title. Only otherwise does it
+    scrape other sites; its own server uses NetEase Cloud Music, eLyrics.net and Paroles.net. That goes against "Prefer
+    documented APIs" above.
+  - The answer holds only the lyric, neither artist nor title, so `SelectMatchingSongs` cannot be used, and the lookup is
+    loose: "Waterlo" and "Waterloo (Live)" gave Waterloo, and "Another Brick in the Wall (Part 2)" gave the lyric of Part I
+    (tested 2026-12-19). "Search all" could therefore take a wrong lyric unnoticed.
+  - A 404 took 5.1-5.3 seconds (4 of 4), as it waits for all its sources; it caches a miss for 6 hours.
 
 ## Announced on the forum
 

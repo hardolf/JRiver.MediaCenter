@@ -133,6 +133,18 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         /// <exception cref="Exception">No active log4net file appenders.</exception>
         public static void ShowLogDir()
         {
+            ShowLogDir(null);
+        }
+
+
+        /// <summary>
+        /// Shows the log folder, in a dialog owned by <paramref name="owner"/>, so that it opens
+        /// on the owner's screen rather than where Windows places it.
+        /// </summary>
+        /// <param name="owner">The window that owns the dialog, or <c>null</c> for none.</param>
+        /// <exception cref="Exception">No active log4net file appenders.</exception>
+        public static void ShowLogDir(IWin32Window owner)
+        {
             var appenders = _log.Logger.Repository.GetAppenders();
 
             if (!(appenders.FirstOrDefault() is FileAppender appender))
@@ -149,7 +161,7 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
                 InitialDirectory = dir
             })
             {
-                var result = logFileDialog.ShowDialog();
+                var result = logFileDialog.ShowDialog(owner);
 
                 if ((result == DialogResult.OK) && (!string.IsNullOrEmpty(logFileDialog.FileName)))
                     Process.Start(logFileDialog.FileName);

@@ -37,6 +37,8 @@ Prerequisites
 2a. Run LyricsFinder\Installation\BuildRelease.cmd (it elevates itself).
     It runs MSBuild Clean,Build on LyricsFinder.sln in the Release configuration. The post-build event
     of the Installation project then runs BuildSetups.cmd (ISCC once per product) and Installation.exe.
+    The MSBuild output also goes to LyricsFinder\Installation\BuildRelease.log, and its warnings and errors
+    alone to BuildRelease.warnings.log; both are overwritten at each run. Read the warnings log after each run.
 2b. Result, all UNSIGNED at this point:
     - LyricsFinder\Installation\Build\...                                    the files to be installed
     - LyricsFinder\Installation\Output\LyricsFinderPluginSetup.exe           the plug-in setup

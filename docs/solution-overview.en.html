@@ -671,7 +671,7 @@ figcaption {
             <li><a href="#s5-2"><span class="toc-num">5.2</span><span>Counters may never be saved <span class="chip chip--done">Fixed 2026-11-30</span></span></a></li>
             <li><a href="#s5-3"><span class="toc-num">5.3</span><span>HttpClient recreated on every authenticated call <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
             <li><a href="#s5-4"><span class="toc-num">5.4</span><span>No URL encoding in MCWS calls <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
-            <li><a href="#s5-5"><span class="toc-num">5.5</span>The threading model holds only by accident</a></li>
+            <li><a href="#s5-5"><span class="toc-num">5.5</span><span>The threading model holds only by accident <span class="chip chip--done">Fixed 2026-12-19</span></span></a></li>
             <li><a href="#s5-6"><span class="toc-num">5.6</span><span>WhenAny(predicate) does not swallow exceptions as intended <span class="chip chip--done">Fixed 2026-08-28</span></span></a></li>
             <li><a href="#s5-7"><span class="toc-num">5.7</span><span>CancellationToken never reaches the HTTP layer <span class="chip chip--done">Fixed 2026-11-29</span></span></a></li>
             <li><a href="#s5-8"><span class="toc-num">5.8</span><span>CR+LF does not survive the configuration file <span class="chip chip--done">Fixed 2026-08-26</span></span></a></li>
@@ -752,7 +752,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--md">Medium-high</span></div>
+          <div class="finding__top"><span class="chip chip--md">Medium-high</span><span class="chip chip--done">Fixed 2026-12-19</span></div>
           <h3>Threading holds by accident</h3>
           <p>Ten workers share an unlocked <code>Queue&lt;int&gt;</code> and touch the grid directly. It only works because no await uses <code>ConfigureAwait(false)</code>.</p>
           <p class="where"><a href="#s5-5">&sect;5.5</a> &middot; LyricsFinderCore.Process.cs:360</p>
@@ -1125,7 +1125,7 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s5-5"><span class="hnum">5.5</span>The threading model holds only by accident <span class="chip chip--md">Medium-high</span></h3>
+        <h3 id="s5-5"><span class="hnum">5.5</span>The threading model holds only by accident <span class="chip chip--md">Medium-high</span> <span class="chip chip--done">Fixed 2026-12-19</span></h3>
         <p><code>SearchAllProcessWorkerAsync</code> does three things that are normally illegal:</p>
         <ul>
           <li><code>Queue&lt;int&gt;.Dequeue()</code> from ten concurrent workers without a lock —
@@ -1144,6 +1144,9 @@ GET /...?Token=…    <span class="cmt">every other call sends the token in the 
         marshalling instead of relying on the synchronization context.</p>
         <div class="note note--done">
           <p><strong>Confirmed and partly fixed 2026-12-04.</strong> The risk materialised in <code>AbstractLyricService.ExtractAllLyricTextsAsync</code>: it fetches all hits in parallel with <code>ConfigureAwait(false)</code>, so two hits could reach <code>AddFoundLyric</code> at once and fail with “Collection was modified”. Fixed with a per-instance lock around the found lyric list. The queue and the grid access above are unchanged.</p>
+        </div>
+        <div class="note note--done">
+          <p><strong>Fixed 2026-12-19 (1.4.1).</strong> The queue is now a <code>ConcurrentQueue&lt;int&gt;</code>, and the workers read and write the grid only in two blocks per item that run on the UI thread (<code>RunOnUiThread</code>). The <code>IsDataChanged</code> getter has no side effects any more. One correction to the text above: a <code>ConfigureAwait(false)</code> in <code>LyricSearch</code> or a service does not affect the worker&rsquo;s own awaits; the real risk was a missing WinForms synchronization context, which the plug-in lost after the first modal dialog until 2026-12-18.</p>
         </div>
       </div>
 
@@ -1894,7 +1897,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <table>
           <thead><tr><th>Item</th><th>Topic</th><th>Note</th></tr></thead>
           <tbody>
-            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access stand</td></tr>
+            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Threading model holds by accident</td><td>The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access fixed 2026-12-19</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Security</td><td>Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file</td></tr>
             <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Build setup</td><td>Test packages and <code>MediaCenter.sln</code> cleaned up 2026-11-08, binding redirects fixed 2026-12-01, the <code>Setup.iss</code> items fixed 2026-12-02/03. CI and the build scripts stand</td></tr>
             <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Other code smells</td><td>Fixed 2026-12-01: the <code>StackTrace</code> getter, <code>Random</code> per call, the static semaphore, the null check in <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> and the exception handlers; <code>GetLinkerTime</code> closed without change 2026-12-04. Splitting the Core, dead code, generated files and exception discipline stand</td></tr>

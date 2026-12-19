@@ -35,6 +35,8 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
             public int LyricCount { get; private set; }
 
+            public System.Collections.Generic.List<string> SearchQueries { get; } = new System.Collections.Generic.List<string>();
+
             protected override int MinimumPauseMilliSeconds => 0;
 
 
@@ -62,7 +64,10 @@ namespace MediaCenter.LyricsFinder.ServiceTests
                 var status = isSearch ? _searchStatus : _lyricStatus;
 
                 if (isSearch)
+                {
                     SearchCount++;
+                    SearchQueries.Add(requestUri.Query);
+                }
                 else
                     LyricCount++;
 
@@ -104,6 +109,20 @@ namespace MediaCenter.LyricsFinder.ServiceTests
             CollectionAssert.AreEqual(new[] { "Lyric 2", "Lyric 1" }, result.FoundLyricList.Select(l => l.LyricText).ToArray());
             CollectionAssert.AreEqual(new[] { false, true }, result.FoundLyricList.Select(l => l.IsOtherArtist).ToArray());
             Assert.AreEqual(2, service.SearchCount);
+        }
+
+
+        [TestMethod]
+        public async Task Search_AsksOnlyForTracksWithLyrics_AndFewerByOtherArtists()
+        {
+            // Musixmatch counts each returned track against the daily limit
+            var service = new SimulatedMusiXmatchService(200, 200, ("Artist", "Title", 1));
+            await SearchAsync(service, isGetAll: true);
+
+            Assert.HasCount(2, service.SearchQueries);
+            Assert.IsTrue(service.SearchQueries.All(q => q.Contains("f_has_lyrics=1")), "Both searches");
+            Assert.IsFalse(service.SearchQueries[0].Contains("page_size"), "The search by the artist keeps the default page");
+            Assert.Contains("page_size=5", service.SearchQueries[1]);
         }
 
 

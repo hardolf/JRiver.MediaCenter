@@ -8,6 +8,8 @@
     <appender name="ErrorRollingLog.Standalone" type="log4net.Appender.RollingFileAppender">
         <file type="log4net.Util.PatternString" value="%envFolderPath{MyDocuments}\LyricsFinder\LyricsFinder.Standalone.error.log" />
         <appendToFile value="true" />
+        <!-- UTF-8 with a BOM, so editors such as Notepad++ do not guess ANSI -->
+        <encoding value="utf-8" />
         <rollingStyle value="Composite" />
         <datePattern value=".dd.'log'" />
         <maxSizeRollBackups value="7" />
@@ -31,6 +33,8 @@
     <appender name="InfoRollingLog.Standalone" type="log4net.Appender.RollingFileAppender">
         <file type="log4net.Util.PatternString" value="%envFolderPath{MyDocuments}\LyricsFinder\LyricsFinder.Standalone.log" />
         <appendToFile value="true" />
+        <!-- UTF-8 with a BOM, so editors such as Notepad++ do not guess ANSI -->
+        <encoding value="utf-8" />
         <rollingStyle value="Composite" />
         <datePattern value=".dd.'log'" />
         <maxSizeRollBackups value="7" />

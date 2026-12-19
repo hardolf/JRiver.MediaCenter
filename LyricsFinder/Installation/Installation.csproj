@@ -119,7 +119,7 @@
     <PostBuildEvent>set _sdir=..\..\..\Documentation\$(OutDir)
 set _tdir=..\..\Build
 
-del /s /q "%25_tdir%25\Microsoft.VisualStudio.TestPlatform*.*"
+for /r "%25_tdir%25" %25%25f in (Microsoft.VisualStudio.TestPlatform*.*) do del /q "%25%25f"
 
 if "$(ConfigurationName)" equ "Release" (
     call "..\..\BuildSetups.cmd" || exit 1

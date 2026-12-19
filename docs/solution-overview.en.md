@@ -27,7 +27,7 @@ Status: reviewed 2026-08-25 on branch `master`, status updated 2026-12-04.
   - [5.2 Counters may never be saved (high)](#52-counters-may-never-be-saved-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-30**</span>
   - [5.3 HttpClient is recreated on every authenticated call (high)](#53-httpclient-is-recreated-on-every-authenticated-call-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
   - [5.4 No URL encoding in MCWS calls (high)](#54-no-url-encoding-in-mcws-calls-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
-  - [5.5 The threading model holds only by accident (medium-high)](#55-the-threading-model-holds-only-by-accident-medium-high)
+  - [5.5 The threading model holds only by accident (medium-high)](#55-the-threading-model-holds-only-by-accident-medium-high) <span style="color:#0A6E85">**&#10004; Fixed 2026-12-19**</span>
   - [5.6 `WhenAny(predicate)` does not swallow exceptions as intended (medium)](#56-whenanypredicate-does-not-swallow-exceptions-as-intended-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-28**</span>
   - [5.7 CancellationToken never reaches the HTTP layer (medium)](#57-cancellationtoken-never-reaches-the-http-layer-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-11-29**</span>
   - [5.8 CR+LF does not survive the configuration file (medium)](#58-crlf-does-not-survive-the-configuration-file-medium) <span style="color:#0A6E85">**&#10004; Fixed 2026-08-26**</span>
@@ -372,6 +372,8 @@ the grid access.** Use `ConcurrentQueue<int>.TryDequeue` and explicit UI marshal
 relying on the synchronization context.
 
 > <span style="color:#0A6E85">**&#10004; Confirmed and partly fixed 2026-12-04.**</span> The risk materialised in `AbstractLyricService.ExtractAllLyricTextsAsync`: it fetches all hits in parallel with `ConfigureAwait(false)`, so two hits could reach `AddFoundLyric` at once and fail with "Collection was modified". Fixed with a per-instance lock around the found lyric list. The queue and the grid access above are unchanged.
+
+> <span style="color:#0A6E85">**&#10004; Fixed 2026-12-19 (1.4.1).**</span> The queue is now a `ConcurrentQueue<int>`, and the workers read and write the grid only in two blocks per item that run on the UI thread (`RunOnUiThread`). The `IsDataChanged` getter has no side effects any more. One correction to the text above: a `ConfigureAwait(false)` in `LyricSearch` or a service does not affect the worker's own awaits; the real risk was a missing WinForms synchronization context, which the plug-in lost after the first modal dialog until 2026-12-18.
 
 ### 5.6 `WhenAny(predicate)` does not swallow exceptions as intended (medium)
 
@@ -1043,7 +1045,7 @@ interpolate artist, album and title straight into the query string. `UrlEncoded(
 
 | Item | Topic | Note |
 |---|---|---|
-| §5.5 | Threading model holds by accident | The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access stand |
+| §5.5 | Threading model holds by accident | The risk materialised in the parallel search and was fixed there 2026-12-04. The queue and the grid access fixed 2026-12-19 |
 | §5.10 | Security | Tokens in log files fixed 2026-12-02. Password and tokens are still cleartext in the data file |
 | §5.11 | Build setup | Test packages and `MediaCenter.sln` cleaned up 2026-11-08, binding redirects fixed 2026-12-01, the `Setup.iss` items fixed 2026-12-02/03. CI and the build scripts stand |
 | §5.12 | Other code smells | Fixed 2026-12-01: the `StackTrace` getter, `Random` per call, the static semaphore, the null check in `ProcessAsyncWrapper`, `Path.Combine` and the exception handlers; `GetLinkerTime` closed without change 2026-12-04. Splitting the Core, dead code, generated files and exception discipline stand |

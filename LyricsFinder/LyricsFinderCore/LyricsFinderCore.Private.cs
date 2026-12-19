@@ -48,6 +48,11 @@ namespace MediaCenter.LyricsFinder
 
         private bool _isConnectedToMc = false;
         private bool _isConnectionInitialized = false;
+        private bool _isConnectionChangePending = false; // The connection options were changed during "Search all"
+
+        private const string _connectionChangeNotice = "The new connection options are used when \"Search all\" is over.";
+        private readonly List<string> _notices = new List<string>(); // The notice line, see AddNoticeAsync; UI thread only
+        private readonly HashSet<AbstractLyricService> _droppedServiceNotices = new HashSet<AbstractLyricService>(); // UI thread only
         private readonly bool _isDesignTime = false;
         private bool _isGridDataChanged = false; // Do not change this in code, always change the <c>IsDataChanged</c> property instead.
         private bool _isOnHandleDestroyedDone = false;
@@ -189,6 +194,10 @@ namespace MediaCenter.LyricsFinder
             }
             else
                 SharedComponents.Utility.EnableOrDisableToolStripItems(isEnabled, toolStripItems);
+
+            // File > Save is only enabled with unsaved changes; the IsDataChanged getter no longer resets it as a side effect
+            if (isEnabled)
+                FileSaveMenuItem.Enabled = _isGridDataChanged;
         }
 
 
@@ -1167,7 +1176,7 @@ namespace MediaCenter.LyricsFinder
 
             using (var frm = new ItemInfoForm(this, _selectedKey))
             {
-                frm.ShowDialog();
+                frm.ShowDialog(this);
             }
         }
 
@@ -1393,16 +1402,7 @@ namespace MediaCenter.LyricsFinder
             if (includeLogging)
                 await StatusLogAsync(msg1);
 
-            if (MainStatusLabel.Text != msg1)
-            {
-                MainStatusLabel.Text = msg1;
-                MainStatusLabel.ToolTipText = msg1;
-            }
-
-            if (includeProgress && (_progressPercentage > 0))
-                MainProgressBar.Value = _progressPercentage;
-
-            MainStatusStrip.Update();
+            ShowStatusText(msg1, includeProgress);
 
             if (showSeconds > 0)
             {
@@ -1410,6 +1410,116 @@ namespace MediaCenter.LyricsFinder
                 MainStatusLabel.Text = oldMsg;
                 MainStatusStrip.Update();
             }
+        }
+
+
+        /// <summary>
+        /// Shows the text in the status line, and the progress if asked; must run on the UI thread.
+        /// </summary>
+        /// <param name="message">The message.</param>
+        /// <param name="includeProgress">if set to <c>true</c> the progress bar shows the progress.</param>
+        private void ShowStatusText(string message, bool includeProgress)
+        {
+            if (MainStatusLabel.Text != message)
+            {
+                MainStatusLabel.Text = message;
+                MainStatusLabel.ToolTipText = message;
+            }
+
+            if (includeProgress && (_progressPercentage > 0))
+                MainProgressBar.Value = _progressPercentage;
+
+            MainStatusStrip.Update();
+        }
+
+
+        /// <summary>
+        /// Runs the action on the UI thread, and waits for it.
+        /// </summary>
+        /// <param name="action">The action, which must not await anything.</param>
+        /// <remarks>
+        /// The workers of "Search all" normally run on the UI thread already, as each await returns to it. That depends on the
+        /// WinForms synchronization context, which the plug-in lost before 1.4.1 after the first modal dialog. So the
+        /// workers read and write the grid only through this.
+        /// </remarks>
+        private void RunOnUiThread(Action action)
+        {
+            if (InvokeRequired)
+                Invoke(action);
+            else
+                action();
+        }
+
+
+        /// <summary>
+        /// Adds a notice to the notice line below the status line, under the notices already shown there.
+        /// </summary>
+        /// <param name="notice">The notice, which is also logged; a notice that is already shown is not added again.</param>
+        /// <remarks>
+        /// For a notice that must stay visible while the status line keeps changing, e.g. the progress of "Search all".
+        /// </remarks>
+        private async Task AddNoticeAsync(string notice)
+        {
+            var msg = notice?.Trim() ?? string.Empty;
+            var isAdded = false;
+
+            if (msg.Length == 0) return;
+
+            RunOnUiThread(() =>
+            {
+                if (_notices.Contains(msg)) return;
+
+                _notices.Add(msg);
+                isAdded = true;
+                ShowNotices();
+            });
+
+            if (isAdded)
+                await StatusLogAsync(msg);
+        }
+
+
+        /// <summary>
+        /// Removes a notice from the notice line, which is hidden when no notices are left.
+        /// </summary>
+        /// <param name="notice">The notice, as it was added.</param>
+        private void RemoveNotice(string notice)
+        {
+            var msg = notice?.Trim() ?? string.Empty;
+
+            RunOnUiThread(() =>
+            {
+                if (_notices.Remove(msg))
+                    ShowNotices();
+            });
+        }
+
+
+        /// <summary>
+        /// Removes all the notices and hides the notice line.
+        /// </summary>
+        private void ClearNotices()
+        {
+            RunOnUiThread(() =>
+            {
+                _notices.Clear();
+                ShowNotices();
+            });
+        }
+
+
+        /// <summary>
+        /// Shows the notices, one on each line, or hides the notice line when there are none.
+        /// </summary>
+        /// <remarks>Must run on the UI thread.</remarks>
+        private void ShowNotices()
+        {
+            var text = string.Join(Constants.NewLine, _notices);
+
+            NoticeStatusLabel.Text = text;
+            NoticeStatusLabel.ToolTipText = text;
+            NoticeStatusStrip.Visible = _notices.Count > 0;
+            NoticeStatusStrip.Update();
         }
 
     }

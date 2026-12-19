@@ -671,7 +671,7 @@ figcaption {
             <li><a href="#s5-2"><span class="toc-num">5.2</span><span>Tællere gemmes muligvis aldrig <span class="chip chip--done">Løst 2026-11-30</span></span></a></li>
             <li><a href="#s5-3"><span class="toc-num">5.3</span><span>HttpClient genskabes ved hvert autentificeret kald <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
             <li><a href="#s5-4"><span class="toc-num">5.4</span><span>Ingen URL-encoding i MCWS-kald <span class="chip chip--done">Løst 2026-08-26</span></span></a></li>
-            <li><a href="#s5-5"><span class="toc-num">5.5</span>Trådmodellen holder kun ved et tilfælde</a></li>
+            <li><a href="#s5-5"><span class="toc-num">5.5</span><span>Trådmodellen holder kun ved et tilfælde <span class="chip chip--done">Løst 2026-12-19</span></span></a></li>
             <li><a href="#s5-6"><span class="toc-num">5.6</span><span>WhenAny(predicate) sluger ikke undtagelser som forventet <span class="chip chip--done">Løst 2026-08-28</span></span></a></li>
             <li><a href="#s5-7"><span class="toc-num">5.7</span><span>CancellationToken når aldrig HTTP-laget <span class="chip chip--done">Løst 2026-11-29</span></span></a></li>
             <li><a href="#s5-8"><span class="toc-num">5.8</span><span>CR+LF overlever ikke konfigurationsfilen <span class="chip chip--done">Løst 2026-08-26</span></span></a></li>
@@ -752,7 +752,7 @@ figcaption {
         </article>
 
         <article class="finding">
-          <div class="finding__top"><span class="chip chip--md">Medium-høj</span></div>
+          <div class="finding__top"><span class="chip chip--md">Medium-høj</span><span class="chip chip--done">Løst 2026-12-19</span></div>
           <h3>Trådmodel hviler på et tilfælde</h3>
           <p>Ti workers deler en ulåst <code>Queue&lt;int&gt;</code> og rører gridet direkte. Det virker kun fordi ingen await bruger <code>ConfigureAwait(false)</code>.</p>
           <p class="where"><a href="#s5-5">&sect;5.5</a> &middot; LyricsFinderCore.Process.cs:360</p>
@@ -1124,7 +1124,7 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
       </div>
 
       <div class="risk risk--md">
-        <h3 id="s5-5"><span class="hnum">5.5</span>Trådmodellen holder kun ved et tilfælde <span class="chip chip--md">Medium-høj</span></h3>
+        <h3 id="s5-5"><span class="hnum">5.5</span>Trådmodellen holder kun ved et tilfælde <span class="chip chip--md">Medium-høj</span> <span class="chip chip--done">Løst 2026-12-19</span></h3>
         <p><code>SearchAllProcessWorkerAsync</code> gør tre ting der normalt er ulovlige:</p>
         <ul>
           <li><code>Queue&lt;int&gt;.Dequeue()</code> fra ti samtidige workers uden lås —
@@ -1142,6 +1142,9 @@ GET /...?Token=…    <span class="cmt">alle øvrige kald sender token i query-s
         stole på synkroniseringskonteksten.</p>
         <div class="note note--done">
           <p><strong>Bekræftet og delvist rettet 2026-12-04.</strong> Risikoen viste sig i <code>AbstractLyricService.ExtractAllLyricTextsAsync</code>: den henter alle hits parallelt med <code>ConfigureAwait(false)</code>, så to fund kunne nå <code>AddFoundLyric</code> samtidig og fejle med “Collection was modified”. Rettet med en lås pr. instans om listen over fundne tekster. Køen og grid-adgangen ovenfor er uændrede.</p>
+        </div>
+        <div class="note note--done">
+          <p><strong>Løst 2026-12-19 (1.4.1).</strong> Køen er nu en <code>ConcurrentQueue&lt;int&gt;</code>, og workerne læser og skriver kun griddet i to blokke pr. sang, som kører på UI-tråden (<code>RunOnUiThread</code>). Getteren for <code>IsDataChanged</code> har ikke længere bivirkninger. En rettelse til teksten ovenfor: en <code>ConfigureAwait(false)</code> i <code>LyricSearch</code> eller en tjeneste påvirker ikke workerens egne <code>await</code>; den reelle risiko var en manglende WinForms synchronization context, som plug-in&rsquo;et mistede efter det første modale vindue indtil 2026-12-18.</p>
         </div>
       </div>
 
@@ -1869,7 +1872,7 @@ LyricsFinder\Installation\BuildAndInstallLyricsFinder.cmd    <span class="cmt">b
         <table>
           <thead><tr><th>Punkt</th><th>Emne</th><th>Bemærkning</th></tr></thead>
           <tbody>
-            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Risikoen viste sig i den parallelle søgning og er rettet dér 2026-12-04. Køen og grid-adgangen står</td></tr>
+            <tr><td class="mono"><a href="#s5-5">&sect;5.5</a></td><td>Trådmodellen holder ved et tilfælde</td><td>Risikoen viste sig i den parallelle søgning og er rettet dér 2026-12-04. Køen og grid-adgangen løst 2026-12-19</td></tr>
             <tr><td class="mono"><a href="#s5-10">&sect;5.10</a></td><td>Sikkerhed</td><td>Tokens i logfiler er løst 2026-12-02. Password og tokens ligger stadig i klartekst i datafilen</td></tr>
             <tr><td class="mono"><a href="#s5-11">&sect;5.11</a></td><td>Byggeopsætning</td><td>Testpakkerne og <code>MediaCenter.sln</code> ryddet op 2026-11-08, binding redirects rettet 2026-12-01, <code>Setup.iss</code>-punkterne rettet 2026-12-02/03. CI og byggescripts står</td></tr>
             <tr><td class="mono"><a href="#s5-12">&sect;5.12</a></td><td>Øvrige code smells</td><td>Rettet 2026-12-01: <code>StackTrace</code>-getteren, <code>Random</code> pr. kald, den statiske semafor, null-tjekket i <code>ProcessAsyncWrapper</code>, <code>Path.Combine</code> og exception-handlerne; <code>GetLinkerTime</code> lukket uden ændring 2026-12-04. Opdeling af Core, dødt kode, genererede filer og undtagelsesdisciplin står</td></tr>

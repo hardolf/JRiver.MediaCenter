@@ -810,17 +810,17 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             var ret = await ProcessAsync(mcItem, cancellationToken, isGetAll)
                 ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
 
-            // If failed search and still active, retry with any parenthesized text removed.
+            // If failed search and still active, retry with the parenthesized text removed from artist and title,
+            // but only if that changes what is sent, see SongMatcher.GetRetryItem.
             // IsActive is enough here: this always runs on a search clone, which never carries a SuspendedReason,
             // and a service that stops itself during the search clears IsActive on the clone and throws.
-            if (IsActive
-                && (ret.LyricResult == LyricsResultEnum.NotFound)
-                && (mcItem.Artist.IsParenthesizedTextPresent() || mcItem.Album.IsParenthesizedTextPresent() || mcItem.Name.IsParenthesizedTextPresent()))
+            if (IsActive && (ret.LyricResult == LyricsResultEnum.NotFound))
             {
-                var mcItemClone = mcItem.CloneAndRemoveParenthesizedText();
+                var retryItem = SongMatcher.GetRetryItem(mcItem);
 
-                ret = await ProcessAsync(mcItemClone, cancellationToken, isGetAll)
-                    ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
+                if (retryItem != null)
+                    ret = await ProcessAsync(retryItem, cancellationToken, isGetAll)
+                        ?? throw new InvalidOperationException($"{GetType().Name}.ProcessAsync returned null.");
             }
 
             LastSearchStop = DateTime.Now;

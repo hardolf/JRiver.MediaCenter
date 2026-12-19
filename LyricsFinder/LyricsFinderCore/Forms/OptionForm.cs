@@ -36,6 +36,8 @@ namespace MediaCenter.LyricsFinder.Forms
 
         private string _initialText = string.Empty;
 
+        private bool _isSaved = false; // The changed values are saved, and the window closes without asking again
+
         private readonly LyricsFinderDataType _lyricsFinderData = null;
 
 
@@ -86,8 +88,15 @@ namespace MediaCenter.LyricsFinder.Forms
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="FormClosingEventArgs"/> instance containing the event data.</param>
+        /// <remarks>
+        /// WinForms reads <c>e.Cancel</c> when the handler reaches its first <c>await</c>. So when the changed values are
+        /// to be saved, the window is kept open first, and closed again by the handler once they are saved; if saving
+        /// fails, it stays open.
+        /// </remarks>
         private async void OptionForm_FormClosingAsync(object sender, FormClosingEventArgs e)
         {
+            if (_isSaved) return;
+
             try
             {
                 var newText = OptionLayoutPanel.GetAllControlText();
@@ -123,7 +132,7 @@ namespace MediaCenter.LyricsFinder.Forms
                         break;
 
                     case DialogResult.Yes:
-                        e.Cancel = false;
+                        e.Cancel = true; // Closed below, once the values are saved
                         try
                         {
                             // Save the data contents
@@ -144,11 +153,15 @@ namespace MediaCenter.LyricsFinder.Forms
                             _lyricsFinderData.MainData.UpdateCheckIntervalDays = (int)UpdateCheckIntervalDaysUpDown.Value;
 
                             await _lyricsFinderData.SaveAsync();
+
+                            // After this handler has returned, also if the save completed without waiting
+                            _isSaved = true;
+                            BeginInvoke(new Action(Close));
                         }
                         catch (Exception ex)
                         {
+                            // The window is still open, so the user can try again or close it without saving
                             await ErrorHandling.ShowErrorHandlerAsync(this, $"Options failed to save, look at the error details and try again: {Constants.NewLine}{ex}");
-                            e.Cancel = true;
                         }
                         break;
 

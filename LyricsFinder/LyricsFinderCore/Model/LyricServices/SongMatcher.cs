@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
+using MediaCenter.McWs;
 using MediaCenter.SharedComponents;
 
 
@@ -32,6 +33,12 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
         // The ways to write a part number in a normalized title: "part 1", "part1", "pt 1" and "pt1"
         private static readonly Regex _partNumberRegex = new Regex(@"\b(?:part|pt) ?(\d+)\b", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        // A parenthesized part number in an unnormalized title: "(Part 2)", "(Part2)", "[Pt. 2]"
+        private static readonly Regex _partNoteRegex = new Regex(@"[\(\[\{]\s*(?:part|pt)\.?\s*\d+\s*[\)\]\}]",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+
+        private static readonly Regex _spacesRegex = new Regex(@"\s+", RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
 
         /// <summary>
@@ -91,6 +98,67 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             var ret = _recordingNoteRegex.Replace(whole, string.Empty).Trim();
 
             return (ret.Length > 0) ? ret : whole;
+        }
+
+
+        /// <summary>
+        /// Gets the item for a second search without the parenthesized text in the artist and the title, if that search
+        /// would send anything else than the first one.
+        /// </summary>
+        /// <param name="mcItem">The Media Center item of the first search.</param>
+        /// <returns>
+        /// A copy of the item with the parenthesized text removed from the artist and the title, except a part number,
+        /// e.g. "(Part 2)"; <c>null</c> if the artist and the title that the services send would be the same as in
+        /// the first search, or if no title would be left.
+        /// </returns>
+        /// <remarks>
+        /// <para>The services send the artist and <see cref="RemoveRecordingNote"/> of the title, so a note such as
+        /// "(Live)" is gone already, and the album is never sent. A retry that sends the same again only costs a request.
+        /// The album is kept, as some services use it to choose between the songs found.</para>
+        /// <para>A part number is kept, as the parts of a song have different lyrics: without it, the songs found would
+        /// be compared with the title without the part, and the lyric of another part could be taken.</para>
+        /// </remarks>
+        public static McMplItem GetRetryItem(McMplItem mcItem)
+        {
+            if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
+
+            var artist = (mcItem.Artist ?? string.Empty).Trim();
+            var title = (mcItem.Name ?? string.Empty).Trim();
+            var retryArtist = RemoveParenthesizedTextKeepingParts(artist);
+            var retryTitle = RemoveParenthesizedTextKeepingParts(title);
+
+            if (retryTitle.Length == 0)
+                return null;
+
+            if (string.Equals(retryArtist, artist, StringComparison.Ordinal)
+                && string.Equals(RemoveRecordingNote(retryTitle), RemoveRecordingNote(title), StringComparison.Ordinal))
+                return null;
+
+            var ret = McMplItem.Clone(mcItem);
+
+            ret.Artist = retryArtist;
+            ret.Name = retryTitle;
+
+            return ret;
+        }
+
+
+        /// <summary>
+        /// Removes the parenthesized text, except a part number, which is put back at the end.
+        /// </summary>
+        /// <param name="text">The trimmed text.</param>
+        /// <returns>The text with single spaces.</returns>
+        private static string RemoveParenthesizedTextKeepingParts(string text)
+        {
+            var parts = _partNoteRegex.Matches(text);
+            var ret = _partNoteRegex.Replace(text, " ").RemoveParenthesizedText();
+
+            foreach (Match part in parts)
+            {
+                ret += " " + part.Value;
+            }
+
+            return _spacesRegex.Replace(ret, " ").Trim();
         }
 
 

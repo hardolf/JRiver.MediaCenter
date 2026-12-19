@@ -27,7 +27,7 @@ Status: gennemgang pr. 2026-08-25 på branch `master`, statusopdateret 2026-12-0
   - [5.2 Tællere gemmes muligvis aldrig (høj)](#52-tællere-gemmes-muligvis-aldrig-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-11-30**</span>
   - [5.3 HttpClient genskabes ved hvert autentificeret kald (høj)](#53-httpclient-genskabes-ved-hvert-autentificeret-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
   - [5.4 Ingen URL-encoding i MCWS-kald (høj)](#54-ingen-url-encoding-i-mcws-kald-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
-  - [5.5 Trådmodellen holder kun ved et tilfælde (medium-høj)](#55-trådmodellen-holder-kun-ved-et-tilfælde-medium-høj)
+  - [5.5 Trådmodellen holder kun ved et tilfælde (medium-høj)](#55-trådmodellen-holder-kun-ved-et-tilfælde-medium-høj) <span style="color:#0A6E85">**&#10004; Løst 2026-12-19**</span>
   - [5.6 `WhenAny(predicate)` sluger ikke undtagelser som forventet (medium)](#56-whenanypredicate-sluger-ikke-undtagelser-som-forventet-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-08-28**</span>
   - [5.7 CancellationToken når aldrig HTTP-laget (medium)](#57-cancellationtoken-når-aldrig-http-laget-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-11-29**</span>
   - [5.8 CR+LF overlever ikke konfigurationsfilen (medium)](#58-crlf-overlever-ikke-konfigurationsfilen-medium) <span style="color:#0A6E85">**&#10004; Løst 2026-08-26**</span>
@@ -369,6 +369,8 @@ både køen og grid-adgangen.** Brug `ConcurrentQueue<int>.TryDequeue` og ekspli
 UI-marshalling i stedet for at stole på synkroniseringskonteksten.
 
 > <span style="color:#0A6E85">**&#10004; Bekræftet og delvist rettet 2026-12-04.**</span> Risikoen viste sig i `AbstractLyricService.ExtractAllLyricTextsAsync`: den henter alle hits parallelt med `ConfigureAwait(false)`, så to fund kunne nå `AddFoundLyric` samtidig og fejle med "Collection was modified". Rettet med en lås pr. instans om listen over fundne tekster. Køen og grid-adgangen ovenfor er uændrede.
+
+> <span style="color:#0A6E85">**&#10004; Løst 2026-12-19 (1.4.1).**</span> Køen er nu en `ConcurrentQueue<int>`, og workerne læser og skriver kun griddet i to blokke pr. sang, som kører på UI-tråden (`RunOnUiThread`). Getteren for `IsDataChanged` har ikke længere bivirkninger. En rettelse til teksten ovenfor: en `ConfigureAwait(false)` i `LyricSearch` eller en tjeneste påvirker ikke workerens egne `await`; den reelle risiko var en manglende WinForms synchronization context, som plug-in'et mistede efter det første modale vindue indtil 2026-12-18.
 
 ### 5.6 `WhenAny(predicate)` sluger ikke undtagelser som forventet (medium)
 
@@ -1037,7 +1039,7 @@ stadig artist, album og titel direkte ind i query-strengen. `UrlEncoded()` finde
 
 | Punkt | Emne | Bemærkning |
 |---|---|---|
-| §5.5 | Trådmodellen holder ved et tilfælde | Risikoen viste sig i den parallelle søgning og er rettet dér 2026-12-04. Køen og grid-adgangen står |
+| §5.5 | Trådmodellen holder ved et tilfælde | Risikoen viste sig i den parallelle søgning og er rettet dér 2026-12-04. Køen og grid-adgangen løst 2026-12-19 |
 | §5.10 | Sikkerhed | Tokens i logfiler er løst 2026-12-02. Password og tokens ligger stadig i klartekst i datafilen |
 | §5.11 | Byggeopsætning | Testpakkerne og `MediaCenter.sln` ryddet op 2026-11-08, binding redirects rettet 2026-12-01, `Setup.iss`-punkterne rettet 2026-12-02/03. CI og byggescripts står |
 | §5.12 | Øvrige code smells | Rettet 2026-12-01: `StackTrace`-getteren, `Random` pr. kald, den statiske semafor, null-tjekket i `ProcessAsyncWrapper`, `Path.Combine` og exception-handlerne; `GetLinkerTime` lukket uden ændring 2026-12-04. Opdeling af Core, dødt kode, genererede filer og undtagelsesdisciplin står |

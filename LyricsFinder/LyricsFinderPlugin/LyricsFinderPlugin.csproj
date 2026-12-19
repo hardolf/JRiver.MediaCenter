@@ -97,10 +97,10 @@ xcopy /e /i /v /y "$(TargetDir)*.*" "%25_tdir%25\"
 xcopy /e /i /v /y "..\..\..\LyricsFinderCore\$(OutDir)LyricsFinderCore*.config" .
 xcopy /e /i /v /y "..\..\..\LyricsFinderCore\$(OutDir)LyricsFinderCore*.*" "%25_tdir%25\"
 
-del /q "%25_tdir%25\App*.config"
-del /q "%25_tdir%25\*CodeAnalysis*.*"
-del /q App*.config
-del /q Microsoft.VisualStudio.TestPlatform*.*
+if exist "%25_tdir%25\App*.config" del /q "%25_tdir%25\App*.config"
+if exist "%25_tdir%25\*CodeAnalysis*.*" del /q "%25_tdir%25\*CodeAnalysis*.*"
+if exist "App*.config" del /q "App*.config"
+if exist "Microsoft.VisualStudio.TestPlatform*.*" del /q "Microsoft.VisualStudio.TestPlatform*.*"
 </PostBuildEvent>
   </PropertyGroup>
   <PropertyGroup>

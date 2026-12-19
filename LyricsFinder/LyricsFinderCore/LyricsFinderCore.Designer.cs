@@ -81,6 +81,8 @@ namespace MediaCenter.LyricsFinder
             this.MainStatusStrip = new System.Windows.Forms.StatusStrip();
             this.MainStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.MainProgressBar = new MediaCenter.LyricsFinder.PercentProgressBar();
+            this.NoticeStatusStrip = new System.Windows.Forms.StatusStrip();
+            this.NoticeStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.MainGridView = new System.Windows.Forms.DataGridView();
             this.PlayImage = new System.Windows.Forms.DataGridViewImageColumn();
             this.Index = new System.Windows.Forms.DataGridViewTextBoxColumn();
@@ -142,6 +144,7 @@ namespace MediaCenter.LyricsFinder
             this.MainContainer.SuspendLayout();
             this.BottomMenu.SuspendLayout();
             this.MainStatusStrip.SuspendLayout();
+            this.NoticeStatusStrip.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.MainGridView)).BeginInit();
             this.TopMenu.SuspendLayout();
             this.TopSubMenu.SuspendLayout();
@@ -155,6 +158,7 @@ namespace MediaCenter.LyricsFinder
             // 
             this.MainContainer.BottomToolStripPanel.Controls.Add(this.BottomMenu);
             this.MainContainer.BottomToolStripPanel.Controls.Add(this.MainStatusStrip);
+            this.MainContainer.BottomToolStripPanel.Controls.Add(this.NoticeStatusStrip);
             // 
             // MainContainer.ContentPanel
             // 
@@ -280,6 +284,29 @@ namespace MediaCenter.LyricsFinder
             this.MainProgressBar.AutoToolTip = true;
             this.MainProgressBar.Name = "MainProgressBar";
             this.MainProgressBar.Size = new System.Drawing.Size(100, 16);
+            // 
+            // NoticeStatusStrip
+            // 
+            this.NoticeStatusStrip.Dock = System.Windows.Forms.DockStyle.None;
+            this.NoticeStatusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
+            this.NoticeStatusLabel});
+            this.NoticeStatusStrip.Location = new System.Drawing.Point(0, 49);
+            this.NoticeStatusStrip.Name = "NoticeStatusStrip";
+            this.NoticeStatusStrip.ShowItemToolTips = true;
+            this.NoticeStatusStrip.Size = new System.Drawing.Size(770, 22);
+            this.NoticeStatusStrip.SizingGrip = false;
+            this.NoticeStatusStrip.TabIndex = 1;
+            this.NoticeStatusStrip.Visible = false;
+            // 
+            // NoticeStatusLabel
+            // 
+            this.NoticeStatusLabel.AutoSize = false;
+            this.NoticeStatusLabel.AutoToolTip = true;
+            this.NoticeStatusLabel.Font = new System.Drawing.Font("Segoe UI", 9F, System.Drawing.FontStyle.Bold);
+            this.NoticeStatusLabel.Name = "NoticeStatusLabel";
+            this.NoticeStatusLabel.Size = new System.Drawing.Size(755, 17);
+            this.NoticeStatusLabel.Spring = true;
+            this.NoticeStatusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // MainGridView
             // 
@@ -846,6 +873,8 @@ namespace MediaCenter.LyricsFinder
             this.BottomMenu.PerformLayout();
             this.MainStatusStrip.ResumeLayout(false);
             this.MainStatusStrip.PerformLayout();
+            this.NoticeStatusStrip.ResumeLayout(false);
+            this.NoticeStatusStrip.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.MainGridView)).EndInit();
             this.TopMenu.ResumeLayout(false);
             this.TopMenu.PerformLayout();
@@ -871,6 +900,8 @@ namespace MediaCenter.LyricsFinder
         private System.Windows.Forms.MenuStrip BottomMenu;
         private StartStopToolStripButton SearchAllStartStopButton;
         private PercentProgressBar MainProgressBar;
+        private System.Windows.Forms.StatusStrip NoticeStatusStrip;
+        private WrappingStatusLabel NoticeStatusLabel;
         private System.Windows.Forms.DataGridView MainGridView;
         private System.Windows.Forms.ToolStripTextBox TestTextBox;
         private System.Windows.Forms.ToolStripMenuItem FileSaveMenuItem;
