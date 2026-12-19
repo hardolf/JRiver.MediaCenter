@@ -230,8 +230,8 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Picks the releases of a master to price: from the countries in the settings, or, if it has none from them,
-        /// from any country.
+        /// Picks the releases of a master to price: from the countries in the settings, or, if it has none from them or
+        /// the settings name none, from any country.
         /// </summary>
         /// <param name="match">The match; gets the releases and their labels.</param>
         /// <param name="format">The format; <c>null</c> for any.</param>
@@ -253,7 +253,7 @@ namespace MediaCenter.MCReporting
                     await _client.GetVersionsAsync(match.MasterId.Value, format?.Format, null, cancellationToken).ConfigureAwait(false),
                 };
 
-                if (perCountry[0].Count > 0)
+                if ((countries.Count > 0) && (perCountry[0].Count > 0))
                     notes.Add($"no {string.Join("/", countries)} release, used others");
             }
 

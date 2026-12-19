@@ -133,26 +133,11 @@ namespace MediaCenter.MCReporting
         };
 
         /// <summary>
-        /// The default countries whose releases are priced, by Discogs format, as Discogs names the countries. The
-        /// empty key is for every other format, and for albums without a Media column. To Discogs, <c>UK &amp; Europe</c>
-        /// is a country of its own, not part of <c>Europe</c>.
+        /// The value of <c>[Discogs] Releases</c> and <c>Years</c>, and of their <c>.&lt;Format&gt;</c> keys, that means
+        /// any country or any year. There are no other defaults: which pressings an owner has is the owner's own, so the
+        /// releases most owned on Discogs are priced, from any country and year, unless the settings say otherwise.
         /// </summary>
-        public static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> DefaultDiscogsReleaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
-        {
-            [string.Empty] = new[] { "Denmark", "Europe", "UK & Europe", "UK" },
-            ["Vinyl"] = new[] { "US", "Denmark", "UK" },
-            ["CD"] = new[] { "Europe", "UK & Europe", "Denmark", "Germany" },
-        };
-
-        /// <summary>
-        /// The default release years priced, by Discogs format: the years the owner bought that format in. A format
-        /// without one takes any year.
-        /// </summary>
-        public static readonly IReadOnlyDictionary<string, YearRange> DefaultDiscogsReleaseYears = new Dictionary<string, YearRange>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Vinyl"] = new YearRange(1965, 1982),
-            ["CD"] = new YearRange(1982, null),
-        };
+        public const string AnyValue = "-";
 
         private const string _albumSeparator = " / ";
 
@@ -276,43 +261,45 @@ namespace MediaCenter.MCReporting
                 masters[name] = master;
             }
 
-            // Releases and Years apply to formats without their own Releases.<Format> and Years.<Format>
+            // Releases and Years apply to formats without their own Releases.<Format> and Years.<Format>, and are
+            // any country and any year when empty. A format key that is empty falls back to them; - is any.
             var formatNames = new[] { string.Empty }
-                .Concat(DefaultDiscogsReleaseCountries.Keys)
-                .Concat(DefaultDiscogsReleaseYears.Keys)
                 .Concat(formats.Values.Select(f => f.Format))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            var releaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase);
+            var releaseCountries = new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase)
+            {
+                [string.Empty] = Array.Empty<string>(),
+            };
             var releaseYears = new Dictionary<string, YearRange>(StringComparer.OrdinalIgnoreCase);
 
             foreach (var name in formatNames)
             {
                 var countriesKey = (name.Length == 0) ? "Releases" : "Releases." + name;
-                var countries = ini.Get("Discogs", countriesKey)
-                    .Split(',')
-                    .Select(c => c.Trim())
-                    .Where(c => c.Length > 0)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
+                var countriesText = ini.Get("Discogs", countriesKey).Trim();
 
-                if (countries.Count > 0)
-                    releaseCountries[name] = countries;
-                else if (DefaultDiscogsReleaseCountries.TryGetValue(name, out var defaultCountries))
-                    releaseCountries[name] = defaultCountries;
-
-                var yearsKey = (name.Length == 0) ? "Years" : "Years." + name;
-                var yearsText = ini.Get("Discogs", yearsKey);
-                DefaultDiscogsReleaseYears.TryGetValue(name, out var years);
-
-                if ((yearsText.Length > 0) && !YearRange.TryParse(yearsText, out years))
+                if (countriesText == AnyValue)
+                    releaseCountries[name] = Array.Empty<string>();
+                else if (countriesText.Length > 0)
                 {
-                    errors.Add($"[Discogs] {yearsKey} must be years such as \"1965-1982\", \"1982-\" or \"-\" for any, not \"{yearsText}\".");
-                    DefaultDiscogsReleaseYears.TryGetValue(name, out years);
+                    releaseCountries[name] = countriesText
+                        .Split(',')
+                        .Select(c => c.Trim())
+                        .Where(c => c.Length > 0)
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
                 }
 
-                if (years != null)
+                var yearsKey = (name.Length == 0) ? "Years" : "Years." + name;
+                var yearsText = ini.Get("Discogs", yearsKey).Trim();
+
+                if (yearsText.Length == 0)
+                    continue;
+
+                if (YearRange.TryParse(yearsText, out var years))
                     releaseYears[name] = years;
+                else
+                    errors.Add($"[Discogs] {yearsKey} must be years such as \"1965-1982\", \"1982-\" or \"-\" for any, not \"{yearsText}\".");
             }
 
             var skipKindsText = ini.Get("Discogs", "SkipKinds");
@@ -401,10 +388,10 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the countries whose Discogs releases are priced for a format, in order of preference:
-        /// <c>[Discogs] Releases.&lt;Format&gt;</c>, else <c>[Discogs] Releases</c>, else the defaults.
+        /// <c>[Discogs] Releases.&lt;Format&gt;</c>, else <c>[Discogs] Releases</c>.
         /// </summary>
         /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
-        /// <returns>The countries, as Discogs names them.</returns>
+        /// <returns>The countries, as Discogs names them; empty for any country.</returns>
         public IReadOnlyList<string> GetReleaseCountries(string format)
         {
             return _releaseCountries.TryGetValue(format ?? string.Empty, out var ret) ? ret : _releaseCountries[string.Empty];
@@ -413,7 +400,7 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the release years priced for a format: <c>[Discogs] Years.&lt;Format&gt;</c>, else
-        /// <c>[Discogs] Years</c>, else the defaults.
+        /// <c>[Discogs] Years</c>, else any year.
         /// </summary>
         /// <param name="format">The Discogs format, such as <c>Vinyl</c>; <c>null</c> or empty for any.</param>
         /// <returns>The years; <c>null</c> for any year.</returns>

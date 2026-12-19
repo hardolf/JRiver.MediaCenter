@@ -50,14 +50,13 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.AreEqual(50, settings.DiscogsCallsPerMinute);
             Assert.AreEqual(3, settings.DiscogsMaxReleases);
-            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK & Europe", "UK" }, settings.GetReleaseCountries(null).ToList());
-            CollectionAssert.AreEqual(new[] { "US", "Denmark", "UK" }, settings.GetReleaseCountries("vinyl").ToList());
-            CollectionAssert.AreEqual(new[] { "Europe", "UK & Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList());
-            CollectionAssert.AreEqual(new[] { "Denmark", "Europe", "UK & Europe", "UK" }, settings.GetReleaseCountries("Cassette").ToList());
-            Assert.AreEqual("1965-1982", settings.GetReleaseYears("Vinyl").ToString());
-            Assert.AreEqual("1982-", settings.GetReleaseYears("CD").ToString());
-            Assert.IsNull(settings.GetReleaseYears("Cassette"));
-            Assert.IsNull(settings.GetReleaseYears(null));
+            foreach (var format in new[] { null, "vinyl", "CD", "Cassette" })
+            {
+                Assert.IsEmpty(settings.GetReleaseCountries(format), $"Any country for {format ?? "any format"}");
+                Assert.IsNull(settings.GetReleaseYears(format), $"Any year for {format ?? "any format"}");
+            }
+
+            CollectionAssert.AreEqual(new[] { string.Empty }, settings.DiscogsFormatNames.ToList(), "No format has countries or years of its own");
             Assert.AreSame(DiscogsCondition.VeryGoodPlus, settings.PriceCondition);
             Assert.IsNull(settings.PriceMaxAgeHours);
             Assert.AreEqual("Cassette", settings.DiscogsFormats["mc"].ToString());
@@ -90,7 +89,7 @@ namespace MediaCenter.MCReporting.Tests
             CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries(null).ToList());
             CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries("Cassette").ToList(), "Releases is for formats without their own");
             CollectionAssert.AreEqual(new[] { "US" }, settings.GetReleaseCountries("Vinyl").ToList());
-            CollectionAssert.AreEqual(new[] { "Europe", "UK & Europe", "Denmark", "Germany" }, settings.GetReleaseCountries("CD").ToList(), "The default stays");
+            CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries("CD").ToList(), "Releases is for CD too, without Releases.CD");
             CollectionAssert.AreEqual(new[] { "Japan" }, settings.GetReleaseCountries("Reel").ToList(), "A format from Formats has its own key");
             Assert.IsNull(settings.GetReleaseYears("Vinyl"), "- is any year");
             Assert.AreEqual("1983-1999", settings.GetReleaseYears("CD").ToString());
@@ -99,6 +98,19 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["LP"].ToString(), "The defaults stay");
             Assert.AreSame(DiscogsCondition.NearMint, settings.PriceCondition);
             Assert.AreEqual(6, settings.PriceMaxAgeHours);
+            Assert.IsEmpty(settings.PriceSettingErrors);
+        }
+
+
+        [TestMethod]
+        public void Settings_AFormatKeyOfADash_IsAnyCountryOrYear_InsteadOfTheGeneralKey()
+        {
+            var settings = Settings("[Discogs]\nReleases=UK, Germany\nReleases.CD=-\nYears=1970-\nYears.CD=-\n");
+
+            CollectionAssert.AreEqual(new[] { "UK", "Germany" }, settings.GetReleaseCountries("Vinyl").ToList());
+            Assert.IsEmpty(settings.GetReleaseCountries("CD"));
+            Assert.AreEqual("1970-", settings.GetReleaseYears("Vinyl").ToString());
+            Assert.IsNull(settings.GetReleaseYears("CD"));
             Assert.IsEmpty(settings.PriceSettingErrors);
         }
 
@@ -113,7 +125,7 @@ namespace MediaCenter.MCReporting.Tests
             Assert.AreEqual(3, settings.DiscogsMaxReleases);
             Assert.AreSame(DiscogsCondition.VeryGoodPlus, settings.PriceCondition);
             Assert.IsNull(settings.PriceMaxAgeHours);
-            Assert.AreEqual("1965-1982", settings.GetReleaseYears("Vinyl").ToString());
+            Assert.IsNull(settings.GetReleaseYears("Vinyl"), "Any year, the default");
             Assert.AreEqual("Vinyl/LP", settings.DiscogsFormats["LP"].ToString());
             Assert.HasCount(7, settings.PriceSettingErrors);
             Assert.IsTrue(settings.PriceSettingErrors.Any(e => e.Contains("[Discogs] Years.Vinyl")));

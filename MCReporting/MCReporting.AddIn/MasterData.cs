@@ -45,7 +45,9 @@ namespace MediaCenter.MCReporting
             {
                 var suffix = (format.Length == 0) ? string.Empty : "." + format;
 
-                ret.Add(Row("[Discogs] Releases" + suffix, string.Join(", ", settings.GetReleaseCountries(format))));
+                var countries = settings.GetReleaseCountries(format);
+
+                ret.Add(Row("[Discogs] Releases" + suffix, (countries.Count == 0) ? "any country" : string.Join(", ", countries)));
                 ret.Add(Row("[Discogs] Years" + suffix, settings.GetReleaseYears(format)?.ToString() ?? "any year"));
             }
 

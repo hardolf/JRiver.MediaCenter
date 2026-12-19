@@ -291,8 +291,8 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.AreEqual(50, rows["[Discogs] CallsPerMinute"]);
             Assert.AreEqual("US, Denmark", rows["[Discogs] Releases.Vinyl"]);
-            Assert.AreEqual("1965-1982", rows["[Discogs] Years.Vinyl"]);
-            Assert.AreEqual("Denmark, Europe, UK & Europe, UK", rows["[Discogs] Releases"]);
+            Assert.AreEqual("any year", rows["[Discogs] Years.Vinyl"]);
+            Assert.AreEqual("any country", rows["[Discogs] Releases"]);
             Assert.AreEqual("any year", rows["[Discogs] Years"]);
             Assert.AreEqual("-", rows["[Discogs] SkipKinds"]);
             Assert.AreEqual("Yes", rows["[Discogs] SkipCollectorsItems"]);

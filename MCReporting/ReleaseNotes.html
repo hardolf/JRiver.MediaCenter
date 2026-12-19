@@ -65,7 +65,7 @@
             <li>New: A Price Span [DKK] column on Albums and Summary, and the value of the whole collection under the headings of Albums, Summary and Prices.</li>
             <li>New: The Prices sheet shows each album's prices per site, in the site's currency and in kroner, each linked to the album on the site.</li>
             <li>New: The Master Data sheet shows the price settings in use, the price sources, the exchange rates and the condition scale.</li>
-            <li>New: MCReporting.ini has a [Discogs] section for your Discogs token, the load on the site and which releases to price, and a [Prices] section for the condition priced and how old a price may be before it is fetched again.</li>
+            <li>New: MCReporting.ini has a [Discogs] section for your Discogs token, the load on the site and which releases to price (by default the most owned, from any country and year), and a [Prices] section for the condition priced and how old a price may be before it is fetched again.</li>
             <li>New: [Owner] Title in MCReporting.ini sets the report's title on every sheet and in the workbook's Title property; the default is "JRiver Media Center Music and Video Collection".</li>
             <li>New: A Help button on every sheet opens the MCReporting user manual.</li>
             <li>New: An Include Prices checkbox on Start adds the Prices sheet to the print; unchecked, no prices are printed at all.</li>
@@ -77,11 +77,17 @@
             <li>New: When Get Prices ends, its message tells when it started and ended, how long it was paused, and how long it took.</li>
             <li>New: [Discogs] Masters in MCReporting.ini pins an album to a Discogs master, for albums Get Prices does not find, or finds wrong; the ID 0 excludes an album.</li>
             <li>New: The Master Data sheet counts the albums per media for each price issue and note.</li>
+        </ul>
+
+        <ul>
             <li>Improved: The status line of every sheet starts with the MCReporting version.</li>
             <li>Improved: The Print Complete button is now called Print Report.</li>
             <li>Improved: The rows on Summary are alternately white and grey, as on Albums; so are those on Prices, also when filtered.</li>
             <li>Improved: Empty cells are truly empty, so End and Ctrl+Arrow stop at them.</li>
             <li>Improved: When the installer cannot replace a file, it names the file and the reason, and mentions that security software may be blocking it.</li>
+        </ul>
+
+        <ul>
             <li>Fixed: Excel asked to save the workbook on every closing; now only when you have changed something in it.</li>
             <li>Fixed: Upgrading failed when security software, such as Norton's Ransomware Protection, blocked the installer from replacing the workbook. The new workbook is now installed beside the old one, with instructions on the installer's last page.</li>
         </ul>

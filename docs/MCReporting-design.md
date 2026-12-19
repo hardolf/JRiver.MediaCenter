@@ -403,9 +403,11 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   Discogs often leaves out on singles. A media without a format, `(none)`, and `CD + Vinyl` get no
   price and an issue. Without the Media column any format is searched.
 - **Countries and years per Discogs format:** `Releases.<Format>` and `Years.<Format>`, with
-  `Releases` and `Years` for the formats without their own. Defaults: `Releases.Vinyl=US, Denmark,
-  UK`, `Releases.CD=Europe, UK & Europe, Denmark, Germany`, `Releases=Denmark, Europe, UK & Europe, UK`;
-  `Years.Vinyl=1965-1982`, `Years.CD=1982-` (to this year), any year for the others (`-`).
+  `Releases` and `Years` for the formats without their own. The default is any country and any year,
+  the most owned first (1c3a, 2026-12-19); `-` sets any for one format when `Releases` or `Years` names
+  some. Bent's own values (`Releases.Vinyl=US, Denmark, UK`, `Releases.CD=Europe, UK & Europe, Denmark,
+  Germany`, `Releases=Denmark, Europe, UK & Europe, UK`, `Years.Vinyl=1965-1982`, `Years.CD=1982-`) were
+  the defaults until then; they now live in his `MCReporting.ini` and are examples in the sample INI.
 - **Special releases:** `SkipCollectorsItems` (`Yes`) and `SkipKinds`, the format descriptions left
   out (`Limited Edition, Picture Disc, Quadraphonic, Promo, Test Pressing, White Label, Misprint,
   Mispress, Unofficial Release`; `-` for none). Countries, years, `MaxReleases` and both of these

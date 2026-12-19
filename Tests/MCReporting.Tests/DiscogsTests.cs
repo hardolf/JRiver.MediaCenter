@@ -49,8 +49,20 @@ namespace MediaCenter.MCReporting.Tests
             => new DiscogsClient(_token, limiter ?? Limiter(), handler);
 
 
+        /// <summary>
+        /// Countries and years as an owner might set them; the built-in defaults are any. A test's own keys come after
+        /// these, and the last value of a key wins.
+        /// </summary>
+        private const string _ownerReleases = "[Discogs]\nReleases.Vinyl=US, Denmark, UK\nReleases.CD=Europe, UK & Europe, Denmark, Germany\n"
+            + "Releases=Denmark, Europe, UK & Europe, UK\nYears.Vinyl=1965-1982\nYears.CD=1982-\n";
+
+
         private static ReportSettings Settings(string ini = "")
-            => ReportSettings.FromIni(IniFile.Parse("[McWs]\nAccessKey=a\nUrl=u\nUsername=n\nPassword=p\n" + ini), out _);
+            => ReportSettings.FromIni(IniFile.Parse("[McWs]\nAccessKey=a\nUrl=u\nUsername=n\nPassword=p\n" + _ownerReleases + ini), out _);
+
+
+        private static ReportSettings DefaultSettings()
+            => ReportSettings.FromIni(IniFile.Parse("[McWs]\nAccessKey=a\nUrl=u\nUsername=n\nPassword=p\n"), out _);
 
 
         private static AlbumRow Album(string artist = "Pink Floyd", string album = "The Dark Side Of The Moon", string media = "Vinyl")
@@ -906,6 +918,26 @@ namespace MediaCenter.MCReporting.Tests
             CollectionAssert.AreEqual(new[] { 1 }, result.Match.ReleaseIds, "The years still apply");
             Assert.AreEqual("no US/Denmark/UK release, used others", result.Match.Note);
             Assert.HasCount(1, result.Quotes);
+        }
+
+
+        [TestMethod]
+        public async Task Fetcher_ByDefault_PricesTheMostOwnedReleases_OfAnyCountryAndYear()
+        {
+            var handler = new FakeHttpHandler()
+                .On("type=master", "{\"results\": [{\"id\": 46491, \"title\": \"Pink Floyd - The Dark Side Of The Moon\"}]}")
+                .On("versions", "{\"versions\": ["
+                    + "{\"id\": 1, \"country\": \"Canada\", \"released\": \"1975\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 5}}},"
+                    + "{\"id\": 2, \"country\": \"Japan\", \"released\": \"1990\", \"format\": \"LP\", \"stats\": {\"community\": {\"in_collection\": 50}}}]}")
+                .On("price_suggestions/", _suggestions);
+            AlbumPriceResult result;
+
+            using (var client = Client(handler))
+                result = await new DiscogsPriceFetcher(client, DefaultSettings(), true).FetchAsync(Album(), null, CancellationToken.None);
+
+            CollectionAssert.AreEqual(new[] { 2, 1 }, result.Match.ReleaseIds, "Any year, the most owned first");
+            Assert.AreEqual(string.Empty, result.Match.Note, "No countries were asked for, so none are missing");
+            Assert.IsFalse(handler.Paths.Any(p => p.Contains("country=")), "One call for the versions, of any country");
         }
 
 
