@@ -146,7 +146,7 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
-                this.SetFormLocationAndSize(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation, LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize);
+                PlaceForm(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation, LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize);
 
                 IncludeCalculatedCheckBox.Checked = LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormShowCalculatedProperties;
 
@@ -213,6 +213,42 @@ namespace MediaCenter.LyricsFinder.Forms
         /**************************/
         /***** Misc. routines *****/
         /**************************/
+
+        /// <summary>
+        /// Places the form where it was the last time, if that is on the screen of LyricsFinder.
+        /// Otherwise the form is centered over LyricsFinder, inside the working area of its screen.
+        /// </summary>
+        /// <param name="savedLocation">The saved location.</param>
+        /// <param name="savedSize">The saved size.</param>
+        private void PlaceForm(Point savedLocation, Size savedSize)
+        {
+            var ownerBounds = LyricsFinderCore.RectangleToScreen(LyricsFinderCore.ClientRectangle);
+            var ownerScreen = Screen.FromRectangle(ownerBounds);
+            var savedBounds = new Rectangle(savedLocation, savedSize);
+
+            if (Screen.FromRectangle(savedBounds).Equals(ownerScreen))
+            {
+                // Move the form first, so that SetFormLocationAndSize checks it against the right screen
+                Location = savedLocation;
+                this.SetFormLocationAndSize(savedLocation, savedSize);
+                return;
+            }
+
+            var wa = ownerScreen.WorkingArea;
+
+            if (!savedSize.IsEmpty
+                && (savedSize.Width >= MinimumSize.Width) && (savedSize.Height >= MinimumSize.Height))
+                Size = new Size(Math.Min(savedSize.Width, wa.Width), Math.Min(savedSize.Height, wa.Height));
+
+            var x = ownerBounds.Left + ((ownerBounds.Width - Width) / 2);
+            var y = ownerBounds.Top + ((ownerBounds.Height - Height) / 2);
+
+            x = Math.Max(wa.Left, Math.Min(x, wa.Right - Width));
+            y = Math.Max(wa.Top, Math.Min(y, wa.Bottom - Height));
+
+            Location = new Point(x, y);
+        }
+
 
         /// <summary>
         /// Fills the data.

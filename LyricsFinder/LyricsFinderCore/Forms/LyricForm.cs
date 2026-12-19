@@ -489,7 +489,12 @@ namespace MediaCenter.LyricsFinder.Forms
             {
                 msg = $"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event. ";
                 var requestedBounds = new Rectangle(Location, Size);
-                this.SetFormLocationAndSize(Location, Size);
+
+                if (_isSearch && (OwnerForm != null))
+                    PlaceBesideOwner();
+                else
+                    this.SetFormLocationAndSize(Location, Size);
+
                 BringToFront();
                 await LogWindowStateAsync($"loaded, requested {requestedBounds}");
                 Shown += async (s, ev) => await LogWindowStateAsync("shown");
@@ -1197,6 +1202,37 @@ namespace MediaCenter.LyricsFinder.Forms
             var ret = $"Source: {serviceName} ({count} {lyricStr} found in {duration.TotalSeconds:###,##0.} seconds)";
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Places the search window beside its owner, the lyrics window, so that the old and the new lyric can be compared.
+        /// Everything is placed on the owner's screen: to the left of the owner if there is room, else to the right;
+        /// else the search window goes to the left edge and the owner is moved in beside it; and only when the screen
+        /// is too narrow for both, the search window is centered on the screen.
+        /// </summary>
+        private void PlaceBesideOwner()
+        {
+            // The windows overlap a little, as before, because of their invisible borders
+            const int overlap = 10;
+
+            var owner = OwnerForm.Bounds;
+            var wa = Screen.FromControl(OwnerForm).WorkingArea;
+            var top = Math.Max(wa.Top, Math.Min(owner.Top, wa.Bottom - Height));
+            var leftX = owner.Left - Width + overlap;
+            var rightX = owner.Right - overlap;
+
+            if (leftX >= wa.Left)
+                Location = new Point(leftX, top);
+            else if (rightX + Width <= wa.Right)
+                Location = new Point(rightX, top);
+            else if (Width + owner.Width - overlap <= wa.Width)
+            {
+                Location = new Point(wa.Left, top);
+                OwnerForm.Left = wa.Left + Width - overlap;
+            }
+            else
+                Location = new Point(wa.Left + ((wa.Width - Width) / 2), wa.Top + ((wa.Height - Height) / 2));
         }
 
 

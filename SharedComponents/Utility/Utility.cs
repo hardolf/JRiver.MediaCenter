@@ -1095,8 +1095,9 @@ namespace MediaCenter.SharedComponents
                 // The last time the form was placed (in part) outside the screen, so reset the size and center on screen
                 // targetForm.Size = targetForm.MinimumSize;
 
-                var horOffset = (int)((activeWorkingArea.Width / 2) - (0.5 * targetForm.Width));
-                var vertOffset = (int)((activeWorkingArea.Height / 2) - (0.5 * targetForm.Height));
+                // Relative to the screen's own corner, which is not (0,0) on a secondary screen
+                var horOffset = activeWorkingArea.Left + (int)((activeWorkingArea.Width / 2) - (0.5 * targetForm.Width));
+                var vertOffset = activeWorkingArea.Top + (int)((activeWorkingArea.Height / 2) - (0.5 * targetForm.Height));
 
                 targetForm.Location = new Point(horOffset, vertOffset);
             }

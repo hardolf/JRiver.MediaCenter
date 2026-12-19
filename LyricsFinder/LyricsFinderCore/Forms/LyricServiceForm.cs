@@ -489,8 +489,9 @@ namespace MediaCenter.LyricsFinder.Forms
 
         private void CenterFormInParent()
         {
-            var wa = Screen.PrimaryScreen.WorkingArea;
-            var location = OwnerLyricsFinderCore.PointToScreen(OwnerLyricsFinderCore.Location);
+            // The screen of LyricsFinder, which need not be the primary one
+            var wa = Screen.FromControl(OwnerLyricsFinderCore).WorkingArea;
+            var location = OwnerLyricsFinderCore.PointToScreen(Point.Empty);
 
             // Calculate the parent's center point
             location.Offset(OwnerLyricsFinderCore.Width / 2, OwnerLyricsFinderCore.Height / 2);
