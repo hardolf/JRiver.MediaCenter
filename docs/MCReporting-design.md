@@ -486,7 +486,13 @@ planned for 1.2.0, and more:
     be another album. Up to some 40 % more calls, so a full run can pass the 1,000 a day.
     In the next live run (149 albums) it found 13 of 85, with 1-27 sales, and 75 and 431 for
     finds that were most likely the artist at large; so a second search finding more than 50 sales
-    is taken as no match (round 2, 1g2b).
+    is taken as no match (round 2, 1g2b). The full run (3a) then searched 206 albums again and found
+    20; of the 31 finds of the day only 7-9 were the album, the rest compilations searched on 2
+    generic words or titles starting with the artist's own name. So it is off by default, and
+    `[Tradera] SearchFewerWords=1` turns it on (round 2, 3a1).
+  - **Every search (round 2, 3a3):** a possessive `'s` is dropped (`Pepper's` gave the word `s`,
+    which no item's title has), and so are small words such as the, and, of, och, og and the n of
+    Rock 'n' Roll, as sellers write `&` or leave them out; a title of small words only keeps them.
   - **Prices:** used copies only, new ones only when nothing else sold (noted `new items only`);
     stored as three quotes, low / median / high, the quartiles from four sales on, else the lowest
     and highest. Each run searches every album again, so a sale Tradera drops drops out here too.

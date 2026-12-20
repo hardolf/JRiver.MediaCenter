@@ -62,6 +62,7 @@ namespace MediaCenter.MCReporting
             ret.Add(Row("[Discogs] MaxReleases", settings.DiscogsMaxReleases));
             ret.Add(Row("[Discogs] Masters", PinnedText(settings.DiscogsMasters.Values.ToList())));
             ret.Add(Row("[Tradera] CallsPerMinute", settings.TraderaCallsPerMinute));
+            ret.Add(Row("[Tradera] SearchFewerWords", settings.TraderaSearchFewerWords ? "1 (on)" : "0 (off)"));
             ret.Add(Row("[Tradera] Categories", string.Join(", ", settings.TraderaCategories
                 .OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(c => c.Key + ":" + c.Value.ToString(CultureInfo.InvariantCulture)))));

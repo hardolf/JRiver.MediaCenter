@@ -149,7 +149,7 @@ namespace MediaCenter.MCReporting
             var sold = await _client.GetSoldItemsAsync(query, categoryId, soldFromUtc, cancellationToken).ConfigureAwait(false);
 
             // Sellers seldom write all of a long title: once more with fewer words, which may find another album, so noted
-            var shorter = (sold.Count == 0) ? ShortQuery(isCompilation ? null : album.Artist, title) : string.Empty;
+            var shorter = ((sold.Count == 0) && _settings.TraderaSearchFewerWords) ? ShortQuery(isCompilation ? null : album.Artist, title) : string.Empty;
 
             if ((shorter.Length >= _minQuery) && (shorter != query))
             {
@@ -216,7 +216,12 @@ namespace MediaCenter.MCReporting
         /// <returns>The words, separated by spaces; may be shorter than Tradera's least.</returns>
         internal static string Query(string artist, string title)
         {
-            var words = Words(StripThe(artist)).Concat(Words(title)).ToList();
+            // Tradera wants every word in the item's title, and sellers write "&" for "and", or leave small words out
+            var all = Words(StripThe(artist)).Concat(Words(title)).ToList();
+            var words = all.Where(w => !_smallWords.Contains(w)).ToList();
+
+            if (words.Count == 0)
+                words = all;
             var ret = new StringBuilder();
 
             foreach (var word in words)
@@ -269,14 +274,17 @@ namespace MediaCenter.MCReporting
         /// The first live run found 1-27 sales for the albums it hit, and 75 and 431 for those it most likely did not.</summary>
         public const int ShortQueryMaxSold = 50;
 
-        /// <summary>Words left out of the second search: articles, prepositions and conjunctions in English and the Nordic
-        /// and other common languages of album titles.</summary>
+        /// <summary>Words left out of every search: articles, prepositions and conjunctions in English and the Nordic
+        /// and other common languages of album titles, and the n of Rock 'n' Roll.</summary>
         private static readonly HashSet<string> _smallWords = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "a", "an", "the", "of", "and", "in", "on", "at", "to", "for", "with", "from", "by", "is", "my", "your",
             "och", "og", "i", "på", "pa", "en", "ett", "et", "af", "av", "til", "till", "med", "fra", "från",
-            "der", "die", "das", "und", "le", "la", "les", "de", "du", "des", "el", "los", "il",
+            "der", "die", "das", "und", "le", "la", "les", "de", "du", "des", "el", "los", "il", "n",
         };
+
+
+        private static readonly Regex _possessive = new Regex(@"(?<=\w)['\u2019`\u00B4]s\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
 
         private static string StripThe(string artist)
@@ -289,7 +297,8 @@ namespace MediaCenter.MCReporting
 
         private static IEnumerable<string> Words(string text)
         {
-            var plain = new string(_brackets.Replace(text ?? string.Empty, " ")
+            // Pepper's is Pepper, not Pepper and a word s, which no item's title has
+            var plain = new string(_possessive.Replace(_brackets.Replace(text ?? string.Empty, " "), string.Empty)
                 .Select(c => char.IsLetterOrDigit(c) ? c : ' ')
                 .ToArray());
 

@@ -71,6 +71,7 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.IsFalse(settings.HasTradera);
             Assert.AreEqual(25, settings.TraderaCallsPerMinute);
+            Assert.IsFalse(settings.TraderaSearchFewerWords, "Off by default");
             Assert.AreEqual(2108, settings.TraderaCategories["lp"]);
             Assert.AreEqual(2101, settings.TraderaCategories["CD"]);
             Assert.AreEqual(2102, settings.TraderaCategories["MC"]);
@@ -123,7 +124,12 @@ namespace MediaCenter.MCReporting.Tests
         [TestMethod]
         [DataRow("ABBA", "Arrival", "ABBA Arrival")]
         [DataRow("The Beatles", "Abbey Road (Remastered)", "Beatles Abbey Road")]
-        [DataRow("AC/DC", "Back In Black [Deluxe]", "AC DC Back In Black")]
+        [DataRow("AC/DC", "Back In Black [Deluxe]", "AC DC Back Black")]
+        [DataRow("The Beatles", "Sgt. Pepper's Lonely Hearts Club Band", "Beatles Sgt Pepper Lonely Hearts Club Band")]
+        [DataRow("Joan Baez", "Diamonds & Rust", "Joan Baez Diamonds Rust")]
+        [DataRow("Glen Campbell", "Glen Campbell\u2019s Greatest Hits", "Glen Campbell Glen Campbell Greatest Hits")]
+        [DataRow(null, "This Is Rock 'n' Roll", "This Rock Roll")]
+        [DataRow(null, "The The", "The The")]
         [DataRow(null, "Absolute Country 2", "Absolute Country 2")]
         [DataRow("Sigur Rós", "( )", "Sigur Rós")]
         public void Query_IsTheWordsOfArtistAndTitle(string artist, string title, string query)
@@ -144,7 +150,7 @@ namespace MediaCenter.MCReporting.Tests
 
         [TestMethod]
         [DataRow("ABBA", "Arrival", "")]
-        [DataRow("ABBA", "The Visitors Deluxe", "ABBA Visitors Deluxe")]
+        [DataRow("ABBA", "The Visitors Deluxe", "")]
         [DataRow("Pink Floyd", "The Dark Side Of The Moon", "Pink Floyd Dark Side")]
         [DataRow("Bruce Springsteen", "Live 1975-85", "Bruce Springsteen Live")]
         [DataRow(null, "Absolute Music 12 Volume Two", "Absolute Music")]
@@ -208,10 +214,10 @@ namespace MediaCenter.MCReporting.Tests
         public async Task Fetch_SearchesWithFewerWords_WhenALongSearchFindsNothing_AndNotesIt()
         {
             var handler = new FakeHttpHandler()
-                .On("query=Pink Floyd The Dark Side Of The Moon&", "{\"items\":[]}")
+                .On("query=Pink Floyd Dark Side Moon&", "{\"items\":[]}")
                 .On("query=Pink Floyd Dark Side&", Sold((250m, "Used")));
 
-            var result = await Fetcher(handler).FetchAsync(Album("Pink Floyd", "The Dark Side Of The Moon"), null, CancellationToken.None);
+            var result = await Fetcher(handler, WithTradera("SearchFewerWords=1\n")).FetchAsync(Album("Pink Floyd", "The Dark Side Of The Moon"), null, CancellationToken.None);
 
             Assert.HasCount(2, handler.Requests);
             Assert.AreEqual(250m, result.Quotes[1].Value);
@@ -222,18 +228,30 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
+        public async Task Fetch_SearchesOnce_WithoutSearchFewerWords()
+        {
+            var handler = new FakeHttpHandler().On("pricing/sold-items", "{\"items\":[]}");
+
+            var result = await Fetcher(handler).FetchAsync(Album("Pink Floyd", "The Dark Side Of The Moon"), null, CancellationToken.None);
+
+            Assert.HasCount(1, handler.Requests);
+            Assert.AreEqual("no match", result.Match.Issue);
+        }
+
+
+        [TestMethod]
         public async Task Fetch_TakesNoShortSearch_ThatFindsTooManySales()
         {
             var many = Sold(Enumerable.Range(1, TraderaPriceFetcher.ShortQueryMaxSold + 1).Select(_ => (100m, "Used")).ToArray());
             var handler = new FakeHttpHandler()
-                .On("query=Pink Floyd The Dark Side Of The Moon&", "{\"items\":[]}")
+                .On("query=Pink Floyd Dark Side Moon&", "{\"items\":[]}")
                 .On("query=Pink Floyd Dark Side&", many);
 
-            var result = await Fetcher(handler).FetchAsync(Album("Pink Floyd", "The Dark Side Of The Moon"), null, CancellationToken.None);
+            var result = await Fetcher(handler, WithTradera("SearchFewerWords=1\n")).FetchAsync(Album("Pink Floyd", "The Dark Side Of The Moon"), null, CancellationToken.None);
 
             Assert.HasCount(2, handler.Requests);
             Assert.AreEqual("no match", result.Match.Issue);
-            Assert.AreEqual("Pink Floyd The Dark Side Of The Moon", result.Match.Selection, "The search that was meant");
+            Assert.AreEqual("Pink Floyd Dark Side Moon", result.Match.Selection, "The search that was meant");
         }
 
 

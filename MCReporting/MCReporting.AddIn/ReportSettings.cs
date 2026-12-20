@@ -103,6 +103,11 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets the most Tradera calls per minute; never above <see cref="TraderaMaxCallsPerMinute"/>.</summary>
         public int TraderaCallsPerMinute { get; private set; }
 
+        /// <summary>Gets whether an album Tradera does not find is searched for once more, with fewer words
+        /// (<c>[Tradera] SearchFewerWords=1</c>). Off by default: it costs some 30 % more calls, and most of what it finds
+        /// is another album.</summary>
+        public bool TraderaSearchFewerWords { get; private set; }
+
         /// <summary>
         /// Gets the Tradera category of each media name, case-insensitive: the defaults, overridden and extended by
         /// <c>[Tradera] Categories</c>. A media name without a category is not priced on Tradera.
@@ -465,6 +470,7 @@ namespace MediaCenter.MCReporting
                 TraderaAppId = traderaAppId,
                 TraderaAppKey = (traderaAppId > 0) ? traderaAppKey : string.Empty,
                 TraderaCallsPerMinute = Number("Tradera", "CallsPerMinute", DefaultTraderaCallsPerMinute, 1, TraderaMaxCallsPerMinute),
+                TraderaSearchFewerWords = Number("Tradera", "SearchFewerWords", 0, 0, 1) == 1,
                 TraderaCategories = categories,
                 PriceCondition = condition,
                 PriceMaxAgeHours = (maxAge > 0) ? maxAge : null,
