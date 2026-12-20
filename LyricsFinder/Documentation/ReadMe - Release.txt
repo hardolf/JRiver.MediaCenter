@@ -90,8 +90,11 @@ Prerequisites
 5. Smoke test
 -------------
 5a. Install from the signed setup programs:
-    - Upgrade: with an installation of the previous version present, each setup must offer to remove
-      it first, and the settings in Documents\LyricsFinder must be kept.
+    - Upgrade: with an installation of the previous version present, the settings in Documents\LyricsFinder
+      must be kept. An installation of 1.4.0 or later has the same AppId, so the setup installs over it
+      without asking; only a 1.3.x installation is offered to be removed first.
+      Check that the previous version is really installed first: a development build of the new version
+      in its place does not test the upgrade.
     - The plug-in into the 64-bit Media Center, and the standalone program into a folder of your choice.
       Both must appear as separate apps in Settings > Apps > Installed apps.
     - Uninstall each of them on its own; the other one must keep working. After uninstalling the plug-in,
