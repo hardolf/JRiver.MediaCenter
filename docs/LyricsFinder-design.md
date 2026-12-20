@@ -282,6 +282,19 @@ opted out the same day; see Considered and rejected.
   - Done 2026-12-19, after reading docs.musixmatch.com: `f_has_lyrics=1` on both searches (returns only tracks with lyrics,
     which were the only ones used), and `page_size=5` on the title-only search for other artists (default 10). Test in
     `MusiXmatchServiceTests`. To check: one "Search all" the next day, comparing the log with the dashboard.
+  - Checked 2026-12-20, one "Search all" with all services and "Overwrite existing lyrics": the log shows 679
+    `track.search` lines returning 2,796 tracks (2,259 with lyrics); the dashboard ended at Track 2,537, Lyrics 248 of
+    500 a day and Other 162, 2,947 in all. Track still follows the returned tracks, not the calls. The dashboard lags
+    about an hour. `f_has_lyrics=1` only cut the tracks per call from 5.2 to 4.1, as Musixmatch fills the page with
+    other tracks that have lyrics; the artist search still uses the default page of 10. Bent's playlist is only an
+    example: user texts describe the limit in general terms, not by his counts.
+- **Limit the hits per search** (Bent, 2026-12-20). The next lever on the Musixmatch quota is `page_size` on the
+  artist search. Two ways, to decide in the 1.4.2 design:
+  - a parameter of Musixmatch in the Lyric Services window;
+  - one setting for all services in Tools > Options, which would also limit the hits of the manual search.
+  Either way it adds to the XML data file, so the schema change needs Bent's ok.
+- **Title of the Options dialog** (Bent, 2026-12-20): "LyricsFinder Options", not "LyricsFinder setup"
+  (`LyricsFinderCore.cs`, `new OptionForm("LyricsFinder setup", …)`).
 - **Playback from another playlist than "Playing Now".** Found by Bent 2026-12-18, 1.4.2 or later, not reported by users.
   After File > Select playlist with a playlist whose songs or order differ from "Playing Now", starting playback in
   LyricsFinder makes Media Center play a random song from "Playing Now" when that does not hold the selected song. Find out

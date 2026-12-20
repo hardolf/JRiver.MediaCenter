@@ -82,7 +82,7 @@
     <div>
         <h2>LyricsFinder version 1.4.1</h2>
 
-        <p>Not released yet.</p>
+        <p>December 2026. Improvement and bug fix update.</p>
         <p>Changes:</p>
         <ul>
             <li>New: LRCLIB lyric service added - <a href="https://lrclib.net" target="_blank">https://lrclib.net</a>. It needs no account and is active from the start, also after an upgrade, where it is last in the list of services.</li>
@@ -101,8 +101,8 @@
             <li>Improved: After "Search all", the log shows the number of requests to each lyric service, how many lyrics it found and how many of them were used, and how long the service asked LyricsFinder to wait.</li>
             <li>Improved: A note in the title, such as "(Live)", "(Remastered)", "(CD 1)" or "(w/ Cass Elliot)", is left out of the search, which gives more hits.</li>
             <li>Improved: The manual search also shows lyrics of songs with the same title by other artists, after those by the right artist, unless "Strict search only" is set.</li>
-            <li>Improved: Musixmatch is asked for fewer lyrics, only those of the songs that fit, which saves your daily limit.</li>
-            <li>Improved: The Musixmatch search only returns songs that have lyrics, and fewer songs by other artists. Musixmatch counts each returned song against its daily limit of 5,000, which a "Search all" of about 700 songs could otherwise use up.</li>
+            <li>Improved: Musixmatch is asked for fewer lyrics, only those of the songs that fit, which saves your limit.</li>
+            <li>Improved: The Musixmatch search only returns songs that have lyrics, and fewer songs by other artists. Musixmatch counts each returned song against the limit of 5,000 songs (Basic Plan) in the last 24 hours, which a large "Search all" could otherwise use up.</li>
             <li>Improved: When a song is not found, the second search without the text in parentheses is only made if it sends something new to the lyric service, which saves requests. A part number, e.g. "(Part 2)", is kept, so the lyric of another part is not taken.</li>
             <li>Improved: When you change and save the connection options in Tools > Options, LyricsFinder connects to the Media Center again at once, without a restart. During "Search all" it waits until the search is over.</li>
             <li>Improved: When a lyric service is suspended during "Search all", e.g. because its daily limit is reached, a line below the status line tells so at once, and the search goes on with the other services. The message with the reason still follows when the search is over.</li>
@@ -136,6 +136,12 @@
         </ul>
 
         <p>Considered, but not included: the lyric service lyrics.ovh. It asks LRCLIB first, which LyricsFinder already uses, and otherwise collects the lyrics from other web sites. Its answer does not tell which song it found, so LyricsFinder could not check the lyric.</p>
+
+        <p>Known issues:</p>
+        <ul>
+            <li>STANDS4 (lyrics.com) is currently blocked by a bot protection on the provider's side; LyricsFinder reports it as blocked and suspends the service for the session.</li>
+            <li>With some security products, such as Norton 360, Setup may show "You must be logged in as an administrator" before the UAC prompt; click OK and installation continues.</li>
+        </ul>
     </div>
 
     <div>
