@@ -31,7 +31,9 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets the price settings in effect, as <c>[Section] Key</c> and value; defaults included.
         /// </summary>
-        public static List<object[]> Settings(ReportSettings settings)
+        /// <param name="settings">The settings.</param>
+        /// <param name="home">The home currency in effect; <c>null</c> to show the one of the settings.</param>
+        public static List<object[]> Settings(ReportSettings settings, HomeCurrency home = null)
         {
             var ret = new List<object[]>
             {
@@ -56,9 +58,23 @@ namespace MediaCenter.MCReporting
             ret.Add(Row("[Discogs] MaxReleases", settings.DiscogsMaxReleases));
             ret.Add(Row("[Discogs] Masters", PinnedText(settings.DiscogsMasters.Values.ToList())));
             ret.Add(Row("[Prices] Condition", settings.PriceCondition.Code));
+            ret.Add(Row("[Prices] HomeCurrency", HomeCurrencyText(settings, home)));
             ret.Add(Row("[Prices] PriceMaxAgeHours", settings.PriceMaxAgeHours.HasValue ? (object)settings.PriceMaxAgeHours.Value : "prices kept"));
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Gets the home currency and where it comes from, such as <c>DKK (Windows region)</c>, or why another is used,
+        /// such as <c>EUR *: ARS (the currency of your Windows region) has no exchange rate ...</c>.
+        /// </summary>
+        private static string HomeCurrencyText(ReportSettings settings, HomeCurrency home)
+        {
+            if ((home != null) && (home.Note.Length > 0))
+                return home.Heading + ": " + home.Note;
+
+            return $"{settings.HomeCurrency} ({settings.HomeCurrencyOrigin})";
         }
 
 
@@ -74,9 +90,11 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Gets the currencies the prices are in: code, name, kroner per unit, rate date and source.
+        /// Gets the currencies the prices are in: code, name, units of the home currency per unit, rate date and source.
         /// </summary>
-        public static List<object[]> Currencies(IEnumerable<AlbumPrices> albums, IReadOnlyDictionary<string, ExchangeRate> rates)
+        /// <param name="albums">The albums.</param>
+        /// <param name="home">The home currency, with the exchange rates.</param>
+        public static List<object[]> Currencies(IEnumerable<AlbumPrices> albums, HomeCurrency home)
         {
             return albums
                 .SelectMany(a => a.Sites)
@@ -85,9 +103,9 @@ namespace MediaCenter.MCReporting
                 .Where(c => c.Length > 0)
                 .Distinct()
                 .OrderBy(c => c, StringComparer.Ordinal)
-                .Select(c => rates.TryGetValue(c, out var rate)
-                    ? Row(c, rate.Name, (double)rate.DkkPerUnit, DateText(rate.RateDate), NationalbankRates.Source)
-                    : Row(c, string.Empty, string.Empty, "no rate yet", NationalbankRates.Source))
+                .Select(c => home.Rates.TryGetValue(c, out var rate) && home.PerUnit(c).HasValue
+                    ? Row(c, rate.Name, (double)Math.Round(home.PerUnit(c).Value, 6, MidpointRounding.AwayFromZero), DateText(rate.RateDate), rate.Source ?? EcbRates.Source)
+                    : Row(c, CurrencyNames.Name(c), string.Empty, "no rate yet", EcbRates.Source))
                 .ToList();
         }
 
@@ -183,7 +201,7 @@ namespace MediaCenter.MCReporting
             {
                 Row(DiscogsNotice),
                 Row(ValueNotice),
-                Row($"Exchange rates: {NationalbankRates.Source}, {NationalbankRates.Url}"),
+                Row($"Exchange rates: {EcbRates.Source}, {EcbRates.Url}"),
             };
         }
 

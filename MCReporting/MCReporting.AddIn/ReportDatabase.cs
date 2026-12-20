@@ -257,19 +257,58 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Loads the exchange rates last saved.
+        /// Loads the exchange rates last saved. Rates saved before 1.1.0 were Danmarks Nationalbank's, in kroner per unit;
+        /// they are converted to units per euro as they are read, until <c>Get Prices</c> replaces them.
         /// </summary>
         /// <returns>The rates by currency code; empty if there are none.</returns>
         public IReadOnlyDictionary<string, ExchangeRate> LoadExchangeRates()
         {
+            var ret = new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase);
+
             if (!Exists)
-                return new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase);
+                return ret;
+
+            List<BsonDocument> docs;
 
             using (var db = Open())
-                return db.GetCollection<ExchangeRate>(_exchangeRatesCollection)
-                    .FindAll()
-                    .ToDictionary(r => r.Id, StringComparer.OrdinalIgnoreCase);
+                docs = db.GetCollection(_exchangeRatesCollection).FindAll().ToList();
+
+            var dkkPerEuro = docs
+                .Where(d => d["_id"].AsString == EcbRates.Euro)
+                .Select(d => DkkPerUnit(d))
+                .FirstOrDefault();
+
+            foreach (var doc in docs)
+            {
+                var rate = new ExchangeRate
+                {
+                    Id = doc["_id"].AsString,
+                    Name = doc["Name"].IsString ? doc["Name"].AsString : string.Empty,
+                    RateDate = doc["RateDate"].IsString ? doc["RateDate"].AsString : string.Empty,
+                    FetchedUtc = doc["FetchedUtc"].IsDateTime ? doc["FetchedUtc"].AsDateTime.ToUniversalTime() : DateTime.MinValue,
+                    Source = doc["Source"].IsString ? doc["Source"].AsString : _oldRatesSource,
+                };
+
+                if (doc["PerEuro"].IsNumber)
+                    rate.PerEuro = doc["PerEuro"].AsDecimal;
+                else if ((dkkPerEuro > 0) && (DkkPerUnit(doc) > 0))
+                    rate.PerEuro = dkkPerEuro / DkkPerUnit(doc);
+                else
+                    continue; // An old rate with no euro to convert it by
+
+                ret[rate.Id] = rate;
+            }
+
+            return ret;
         }
+
+
+        /// <summary>The source of the rates saved before 1.1.0, which have no source of their own.</summary>
+        private const string _oldRatesSource = "Danmarks Nationalbank";
+
+
+        /// <summary>Gets the kroner per unit of a rate saved before 1.1.0; 0 if it has none.</summary>
+        private static decimal DkkPerUnit(BsonDocument doc) => doc["DkkPerUnit"].IsNumber ? doc["DkkPerUnit"].AsDecimal : 0m;
 
 
         private LiteDatabase Open()

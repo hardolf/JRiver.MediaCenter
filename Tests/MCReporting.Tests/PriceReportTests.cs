@@ -23,9 +23,11 @@ namespace MediaCenter.MCReporting.Tests
 
         private static readonly IReadOnlyDictionary<string, ExchangeRate> _rates = new Dictionary<string, ExchangeRate>(StringComparer.OrdinalIgnoreCase)
         {
-            ["EUR"] = new ExchangeRate { Id = "EUR", Name = "Euro", DkkPerUnit = 7.5m, RateDate = "2026-12-11" },
-            ["DKK"] = new ExchangeRate { Id = "DKK", Name = "Danish kroner", DkkPerUnit = 1m, RateDate = "2026-12-11" },
+            ["EUR"] = new ExchangeRate { Id = "EUR", Name = "Euro", PerEuro = 1m, RateDate = "2026-12-11", Source = EcbRates.Source },
+            ["DKK"] = new ExchangeRate { Id = "DKK", Name = "Danish Krone", PerEuro = 7.5m, RateDate = "2026-12-11", Source = EcbRates.Source },
         };
+
+        private static readonly HomeCurrency _home = new HomeCurrency(_rates, "DKK", ReportSettings.HomeCurrencyFromIni);
 
         private string _folder;
 
@@ -66,7 +68,7 @@ namespace MediaCenter.MCReporting.Tests
 
 
         /// <summary>A priced LP (100 - 1000 kr.), a priced CD (75 kr.), and an LP not found.</summary>
-        private static IReadOnlyList<AlbumPrices> Collection()
+        private static IReadOnlyList<AlbumPrices> Collection(HomeCurrency home = null)
         {
             var lp = Album("Dark Side");
             var cd = Album("Desire", "CD");
@@ -75,7 +77,7 @@ namespace MediaCenter.MCReporting.Tests
             return PriceReport.Build(new[] { lp, cd, missing },
                 Matches(Match(lp, note: "no release from 1965-1982, used others"), Match(cd), Match(missing, "no match")),
                 new[] { Quote(lp, 100m / 7.5m * 1m), Quote(lp, 1000m / 7.5m), Quote(lp, 5m, "SEK"), Quote(cd, 75m, "DKK") },
-                _rates);
+                home ?? _home);
         }
 
 
@@ -86,8 +88,8 @@ namespace MediaCenter.MCReporting.Tests
 
             Assert.HasCount(3, albums);
             Assert.HasCount(3, albums[0].Sites[0].Quotes);
-            Assert.HasCount(2, albums[0].Sites[0].Dkk, "SEK has no rate");
-            Assert.AreEqual("100 - 1.000", PriceSpan.Format(albums[0].Dkk, _danish));
+            Assert.HasCount(2, albums[0].Sites[0].Home, "SEK has no rate");
+            Assert.AreEqual("100 - 1.000", PriceSpan.Format(albums[0].Home, _danish));
             Assert.AreEqual("u/Dark Side", albums[0].Sites[0].Url);
             Assert.AreEqual("no release from 1965-1982, used others", albums[0].Sites[0].Note);
             Assert.AreEqual(string.Empty, albums[0].Sites[0].Issue, "A note is no issue");
@@ -100,7 +102,7 @@ namespace MediaCenter.MCReporting.Tests
         [TestMethod]
         public void Build_LeavesOutSitesWithoutAMatch()
         {
-            var albums = PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _rates);
+            var albums = PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _home);
 
             Assert.IsEmpty(albums[0].Sites);
             Assert.AreEqual(string.Empty, albums[0].Span);
@@ -123,7 +125,7 @@ namespace MediaCenter.MCReporting.Tests
         public void ValueLine_SaysTheSpanTheShareAndTheRates()
         {
             Assert.AreEqual("Collection value: 175 - 1.075 DKK (2 of 3 albums priced on Discogs, VG+; exchange rates of 11-12-2026)",
-                PriceReport.ValueLine(Collection().ToList(), DiscogsCondition.VeryGoodPlus, _rates, _danish));
+                PriceReport.ValueLine(Collection().ToList(), DiscogsCondition.VeryGoodPlus, _home, _danish));
         }
 
 
@@ -131,11 +133,11 @@ namespace MediaCenter.MCReporting.Tests
         public void ValueLine_SaysWhatIsMissing()
         {
             var album = Album("A");
-            var unpriced = PriceReport.Build(new[] { album }, Matches(Match(album, "no match")), Array.Empty<PriceQuote>(), _rates).ToList();
-            var noRates = PriceReport.Build(new[] { album }, Matches(Match(album)), new[] { Quote(album, 10m) }, new Dictionary<string, ExchangeRate>()).ToList();
+            var unpriced = PriceReport.Build(new[] { album }, Matches(Match(album, "no match")), Array.Empty<PriceQuote>(), _home).ToList();
+            var noRates = PriceReport.Build(new[] { album }, Matches(Match(album)), new[] { Quote(album, 10m) }, new HomeCurrency(new Dictionary<string, ExchangeRate>(), "DKK", ReportSettings.HomeCurrencyFromIni)).ToList();
 
-            Assert.AreEqual("Collection value: no prices yet. Click Get Prices.", PriceReport.ValueLine(unpriced, DiscogsCondition.VeryGoodPlus, _rates));
-            Assert.AreEqual("Collection value: no exchange rates yet. Click Get Prices.", PriceReport.ValueLine(noRates, DiscogsCondition.VeryGoodPlus, _rates));
+            Assert.AreEqual("Collection value: no prices yet. Click Get Prices.", PriceReport.ValueLine(unpriced, DiscogsCondition.VeryGoodPlus, _home));
+            Assert.AreEqual("Collection value: no exchange rates yet. Click Get Prices.", PriceReport.ValueLine(noRates, DiscogsCondition.VeryGoodPlus, _home));
         }
 
 
@@ -166,7 +168,7 @@ namespace MediaCenter.MCReporting.Tests
             q1.ReleaseId = 367104;
             q2.ReleaseId = 7722180;
 
-            var rows = PriceReport.Table(PriceReport.Build(new[] { lp, missing }, Matches(match, Match(missing, "no match")), new[] { q1, q2 }, _rates), _danish);
+            var rows = PriceReport.Table(PriceReport.Build(new[] { lp, missing }, Matches(match, Match(missing, "no match")), new[] { q1, q2 }, _home), _danish);
 
             CollectionAssert.AreEqual(new object[] { "Artist", "Dark Side", null, "LP", "32 - 132", "243 - 989", "u/Dark Side" }, rows[0].Take(7).ToList());
             Assert.HasCount(4 + PriceReport.Sites.Count * PriceReport.ColumnsPerSite + 2, rows[0]);
@@ -189,7 +191,7 @@ namespace MediaCenter.MCReporting.Tests
         [TestMethod]
         public void Table_LeavesTheSiteEmpty_WithoutAMatch()
         {
-            var row = PriceReport.Table(PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _rates)).Single();
+            var row = PriceReport.Table(PriceReport.Build(new[] { Album("A") }, Matches(), Array.Empty<PriceQuote>(), _home)).Single();
 
             CollectionAssert.AreEqual(new object[] { string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty }, row.Skip(4).ToList());
         }
@@ -203,7 +205,7 @@ namespace MediaCenter.MCReporting.Tests
             var second = Album("Eden (CD 2)", "CD");
 
             return PriceReport.Build(new[] { lp, first, second }, Matches(Match(lp), Match(first, note: "compilation, matched on title")),
-                new[] { Quote(lp, 2m), Quote(first, 10m), Quote(first, 20m) }, _rates);
+                new[] { Quote(lp, 2m), Quote(first, 10m), Quote(first, 20m) }, _home);
         }
 
 
@@ -241,7 +243,7 @@ namespace MediaCenter.MCReporting.Tests
 
             match.Url = null;
 
-            foreach (var row in PriceReport.Table(PriceReport.Build(new[] { first, second }, Matches(match), Array.Empty<PriceQuote>(), _rates)))
+            foreach (var row in PriceReport.Table(PriceReport.Build(new[] { first, second }, Matches(match), Array.Empty<PriceQuote>(), _home)))
             {
                 CollectionAssert.AreEqual(new object[]
                 {
@@ -269,8 +271,8 @@ namespace MediaCenter.MCReporting.Tests
         {
             var lp = Album("A");
 
-            Assert.AreEqual("EUR", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(), Array.Empty<PriceQuote>(), _rates)).Single()[1]);
-            Assert.AreEqual("USD", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(Match(lp)), new[] { Quote(lp, 1m, "USD") }, _rates)).Single()[1]);
+            Assert.AreEqual("EUR", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(), Array.Empty<PriceQuote>(), _home)).Single()[1]);
+            Assert.AreEqual("USD", PriceReport.Headings(PriceReport.Build(new[] { lp }, Matches(Match(lp)), new[] { Quote(lp, 1m, "USD") }, _home)).Single()[1]);
             Assert.AreEqual("Discogs", PriceReport.Headings(Array.Empty<AlbumPrices>()).Single()[0]);
         }
 
@@ -305,14 +307,42 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
+        public void MasterData_Settings_ShowTheHomeCurrency_AndWhyAnotherIsUsed()
+        {
+            var settings = Settings("[Prices]\nHomeCurrency=ARS\n");
+
+            Assert.AreEqual("ARS (MCReporting.ini)", AsDictionary(MasterData.Settings(settings))["[Prices] HomeCurrency"]);
+
+            var home = new HomeCurrency(_rates, settings.HomeCurrency, settings.HomeCurrencyOrigin);
+            var text = (string)AsDictionary(MasterData.Settings(settings, home))["[Prices] HomeCurrency"];
+
+            Assert.AreEqual("EUR *: ARS (set in MCReporting.ini) has no exchange rate from the European Central Bank, so the prices are shown in EUR.", text);
+        }
+
+
+        [TestMethod]
+        public void ValueLine_MarksTheEuro_AndSaysWhy_WhenTheHomeCurrencyHasNoRate()
+        {
+            var home = new HomeCurrency(_rates, "ARS", ReportSettings.HomeCurrencyFromRegion);
+            var line = PriceReport.ValueLine(Collection(home).ToList(), DiscogsCondition.VeryGoodPlus, home, _danish);
+
+            Assert.AreEqual("EUR *", home.Heading);
+            Assert.AreEqual("DKK", _home.Heading, "Not marked when the currency is the one asked for");
+            Assert.AreEqual("Collection value: 23 - 143 EUR * (2 of 3 albums priced on Discogs, VG+; exchange rates of 11-12-2026)"
+                + " * ARS (the currency of your Windows region) has no exchange rate from the European Central Bank, so the prices are shown in EUR.", line);
+        }
+
+
+        [TestMethod]
         public void MasterData_Currencies_AreThoseThePricesAreIn()
         {
-            var rows = MasterData.Currencies(Collection(), _rates);
+            var rows = MasterData.Currencies(Collection(), _home);
 
             CollectionAssert.AreEqual(new[] { "DKK", "EUR", "SEK" }, rows.Select(r => (string)r[0]).ToList());
-            Assert.AreEqual(7.5, rows[1][2]);
+            Assert.AreEqual(1.0, rows[0][2], "DKK per DKK");
+            Assert.AreEqual(7.5, rows[1][2], "DKK per EUR");
             Assert.AreEqual("no rate yet", rows[2][3]);
-            Assert.AreEqual(NationalbankRates.Source, rows[1][4]);
+            Assert.AreEqual(EcbRates.Source, rows[1][4]);
         }
 
 
@@ -340,7 +370,7 @@ namespace MediaCenter.MCReporting.Tests
                     Match(albums[3], "no match"),
                     Match(albums[4], PriceMatch.NotPricedPrefix + "media \"Internet\" has no Discogs format"),
                     Match(albums[5], note: "compilation, matched on title; no release from 1982-, used others; title differs: X: Y")),
-                Array.Empty<PriceQuote>(), _rates));
+                Array.Empty<PriceQuote>(), _home));
 
             CollectionAssert.AreEqual(new object[] { "no match", "Discogs", "Issue", 3, "CD 2, LP 1" }, rows[0]);
             CollectionAssert.AreEqual(new object[] { "no VG+ price suggestion", "Discogs", "Issue", 1, "CD 1" }, rows[1]);
@@ -380,7 +410,7 @@ namespace MediaCenter.MCReporting.Tests
             var lp = new AlbumRow { Artist = "A", Album = "X", Media = "LP" };
 
             Directory.CreateDirectory(_folder);
-            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni);
+            File.WriteAllText(service.IniPath, SettingsTests.CompleteIni + "[Prices]\nHomeCurrency=DKK\n");
             db.ReplaceTracks(new[] { new TrackInfo { Id = 1, AlbumArtist = "A", Album = "X", Media = "LP" } }, _now, OptionalColumns.All, string.Empty);
             db.SaveExchangeRates(_rates.Values);
             db.SavePriceResult(new AlbumPriceResult { Match = Match(lp), Quotes = new[] { Quote(lp, 10m), Quote(lp, 20m) } });
@@ -395,7 +425,8 @@ namespace MediaCenter.MCReporting.Tests
             var service = Service();
             var table = service.GetAlbumTable();
 
-            Assert.AreEqual("Price Span [DKK]", ReportService.AlbumColumns[5]);
+            Assert.AreEqual("Price Span", ReportService.AlbumColumns[5], "The workbook adds the currency");
+            Assert.AreEqual("DKK", service.GetHomeCurrency());
             Assert.AreEqual(PriceSpan.Format(new[] { 75m, 150m }), table[0, 5]);
             Assert.StartsWith("Collection value: ", service.GetPriceTotals());
             Assert.Contains("(1 of 1 albums priced on Discogs, VG+", service.GetPriceTotals());

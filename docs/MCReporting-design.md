@@ -319,12 +319,13 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   reaches 100 %.
 - **Load per site:** `[Discogs] CallsPerMinute` (default 50), never above the site's own limit.
   The job also slows down as `X-Discogs-Ratelimit-Remaining` nears 0 and on HTTP 429.
-- **Exchange rates:** Danmarks Nationalbank's daily rates, DKK as base, quoted per 100 units and
-  stored per 1 unit, with the rates' own date (the last banking day) and the fetch time. One call
-  to `https://www.nationalbanken.dk/api/currencyratesxml?lang=en`, no key, at the start of each
-  `Get Prices`; the new rates replace the stored ones. If the call fails, the stored rates are used
-  and `Master Data` shows their date; with none stored, the DKK columns stay empty. Prices are
-  converted to kroner rounded to whole øre.
+- **Exchange rates:** the European Central Bank's daily reference rates, EUR as base, stored as
+  units per euro with the rates' own date (the last TARGET day), the fetch time and the source. One
+  call to `https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml`, no key, at the start of
+  each `Get Prices`; the new rates replace the stored ones. If the call fails, the stored rates are
+  used and `Master Data` shows their date; with none stored, the home currency columns stay empty.
+  Prices are converted to the home currency through the euro, rounded to two decimals. Danmarks
+  Nationalbank's rates (DKK base) until 1c3b, 2026-12-19; see *1.1.0 scope, revised*.
 
 ### Sheets
 
@@ -393,7 +394,8 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   - `Summary` gets a `Price Span [DKK]` column per media, summed the same way.
 - **Sheet `Master Data`**, last. Filled by code, locked, never printed. It shows the settings
   from the INI file but does not edit them:
-  - **Currencies:** code, name, DKK per unit, rate date, source - only currencies a source uses.
+  - **Currencies:** code, name, home currency per unit (`DKK per unit`), rate date, source - only
+    currencies a source uses.
   - **Price sources:** site, URL, currency, condition, calls per minute, releases per album,
     albums priced, no match, last fetch.
   - **Condition scale:** Discogs' grades beside Tradera's (`Nyskick`, `Mycket gott skick`,
@@ -445,6 +447,17 @@ planned for 1.2.0, and more:
   the rest. `[Prices] HomeCurrency` sets the currency; empty means the one of Windows' region
   (`RegionInfo.CurrentRegion`). The `[DKK]` headings, `Price Span [DKK]` and the totals show the
   chosen code, and numbers follow Excel's regional format.
+  Built 2026-12-19 (session "MCReporting Project Phase 2 Testing and Finishing Continued 4", round 1,
+  point 6): the ECB gives no currency names, so they come from .NET's `RegionInfo.CurrencyEnglishName`.
+  A `HomeCurrency` that is no currency .NET knows is a settings error, and the region's is used; a
+  currency without an ECB rate, such as `ARS`, shows the prices in EUR, marked `EUR *` in every
+  currency heading - `Price Span [EUR *]` on `Albums` and `Summary`, `[EUR *]` on `Prices` - each with
+  a hover note telling why, and the collection value line ends with the same reason (point 6, Bent:
+  a user cannot be expected to look in `Master Data`). `Master Data` says it too
+  in the `[Prices] HomeCurrency` row, which also tells whether the code is from the INI or the
+  region. Rates stored as kroner per unit before 1c3b are converted to units per euro when read,
+  with the source `Danmarks Nationalbank`, until the next `Get Prices` replaces them. VBA renames
+  the price span column in place (`Price Span [<code>]`), so the user's formatting and filters stay.
 - **Several price sites, in parallel (point 1d)** - as under *Later versions*, now in 1.1.0.
 - **Tradera (point 1c)** as the second site.
 - **eBay Browse API (point 1b)** as the third site, active listings only: asking prices, marked

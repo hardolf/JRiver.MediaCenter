@@ -116,6 +116,25 @@ namespace MediaCenter.MCReporting.Tests
 
 
         [TestMethod]
+        public void Settings_HomeCurrency_IsTheRegionsUnlessSet()
+        {
+            ReportSettings Read(string ini, string region) => ReportSettings.FromIni(IniFile.Parse(_required + ini), out _, region);
+
+            var fromRegion = Read(string.Empty, "DKK");
+            var fromIni = Read("[Prices]\nHomeCurrency= usd \n", "DKK");
+            var bad = Read("[Prices]\nHomeCurrency=XYZ\n", "SEK");
+
+            Assert.AreEqual("DKK", fromRegion.HomeCurrency);
+            Assert.AreEqual(ReportSettings.HomeCurrencyFromRegion, fromRegion.HomeCurrencyOrigin);
+            Assert.AreEqual("USD", fromIni.HomeCurrency);
+            Assert.AreEqual(ReportSettings.HomeCurrencyFromIni, fromIni.HomeCurrencyOrigin);
+            Assert.AreEqual("SEK", bad.HomeCurrency, "A bad code is reported, and the region's used");
+            Assert.IsTrue(bad.PriceSettingErrors.Any(e => e.Contains("[Prices] HomeCurrency")));
+            Assert.AreEqual("EUR", Read(string.Empty, string.Empty).HomeCurrency, "A region without a currency");
+        }
+
+
+        [TestMethod]
         public void Settings_ReportBadPriceKeys_AndFallBackToTheDefaults()
         {
             var settings = Settings("[Discogs]\nCallsPerMinute=61\nMaxReleases=x\nFormats=Vinyl, LP:Vinyl/\nYears.Vinyl=1982-1965\n"

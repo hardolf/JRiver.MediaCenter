@@ -33,15 +33,18 @@ Private Const HEADER_ROW As Long = 5 ' Below the three heading rows and the coll
 Private Const VALUE_ROW As Long = 4 ' The collection value, on Albums, Summary and Prices
 Private Const START_FIRST_ROW As Long = 5 ' Start has no value row: its buttons go right below the heading
 Private Const SUMMARY_FIRST_ROW As Long = 6 ' Below the Media/Albums heading in HEADER_ROW
-Private Const SUMMARY_COLUMNS As Long = 3 ' Media, Albums, Price Span [DKK]
+Private Const SUMMARY_COLUMNS As Long = 3 ' Media, Albums, Price Span [<home currency>]
 Private Const PRICES_SITE_ROW As Long = 5 ' The site names, each over its pair of columns
-Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [DKK] ... Issues
+Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [<home currency>] ... Issues
 Private Const PRICES_FIXED_COLUMNS As Long = 4 ' Artist, Album, Year, Media
-Private Const PRICES_COLUMNS_PER_SITE As Long = 4 ' From MCR_GetPriceTable: span, span in DKK, address, ScreenTip
+Private Const PRICES_COLUMNS_PER_SITE As Long = 4 ' From MCR_GetPriceTable: span, span in the home currency, address, ScreenTip
 Private Const PRICES_LAST_COLUMNS As Long = 2 ' Notes and Issues, right of the sites
 Private Const PRICES_HEADING_SIZE As Long = 14 ' Points, of a new heading
 Private Const MASTER_FIRST_ROW As Long = 5
-Private Const PRICE_SPAN_HEADING As String = "Price Span [DKK]"
+' The price span heading on Albums and Summary is followed by the home currency, such as "Price Span [DKK]"
+Private Const PRICE_SPAN_HEADING As String = "Price Span"
+' Found in the add-in's note on the headings marked *, so SetHeadingNote knows the note as its own
+Private Const HOME_NOTE_SIGN As String = "has no exchange rate from the European Central Bank"
 Private Const NO_PRICE As String = "-" ' Shown, as a link to the site, where an album was found but has no price
 Private Const NOT_PRICED As String = "n/a" ' Shown where the site does not price such an album, or it is excluded
 Private Const BUTTON_WIDTH As Single = 110 ' Every button, so they line up; fits the longest caption
@@ -238,7 +241,7 @@ Public Sub PrintComplete()
 
     ' The columns and rows left out, each with its state before, so it is put back as the user left it
     If Not withPrices Then
-        AddLeftOut leftOut, lo.ListColumns(PRICE_SPAN_HEADING).Range.EntireColumn
+        AddLeftOut leftOut, PriceSpanColumn(lo).Range.EntireColumn
         AddLeftOut leftOut, summary.Columns(SUMMARY_COLUMNS)
         AddLeftOut leftOut, lo.Parent.Rows(VALUE_ROW)
         AddLeftOut leftOut, summary.Rows(VALUE_ROW)
@@ -386,6 +389,7 @@ Public Sub FillData(Optional ByVal unchanged As Boolean = False)
     version = CStr(Application.Run("MCR_GetVersion"))
     If (Len(version) > 0) And (Left$(version, Len(ERROR_PREFIX)) <> ERROR_PREFIX) Then status = ADDIN_NAME & " v" & version & vbLf & status
     m_Step = "re-applying the filter": RestoreFilters lo.Range, filters
+    m_Step = "filling the currency headings": SetPriceSpanHeadings HomeCurrencyCode(), HomeCurrencyNote()
 
     ' Media and Borrowed are shown only if the last refresh had a source for them
     m_Step = "showing the optional columns"
@@ -400,7 +404,10 @@ Public Sub FillData(Optional ByVal unchanged As Boolean = False)
         SetDataName "data_" & prefix & "Status", status
         FormatStatusRow "data_" & prefix & "Status"
     Next prefix
-    If IsArray(data) Then SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
+    If IsArray(data) Then
+        SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
+        FormatStatusRow "data_Status" ' Again, for the line just added
+    End If
 
     ' The collection value, on every sheet but Start and Master Data
     m_Step = "reading the collection value"
@@ -856,16 +863,19 @@ Private Sub MoveTotalFormat(ws As Worksheet, ByVal oldRow As Long, ByVal newRow 
 End Sub
 
 
-' The Prices sheet: per album the span on each site, in the site's currency and in kroner, each a link
+' The Prices sheet: per album the span on each site, in the site's currency and in the home currency, each a link
 ' to the album on the site with a ScreenTip telling when the prices were fetched; then the notes and the
-' issues. A plain range, not a table, since every site repeats the headings [EUR] and [DKK]; it gets a
+' issues. A plain range, not a table, since every site repeats the headings, such as [EUR] and [DKK]; it gets a
 ' sheet filter of its own, with the criteria LiftPricesFilter kept.
 Private Sub FillPrices()
     Dim ws As Worksheet, heads As Variant, data As Variant, sites As Long, rows As Long, cols As Long
     Dim out() As Variant, r As Long, s As Long, c As Long, src As Long, h0 As Long, d0 As Long, d1 As Long
     Dim cell As Range, text As String, url As String, tip As String, notesCol As Long, issuesCol As Long, isNew As Boolean
+    Dim home As String, homeNote As String
 
     Set ws = ThisWorkbook.Worksheets(SHEET_PRICES)
+    home = HomeCurrencyCode()
+    homeNote = HomeCurrencyNote()
     heads = As2D(Application.Run("MCR_GetPriceHeadings"))
     If Not IsArray(heads) Then Err.Raise vbObjectError + 1, ADDIN_NAME, CStr(heads)
     h0 = LBound(heads, 1)
@@ -891,7 +901,8 @@ Private Sub FillPrices()
         End If
         ws.Cells(PRICES_SITE_ROW, c).Value = heads(h0 + s, LBound(heads, 2))
         ws.Cells(PRICES_HEADER_ROW, c).Value = "[" & heads(h0 + s, LBound(heads, 2) + 1) & "]"
-        ws.Cells(PRICES_HEADER_ROW, c + 1).Value = "[DKK]"
+        ws.Cells(PRICES_HEADER_ROW, c + 1).Value = "[" & home & "]"
+        SetHeadingNote ws.Cells(PRICES_HEADER_ROW, c + 1), homeNote
     Next s
     ws.Cells(PRICES_HEADER_ROW, notesCol).Value = "Notes"
     ws.Cells(PRICES_HEADER_ROW, issuesCol).Value = "Issues"
@@ -974,14 +985,17 @@ End Sub
 ' The Master Data sheet: the price settings in effect, the price sources, the price issues and notes, the
 ' currencies, the condition scale and the notices, each from the add-in. Laid out anew on every fill; never printed.
 Private Sub FillMasterData()
-    Dim ws As Worksheet, r As Long
+    Dim ws As Worksheet, r As Long, home As String
 
     Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
     r = MASTER_FIRST_ROW
     r = WriteMasterTable(ws, r, "Price settings, from MCReporting.ini", Array("Setting", "Value"), "Settings")
     r = WriteMasterTable(ws, r, "Price sources", Array("Site", "Address", "Currency", "Condition", "Calls per minute", "Releases per album", "Albums priced", "Not found", "Last fetch"), "Sources")
     r = WriteMasterTable(ws, r, "Price issues and notes (the albums: filter Issues or Notes on Prices)", Array("Cause", "Site", "Type", "Albums", "Albums per media"), "PriceIssues")
-    r = WriteMasterTable(ws, r, "Currencies", Array("Code", "Name", "DKK per unit", "Rate date", "Source"), "Currencies")
+    home = HomeCurrencyCode()
+    ClearHeadingNotes ws
+    SetHeadingNote ws.Cells(r + 1, 3), HomeCurrencyNote() ' The "per unit" heading WriteMasterTable puts in row r + 1
+    r = WriteMasterTable(ws, r, "Currencies", Array("Code", "Name", IIf(Len(home) > 0, home & " per unit", "Per unit"), "Rate date", "Source"), "Currencies")
     r = WriteMasterTable(ws, r, "Condition scale (the Tradera conditions are an estimate)", Array("Code", "Discogs", "Tradera", "Used"), "Conditions")
     r = WriteMasterTable(ws, r, "Notices", Empty, "Notice")
     ThisWorkbook.Names.Add Name:="data_" & NAME_MASTER, RefersTo:="='" & SHEET_MASTER & "'!$A$" & MASTER_FIRST_ROW & ":$I$" & (r - 1)
@@ -1226,7 +1240,7 @@ Private Sub EnsureLayout()
     EnsureValueRow ws, ""
 
     If ws.ListObjects.Count = 0 Then
-        cols = Array("Artist", "Album", "Year", "Media", "Borrowed", PRICE_SPAN_HEADING, "Issues")
+        cols = Array("Artist", "Album", "Year", "Media", "Borrowed", PRICE_SPAN_HEADING, "Issues") ' The currency follows at the first fill
         For i = 0 To UBound(cols)
             ws.Cells(HEADER_ROW, i + 1).Value = cols(i)
         Next i
@@ -1243,7 +1257,7 @@ Private Sub EnsureLayout()
 
     ' Layout of 1.0.0: no price span yet. It goes just before Issues.
     Set lo = ws.ListObjects(TABLE_ALBUMS)
-    If Not HasListColumn(lo, PRICE_SPAN_HEADING) Then
+    If PriceSpanColumn(lo) Is Nothing Then
         With lo.ListColumns.Add(Position:=lo.ListColumns("Issues").Index)
             .Name = PRICE_SPAN_HEADING
             .Range.EntireColumn.ColumnWidth = 16
@@ -1282,7 +1296,7 @@ Private Sub EnsureLayout()
         ws.Columns("A").ColumnWidth = 20
         ws.Columns("B").ColumnWidth = 10
     End If
-    If ws.Cells(HEADER_ROW, 3).Value <> PRICE_SPAN_HEADING Then
+    If Not IsPriceSpanHeading(ws.Cells(HEADER_ROW, 3).Value) Then
         ws.Cells(HEADER_ROW, 3).Value = PRICE_SPAN_HEADING
         ws.Cells(HEADER_ROW, 3).Font.Bold = True
         ws.Columns("C").ColumnWidth = 16
@@ -1617,17 +1631,95 @@ Private Sub FormatValueRow(nameText As String)
         .WrapText = True
         .VerticalAlignment = xlCenter
     End With
-    rng.EntireRow.RowHeight = 2 * rng.Worksheet.StandardHeight + 2
+    ' Two lines for one; more when it wraps, such as with the reason for EUR *
+    rng.EntireRow.RowHeight = RowHeightFor(rng, 2, 1)
 End Sub
 
 
-Private Function HasListColumn(lo As ListObject, heading As String) As Boolean
+' The currency the prices are shown in, such as "DKK", from [Prices] HomeCurrency or Windows' region;
+' "EUR *" in place of one the European Central Bank has no rate for; empty if the add-in cannot tell.
+Private Function HomeCurrencyCode() As String
+    Dim code As String
+
+    On Error Resume Next
+    code = CStr(Application.Run("MCR_GetHomeCurrency"))
+    On Error GoTo 0
+    If Left$(code, Len(ERROR_PREFIX)) = ERROR_PREFIX Then code = ""
+    HomeCurrencyCode = code
+End Function
+
+
+' Why the headings marked * show EUR, for their note; empty if they are not marked.
+Private Function HomeCurrencyNote() As String
+    On Error Resume Next
+    HomeCurrencyNote = CStr(Application.Run("MCR_GetHomeCurrencyNote"))
+End Function
+
+
+' Puts the note on a heading marked *, or takes it away when the mark is gone. A note of the user's own,
+' on a heading without the mark, is left alone.
+Private Sub SetHeadingNote(cell As Range, ByVal note As String)
+    If Not cell.Comment Is Nothing Then
+        If (InStr(cell.Comment.text, HOME_NOTE_SIGN) = 0) And (Len(note) = 0) Then Exit Sub
+        cell.Comment.Delete
+    End If
+    If Len(note) = 0 Then Exit Sub
+    cell.AddComment note
+    ' Wide enough to read at a glance; high enough for the text at about 50 characters a line
+    With cell.Comment.Shape
+        .Width = 300
+        .Height = 14 * (-Int(-Len(note) / 50)) + 10
+    End With
+End Sub
+
+
+' Takes away the notes SetHeadingNote put on a sheet, as on Master Data, whose rows move with its tables.
+Private Sub ClearHeadingNotes(ws As Worksheet)
+    Dim i As Long
+
+    For i = ws.Comments.Count To 1 Step -1
+        If InStr(ws.Comments(i).text, HOME_NOTE_SIGN) > 0 Then ws.Comments(i).Delete
+    Next i
+End Sub
+
+
+' True for the price span heading, with any currency or none: "Price Span", "Price Span [DKK]".
+Private Function IsPriceSpanHeading(ByVal heading As Variant) As Boolean
+    Dim text As String
+
+    text = CStr(heading)
+    IsPriceSpanHeading = (text = PRICE_SPAN_HEADING) Or (Left$(text, Len(PRICE_SPAN_HEADING) + 2) = PRICE_SPAN_HEADING & " [")
+End Function
+
+
+' The price span column of the Albums table, whatever its currency; Nothing if there is none.
+Private Function PriceSpanColumn(lo As ListObject) As ListColumn
     Dim col As ListColumn
 
     For Each col In lo.ListColumns
-        If col.Name = heading Then HasListColumn = True: Exit Function
+        If IsPriceSpanHeading(col.Name) Then Set PriceSpanColumn = col: Exit Function
     Next col
 End Function
+
+
+' Puts the home currency into the price span headings of Albums and Summary, such as "Price Span [DKK]".
+' Renamed in place, so the user's formatting and filters stay with the column.
+Private Sub SetPriceSpanHeadings(ByVal code As String, ByVal note As String)
+    Dim heading As String, col As ListColumn, cell As Range
+
+    heading = PRICE_SPAN_HEADING
+    If Len(code) > 0 Then heading = heading & " [" & code & "]"
+    Set col = PriceSpanColumn(ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS))
+    If Not col Is Nothing Then
+        If col.Name <> heading Then col.Name = heading
+        SetHeadingNote col.Range.Cells(1), note
+    End If
+    Set cell = ThisWorkbook.Worksheets(SHEET_SUMMARY).Cells(HEADER_ROW, 3)
+    If IsPriceSpanHeading(cell.Value) Then
+        If cell.Value <> heading Then cell.Value = heading
+        SetHeadingNote cell, note
+    End If
+End Sub
 
 
 ' The owner's name is in the top rows (repeated by Print Titles), never in the page header,
@@ -1715,7 +1807,7 @@ Private Function LayoutIsCurrent() As Boolean
 
     Set lo = ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
     If lo.HeaderRowRange.Row <> HEADER_ROW Then Exit Function
-    If Not HasListColumn(lo, PRICE_SPAN_HEADING) Then Exit Function
+    If PriceSpanColumn(lo) Is Nothing Then Exit Function
     On Error Resume Next
     Set prices = ThisWorkbook.Worksheets(SHEET_PRICES)
     Set ws = ThisWorkbook.Worksheets(SHEET_MASTER)
@@ -1762,8 +1854,30 @@ Private Sub FormatStatusRow(nameText As String)
         .WrapText = True
         .VerticalAlignment = xlCenter
     End With
-    rng.EntireRow.RowHeight = 4 * rng.Worksheet.StandardHeight + 2
+    ' At least four lines, as before; more when the text needs them, and then a line of air
+    rng.EntireRow.RowHeight = RowHeightFor(rng, 4, 1)
 End Sub
+
+
+' The height of a row whose merged cell shows wrapped text: its lines, wrapped at the cell's width, plus
+' the lines of air asked for, never below minLines, nor above Excel's largest row height.
+Private Function RowHeightFor(rng As Range, ByVal minLines As Long, ByVal airLines As Long) As Double
+    Dim lineHeight As Double, perLine As Long, lines As Long, part As Variant, size As Double
+
+    size = 11
+    On Error Resume Next
+    size = CDbl(rng.Cells(1).Font.Size)
+    On Error GoTo 0
+    lineHeight = rng.Worksheet.StandardHeight * size / ThisWorkbook.Styles("Normal").Font.Size
+    perLine = Int(rng.MergeArea.Width / (size * 0.5))
+    If perLine < 10 Then perLine = 10
+    For Each part In Split(CStr(rng.Cells(1).Value), vbLf)
+        lines = lines + IIf(Len(part) = 0, 1, -Int(-Len(part) / perLine))
+    Next part
+    lines = lines + airLines
+    If lines < minLines Then lines = minLines
+    RowHeightFor = Application.WorksheetFunction.Min(409, lines * lineHeight + 2)
+End Function
 
 
 ' Skips a name that does not exist yet: EnsureLayout adds it at the next start.

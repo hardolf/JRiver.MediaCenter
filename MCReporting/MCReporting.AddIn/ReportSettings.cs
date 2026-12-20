@@ -97,6 +97,21 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets the age in hours after which a price is cleared; <c>null</c> keeps prices.</summary>
         public int? PriceMaxAgeHours { get; private set; }
 
+        /// <summary>
+        /// Gets the home currency the prices are converted to, such as <c>DKK</c>: <c>[Prices] HomeCurrency</c>, else the
+        /// currency of Windows' region.
+        /// </summary>
+        public string HomeCurrency { get; private set; }
+
+        /// <summary>Gets where <see cref="HomeCurrency"/> comes from: <see cref="HomeCurrencyFromIni"/> or <see cref="HomeCurrencyFromRegion"/>.</summary>
+        public string HomeCurrencyOrigin { get; private set; }
+
+        /// <summary>The <see cref="HomeCurrencyOrigin"/> of a currency set in <c>MCReporting.ini</c>.</summary>
+        public const string HomeCurrencyFromIni = "MCReporting.ini";
+
+        /// <summary>The <see cref="HomeCurrencyOrigin"/> of the currency of Windows' region.</summary>
+        public const string HomeCurrencyFromRegion = "Windows region";
+
         /// <summary>Gets the settings problems found when reading the price keys, as messages; empty if none.</summary>
         public IReadOnlyList<string> PriceSettingErrors { get; private set; }
 
@@ -181,6 +196,19 @@ namespace MediaCenter.MCReporting
         /// <returns>The settings; only usable when <paramref name="missingKeys"/> is empty.</returns>
         /// <exception cref="ArgumentNullException">ini</exception>
         public static ReportSettings FromIni(IniFile ini, out IReadOnlyList<string> missingKeys)
+            => FromIni(ini, out missingKeys, RegionCurrency());
+
+
+        /// <summary>
+        /// Reads the settings from a parsed INI file, with a given currency for Windows' region. Tests pass one, so they do
+        /// not depend on the region of the PC they run on.
+        /// </summary>
+        /// <param name="ini">The parsed INI file.</param>
+        /// <param name="missingKeys">The required keys that are missing or empty, as <c>[Section] Key</c>.</param>
+        /// <param name="regionCurrency">The currency of Windows' region, such as <c>DKK</c>.</param>
+        /// <returns>The settings; only usable when <paramref name="missingKeys"/> is empty.</returns>
+        /// <exception cref="ArgumentNullException">ini</exception>
+        internal static ReportSettings FromIni(IniFile ini, out IReadOnlyList<string> missingKeys, string regionCurrency)
         {
             if (ini is null) throw new ArgumentNullException(nameof(ini));
 
@@ -320,6 +348,21 @@ namespace MediaCenter.MCReporting
                     errors.Add($"[Discogs] SkipCollectorsItems must be Yes or No, not \"{skipCollectorsText}\".");
             }
 
+            var homeText = ini.Get("Prices", "HomeCurrency").Trim().ToUpperInvariant();
+            var home = (regionCurrency ?? string.Empty).Trim().ToUpperInvariant();
+            var homeOrigin = HomeCurrencyFromRegion;
+
+            if ((homeText.Length > 0) && CurrencyNames.IsKnown(homeText))
+            {
+                home = homeText;
+                homeOrigin = HomeCurrencyFromIni;
+            }
+            else if (homeText.Length > 0)
+                errors.Add($"[Prices] HomeCurrency must be a currency code such as EUR, USD or GBP, not \"{homeText}\".");
+
+            if (!CurrencyNames.IsKnown(home))
+                home = EcbRates.Euro; // A region without a currency of its own, such as the world
+
             var maxAge = ini.Get("Prices", "PriceMaxAgeHours").Length > 0
                 ? Number("Prices", "PriceMaxAgeHours", 0, 1, 100000)
                 : (int?)null;
@@ -347,6 +390,8 @@ namespace MediaCenter.MCReporting
                 DiscogsMaxReleases = Number("Discogs", "MaxReleases", DefaultDiscogsMaxReleases, 1, 10),
                 PriceCondition = condition,
                 PriceMaxAgeHours = (maxAge > 0) ? maxAge : null,
+                HomeCurrency = home,
+                HomeCurrencyOrigin = homeOrigin,
                 PriceSettingErrors = errors,
             };
 
@@ -383,6 +428,22 @@ namespace MediaCenter.MCReporting
             }
 
             return null;
+        }
+
+
+        /// <summary>
+        /// Gets the currency of Windows' region, such as <c>DKK</c>; empty if the region has none.
+        /// </summary>
+        private static string RegionCurrency()
+        {
+            try
+            {
+                return RegionInfo.CurrentRegion.ISOCurrencySymbol ?? string.Empty;
+            }
+            catch (ArgumentException)
+            {
+                return string.Empty;
+            }
         }
 
 

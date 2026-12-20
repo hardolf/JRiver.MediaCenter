@@ -246,11 +246,11 @@ namespace MediaCenter.MCReporting.Tests
             }
 
             var matches = new Dictionary<string, IReadOnlyDictionary<string, PriceMatch>> { ["Discogs"] = db.LoadPriceMatches("Discogs") };
-            var rates = new Dictionary<string, ExchangeRate> { ["EUR"] = new ExchangeRate { Id = "EUR", DkkPerUnit = 7.5m, RateDate = "2026-12-11" } };
-            var prices = PriceReport.Build(albums, matches, db.LoadPriceQuotes(), rates);
+            var rates = new Dictionary<string, ExchangeRate> { ["EUR"] = new ExchangeRate { Id = "EUR", PerEuro = 1m, RateDate = "2026-12-11" } };
+            var prices = PriceReport.Build(albums, matches, db.LoadPriceQuotes(), new HomeCurrency(rates, "EUR", ReportSettings.HomeCurrencyFromIni));
 
             Assert.IsTrue(prices.All(p => p.IsPriced));
-            Assert.AreEqual(prices[0].Dkk.Min() + prices[2].Dkk.Min(), PriceReport.Sum(prices).Low, "The value counts it once");
+            Assert.AreEqual(prices[0].Home.Min() + prices[2].Home.Min(), PriceReport.Sum(prices).Low, "The value counts it once");
         }
 
 
@@ -445,11 +445,11 @@ namespace MediaCenter.MCReporting.Tests
         public async Task Run_SavesTheExchangeRates()
         {
             var db = Database();
-            IReadOnlyList<ExchangeRate> rates = new[] { new ExchangeRate { Id = "EUR", DkkPerUnit = 7.4751m, RateDate = "2026-12-11" } };
+            IReadOnlyList<ExchangeRate> rates = new[] { new ExchangeRate { Id = "DKK", PerEuro = 7.4751m, RateDate = "2026-12-11" } };
 
             await Job(new FakePricer(), Albums("A"), db, ct => Task.FromResult(rates)).RunAsync();
 
-            Assert.AreEqual(7.4751m, db.LoadExchangeRates()["EUR"].DkkPerUnit);
+            Assert.AreEqual(7.4751m, db.LoadExchangeRates()["DKK"].PerEuro);
         }
 
 
@@ -458,13 +458,13 @@ namespace MediaCenter.MCReporting.Tests
         {
             var db = Database();
 
-            db.SaveExchangeRates(new[] { new ExchangeRate { Id = "EUR", DkkPerUnit = 7.46m, RateDate = "2026-12-10" } });
+            db.SaveExchangeRates(new[] { new ExchangeRate { Id = "DKK", PerEuro = 7.46m, RateDate = "2026-12-10" } });
 
-            var end = await Job(new FakePricer(), Albums("A"), db, ct => throw new InvalidOperationException("Danmarks Nationalbank answered HTTP 503 for the exchange rates.")).RunAsync();
+            var end = await Job(new FakePricer(), Albums("A"), db, ct => throw new InvalidOperationException("The European Central Bank answered HTTP 503 for the exchange rates.")).RunAsync();
 
             Assert.AreEqual(PriceJobState.Finished, end.State);
-            Assert.Contains("Exchange rates not updated: Danmarks Nationalbank answered HTTP 503", end.Message);
-            Assert.AreEqual(7.46m, db.LoadExchangeRates()["EUR"].DkkPerUnit);
+            Assert.Contains("Exchange rates not updated: The European Central Bank answered HTTP 503", end.Message);
+            Assert.AreEqual(7.46m, db.LoadExchangeRates()["DKK"].PerEuro);
         }
 
 

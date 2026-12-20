@@ -129,7 +129,7 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the rows of the <c>Prices</c> table: Artist, Album, Year, Media; per site the span in its currency,
-        /// the span in kroner, the hyperlink address and its ScreenTip; then Notes and Issues.
+        /// the span in the home currency, the hyperlink address and its ScreenTip; then Notes and Issues.
         /// </summary>
         /// <returns>A 2-D array of rows (no heading row), an empty string if there are no albums, or an error message.</returns>
         [ExcelFunction(Name = "MCR_GetPriceTable", IsHidden = true)]
@@ -252,6 +252,42 @@ namespace MediaCenter.MCReporting
             catch (Exception ex)
             {
                 return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
+        /// Gets the currency the prices are shown in, for the headings such as <c>Price Span [DKK]</c>.
+        /// </summary>
+        /// <returns>The currency code, such as <c>DKK</c>, or <c>EUR *</c> in place of one without a rate; or an error message.</returns>
+        [ExcelFunction(Name = "MCR_GetHomeCurrency", IsHidden = true)]
+        public static string GetHomeCurrency()
+        {
+            try
+            {
+                return ReportService.Default.GetHomeCurrency();
+            }
+            catch (Exception ex)
+            {
+                return ErrorPrefix + ex.Message;
+            }
+        }
+
+
+        /// <summary>
+        /// Gets why the prices are not in the home currency asked for, for the note on the headings marked <c>*</c>.
+        /// </summary>
+        /// <returns>The reason; an empty string if they are, or if it cannot be told.</returns>
+        [ExcelFunction(Name = "MCR_GetHomeCurrencyNote", IsHidden = true)]
+        public static string GetHomeCurrencyNote()
+        {
+            try
+            {
+                return ReportService.Default.GetHomeCurrencyNote();
+            }
+            catch (Exception)
+            {
+                return string.Empty; // The headings then go without a note; GetHomeCurrency reports the error
             }
         }
 

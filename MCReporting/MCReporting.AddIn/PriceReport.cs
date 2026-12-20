@@ -20,8 +20,8 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the prices, in the site's currency.</summary>
         public IReadOnlyList<PriceQuote> Quotes { get; set; } = Array.Empty<PriceQuote>();
 
-        /// <summary>Gets or sets the prices in kroner, for the quotes whose currency has a rate.</summary>
-        public IReadOnlyList<decimal> Dkk { get; set; } = Array.Empty<decimal>();
+        /// <summary>Gets or sets the prices in the home currency, for the quotes whose currency has a rate.</summary>
+        public IReadOnlyList<decimal> Home { get; set; } = Array.Empty<decimal>();
 
         /// <summary>Gets or sets the address of the album on the site; empty if not found.</summary>
         public string Url { get; set; } = string.Empty;
@@ -65,16 +65,16 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets or sets the prices per site, in the order of the sites; a site without a match is left out.</summary>
         public IReadOnlyList<SitePrices> Sites { get; set; } = Array.Empty<SitePrices>();
 
-        /// <summary>Gets the album's prices in kroner on every site; none for a later disc of a set, whose price is the
-        /// first disc's, so that a sum counts the set once.</summary>
-        public IEnumerable<decimal> Dkk => Sites.SelectMany(s => s.Dkk);
+        /// <summary>Gets the album's prices in the home currency on every site; none for a later disc of a set, whose price
+        /// is the first disc's, so that a sum counts the set once.</summary>
+        public IEnumerable<decimal> Home => Sites.SelectMany(s => s.Home);
 
-        /// <summary>Gets whether the album has a price in kroner, for a later disc of a set the first disc's.</summary>
-        public bool IsPriced => Sites.Any(s => s.Source.Dkk.Count > 0);
+        /// <summary>Gets whether the album has a price in the home currency, for a later disc of a set the first disc's.</summary>
+        public bool IsPriced => Sites.Any(s => s.Source.Home.Count > 0);
 
-        /// <summary>Gets the price span in whole kroner, such as <c>240 - 985</c>, or <c>see (CD 1)</c> for a later disc
+        /// <summary>Gets the price span in whole units of the home currency, such as <c>240 - 985</c>, or <c>see (CD 1)</c> for a later disc
         /// of a set; empty if none.</summary>
-        public string Span => Sites.Select(s => s.See).FirstOrDefault(s => s.Length > 0) ?? PriceSpan.Format(Dkk);
+        public string Span => Sites.Select(s => s.See).FirstOrDefault(s => s.Length > 0) ?? PriceSpan.Format(Home);
 
     }
 
@@ -95,10 +95,10 @@ namespace MediaCenter.MCReporting
         /// <param name="albums">The albums.</param>
         /// <param name="matches">Each site's matches by album key.</param>
         /// <param name="quotes">Every price.</param>
-        /// <param name="rates">The exchange rates by currency code.</param>
+        /// <param name="home">The home currency, with the exchange rates.</param>
         /// <returns>The albums in the same order.</returns>
         public static IReadOnlyList<AlbumPrices> Build(IEnumerable<AlbumRow> albums, IReadOnlyDictionary<string, IReadOnlyDictionary<string, PriceMatch>> matches,
-            IEnumerable<PriceQuote> quotes, IReadOnlyDictionary<string, ExchangeRate> rates)
+            IEnumerable<PriceQuote> quotes, HomeCurrency home)
         {
             var bySiteAndAlbum = quotes.ToLookup(q => PriceMatch.CreateId(q.Site, q.AlbumKey), AlbumRow.KeyComparer);
             var rows = albums.ToList();
@@ -136,8 +136,8 @@ namespace MediaCenter.MCReporting
                 {
                     Site = site,
                     Quotes = siteQuotes,
-                    Dkk = siteQuotes
-                        .Select(q => NationalbankRates.ToDkk(q.Value, q.Currency, rates))
+                    Home = siteQuotes
+                        .Select(q => home.Convert(q.Value, q.Currency))
                         .Where(v => v.HasValue)
                         .Select(v => v.Value)
                         .ToList(),
@@ -168,14 +168,14 @@ namespace MediaCenter.MCReporting
         /// <summary>The currency of a site's column heading when no price tells it.</summary>
         public const string DefaultCurrency = "EUR";
 
-        /// <summary>The columns of the <c>Prices</c> table per site: the span in the site's currency and in kroner,
-        /// then the address and the ScreenTip of their hyperlinks, which are not shown as columns.</summary>
+        /// <summary>The columns of the <c>Prices</c> table per site: the span in the site's currency and in the home
+        /// currency, then the address and the ScreenTip of their hyperlinks, which are not shown as columns.</summary>
         public const int ColumnsPerSite = 4;
 
 
         /// <summary>
         /// Gets the rows of the <c>Prices</c> table: <c>Artist</c>, <c>Album</c>, <c>Year</c>, <c>Media</c>; per site
-        /// in <see cref="Sites"/> order the span in the site's currency, the span in kroner, the address and the
+        /// in <see cref="Sites"/> order the span in the site's currency, the span in the home currency, the address and the
         /// ScreenTip (see <see cref="ColumnsPerSite"/>), which without an address is given only if the site does not price
         /// such an album; then <c>Notes</c>, such as
         /// <c>Discogs: no release from 1965-1982, used others</c>, and <c>Issues</c>, such as <c>Discogs: no match</c>.
@@ -204,7 +204,7 @@ namespace MediaCenter.MCReporting
                     }
 
                     row.Add((prices.See.Length > 0) ? prices.See : PriceSpan.Format(prices.Quotes.Select(q => q.Value), culture));
-                    row.Add((prices.See.Length > 0) ? prices.See : PriceSpan.Format(prices.Dkk, culture));
+                    row.Add((prices.See.Length > 0) ? prices.See : PriceSpan.Format(prices.Home, culture));
                     row.Add(prices.Url);
                     row.Add(((prices.Url.Length > 0) || (prices.NotPriced.Length > 0)) ? ScreenTip(prices, culture) : string.Empty);
 
@@ -274,7 +274,7 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Sums the albums' lowest and highest prices in kroner, once for a set of discs, and for an album that has
+        /// Sums the albums' lowest and highest prices in the home currency, once for a set of discs, and for an album that has
         /// more rows because its name is written in different case.
         /// </summary>
         /// <param name="albums">The albums.</param>
@@ -282,12 +282,12 @@ namespace MediaCenter.MCReporting
         public static (decimal Low, decimal High, int Priced, int Total) Sum(IReadOnlyCollection<AlbumPrices> albums)
         {
             var valued = albums
-                .Where(a => a.Dkk.Any())
+                .Where(a => a.Home.Any())
                 .GroupBy(a => a.Album.PriceKey, AlbumRow.KeyComparer)
                 .SelectMany(g => g.Where(a => a.Album.PriceKey == g.Key)) // Two copies have the same key, and both count
                 .ToList();
 
-            return (valued.Sum(a => a.Dkk.Min()), valued.Sum(a => a.Dkk.Max()), albums.Count(a => a.IsPriced), albums.Count);
+            return (valued.Sum(a => a.Home.Min()), valued.Sum(a => a.Home.Max()), albums.Count(a => a.IsPriced), albums.Count);
         }
 
 
@@ -297,10 +297,10 @@ namespace MediaCenter.MCReporting
         /// </summary>
         /// <param name="albums">The albums.</param>
         /// <param name="condition">The condition priced.</param>
-        /// <param name="rates">The exchange rates by currency code.</param>
+        /// <param name="home">The home currency, with the exchange rates.</param>
         /// <param name="culture">The culture of the numbers and the date; <c>null</c> for the current culture.</param>
         /// <returns>The line; it says so when there are no prices yet.</returns>
-        public static string ValueLine(IReadOnlyCollection<AlbumPrices> albums, DiscogsCondition condition, IReadOnlyDictionary<string, ExchangeRate> rates,
+        public static string ValueLine(IReadOnlyCollection<AlbumPrices> albums, DiscogsCondition condition, HomeCurrency home,
             CultureInfo culture = null)
         {
             culture = culture ?? CultureInfo.CurrentCulture;
@@ -317,15 +317,18 @@ namespace MediaCenter.MCReporting
 
             var currencies = albums.SelectMany(a => a.Sites).SelectMany(s => s.Quotes).Select(q => q.Currency).Distinct(StringComparer.OrdinalIgnoreCase);
             var rateDate = currencies
-                .Select(c => rates.TryGetValue(c, out var r) ? r.RateDate : null)
+                .Concat(new[] { home.Code })
+                .Select(c => home.Rates.TryGetValue(c, out var r) ? r.RateDate : null)
                 .Where(d => !string.IsNullOrEmpty(d))
                 .Max();
             var dateText = DateTime.TryParseExact(rateDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 ? "; exchange rates of " + date.ToString("d", culture)
                 : string.Empty;
 
-            return string.Format(culture, "Collection value: {0} DKK ({1:N0} of {2:N0} albums priced on {3}, {4}{5})",
-                PriceSpan.Format(new[] { low, high }, culture), priced, total, string.Join(", ", sites), condition?.Code, dateText);
+            var line = string.Format(culture, "Collection value: {0} {1} ({2:N0} of {3:N0} albums priced on {4}, {5}{6})",
+                PriceSpan.Format(new[] { low, high }, culture), home.Heading, priced, total, string.Join(", ", sites), condition?.Code, dateText);
+
+            return (home.Note.Length > 0) ? line + HomeCurrency.Mark + " " + home.Note : line;
         }
 
 

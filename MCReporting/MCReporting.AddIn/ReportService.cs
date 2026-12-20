@@ -18,8 +18,9 @@ namespace MediaCenter.MCReporting
     internal sealed class ReportService
     {
 
-        /// <summary>The column headings of the <c>Albums</c> table, in order.</summary>
-        public static readonly IReadOnlyList<string> AlbumColumns = new[] { "Artist", "Album", "Year", "Media", "Borrowed", "Price Span [DKK]", "Issues" };
+        /// <summary>The column headings of the <c>Albums</c> table, in order. The workbook adds the home currency to
+        /// <c>Price Span</c>, such as <c>Price Span [DKK]</c>.</summary>
+        public static readonly IReadOnlyList<string> AlbumColumns = new[] { "Artist", "Album", "Year", "Media", "Borrowed", "Price Span", "Issues" };
 
         /// <summary>The text in the <c>Borrowed</c> column of a borrowed album.</summary>
         public const string BorrowedMark = "✓";
@@ -128,7 +129,7 @@ namespace MediaCenter.MCReporting
                 throw new InvalidOperationException("There are no albums yet. Click Refresh Data first.");
 
             var client = new DiscogsClient(settings.DiscogsToken, new RateLimiter(settings.DiscogsCallsPerMinute), handler);
-            var rates = new NationalbankRates(handler);
+            var rates = new EcbRates(handler);
             var fetcher = new DiscogsPriceFetcher(client, settings, (columns & OptionalColumns.Media) != 0);
             var job = new PriceJob(fetcher, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
 
@@ -173,9 +174,9 @@ namespace MediaCenter.MCReporting
         /// empty if there are no albums.</returns>
         public string GetPriceTotals()
         {
-            var (albums, settings, rates) = LoadPrices();
+            var (albums, settings, home) = LoadPrices();
 
-            return (albums.Count == 0) ? string.Empty : PriceReport.ValueLine(albums, settings.PriceCondition, rates);
+            return (albums.Count == 0) ? string.Empty : PriceReport.ValueLine(albums, settings.PriceCondition, home);
         }
 
 
@@ -234,17 +235,17 @@ namespace MediaCenter.MCReporting
         /// <exception cref="ArgumentException">The table is unknown.</exception>
         public object[,] GetMasterData(string table)
         {
-            var (albums, settings, rates) = LoadPrices();
+            var (albums, settings, home) = LoadPrices();
             List<object[]> rows;
 
             switch ((table ?? string.Empty).Trim().ToUpperInvariant())
             {
                 case "SETTINGS":
-                    rows = MasterData.Settings(settings);
+                    rows = MasterData.Settings(settings, home);
                     break;
 
                 case "CURRENCIES":
-                    rows = MasterData.Currencies(albums, rates);
+                    rows = MasterData.Currencies(albums, home);
                     break;
 
                 case "SOURCES":
@@ -358,18 +359,39 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Loads the albums with their prices, the settings and the exchange rates. The settings file is only read:
-        /// without one, the defaults are used.
+        /// Gets the currency the prices are shown in, for the headings: <c>[Prices] HomeCurrency</c>, else the one of Windows'
+        /// region, or EUR if the exchange rates have none for it.
         /// </summary>
-        private (IReadOnlyList<AlbumPrices> Albums, ReportSettings Settings, IReadOnlyDictionary<string, ExchangeRate> Rates) LoadPrices()
+        /// <returns>The currency code, such as <c>DKK</c>, marked <c>EUR *</c> if EUR is used in place of the one asked for.</returns>
+        public string GetHomeCurrency()
+        {
+            return LoadPrices().Home.Heading;
+        }
+
+
+        /// <summary>
+        /// Gets why the prices are not shown in the home currency asked for, for a note on the headings.
+        /// </summary>
+        /// <returns>The reason, such as <c>ARS (...) has no exchange rate ...</c>; empty if they are.</returns>
+        public string GetHomeCurrencyNote()
+        {
+            return LoadPrices().Home.Note;
+        }
+
+
+        /// <summary>
+        /// Loads the albums with their prices, the settings and the home currency with the exchange rates. The settings
+        /// file is only read: without one, the defaults are used.
+        /// </summary>
+        private (IReadOnlyList<AlbumPrices> Albums, ReportSettings Settings, HomeCurrency Home) LoadPrices()
         {
             var db = new ReportDatabase(_files.DatabasePath);
             var settings = ReportSettings.FromIni(IniFile.Parse(File.Exists(_files.IniPath) ? File.ReadAllText(_files.IniPath) : string.Empty), out _);
             var albums = AlbumBuilder.Build(db.LoadTracks(), GetColumns(db.GetRefreshInfo()));
-            var rates = db.LoadExchangeRates();
+            var home = new HomeCurrency(db.LoadExchangeRates(), settings.HomeCurrency, settings.HomeCurrencyOrigin);
             var matches = PriceReport.Sites.ToDictionary(s => s, s => db.LoadPriceMatches(s), StringComparer.Ordinal);
 
-            return (PriceReport.Build(albums, matches, db.LoadPriceQuotes(), rates), settings, rates);
+            return (PriceReport.Build(albums, matches, db.LoadPriceQuotes(), home), settings, home);
         }
 
 

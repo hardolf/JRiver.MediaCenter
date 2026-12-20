@@ -15,7 +15,7 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Turns on TLS 1.2 for the price sites. Excel is no .NET application, so the CLR in it keeps the legacy
-        /// default of SSL 3 and TLS 1.0, which Discogs and Danmarks Nationalbank refuse. Added to what is on, as
+        /// default of SSL 3 and TLS 1.0, which Discogs and most sites refuse. Added to what is on, as
         /// the setting is shared by every add-in in the Excel process.
         /// </summary>
         public void AutoOpen()
