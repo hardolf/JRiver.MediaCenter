@@ -84,6 +84,16 @@ which is public: anyone must be able to download and use it.
     `data_*` cell has a value, or any chart has cached values. The message names the sheet, the
     name or the chart that holds data.
   - It only checks MCReporting files.
+- **The window's position is kept in the registry, not in the file** (decided 2026-12-20).
+  Excel cannot restore a workbook's own window with more than one workbook open: a new process
+  (`EXCEL.EXE /x`) opens where the last Excel window closed (`HKCU\...\Excel\Options\Pos`), and a
+  process shared with a window on a monitor of another scaling restores the file's `bookViews` size
+  scaled 1.5x. `modWindowPosition.bas` - the same file as in `GitHubDownloads\VBA` - saves Windows'
+  window placement in `Workbook_BeforeClose` with `SaveSetting`, under
+  `HKCU\Software\VB and VBA Program Settings\MCReporting\Window`, and puts it back first in
+  `Workbook_Open`, unless it is on no monitor. A released workbook carries no screen layout, and
+  moving the window does not mark the workbook changed. Tested 2026-12-20 with both workbooks in
+  one Excel process, on monitors of 100 % and 150 %.
 
 ## Settings file
 
