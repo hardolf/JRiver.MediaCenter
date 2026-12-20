@@ -3,6 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -284,6 +286,43 @@ namespace MediaCenter.MCReporting.Tests
             Assert.HasCount(2, quotes);
             Assert.AreEqual(11m, quotes.Single(q => q.AlbumKey == "k1").Value);
             Assert.AreEqual(5m, quotes.Single(q => q.AlbumKey == "k2").Value);
+        }
+
+
+        [TestMethod]
+        public async Task Database_TwoSitesSavingAtTheSameTime_TakeTurns()
+        {
+            const int albums = 40;
+            var db = Database();
+            var start = new ManualResetEventSlim();
+
+            Task Save(string site) => Task.Run(() =>
+            {
+                start.Wait();
+
+                for (var i = 0; i < albums; i++)
+                {
+                    var result = Result("k" + i, i);
+
+                    result.Match.Site = site;
+                    result.Match.Id = PriceMatch.CreateId(site, result.Match.AlbumKey);
+                    result.Quotes[0].Site = site;
+                    db.SavePriceResult(result);
+                    Assert.IsNotEmpty(db.LoadPriceMatches(site), "Reads take turns too");
+                }
+            });
+
+            using (start)
+            {
+                var both = Task.WhenAll(Save("Discogs"), Save("Tradera"));
+
+                start.Set();
+                await both;
+            }
+
+            Assert.HasCount(albums, db.LoadPriceMatches("Discogs"));
+            Assert.HasCount(albums, db.LoadPriceMatches("Tradera"));
+            Assert.HasCount(2 * albums, db.LoadPriceQuotes());
         }
 
 

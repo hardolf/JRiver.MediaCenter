@@ -1,8 +1,10 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 
 using LiteDB;
 
@@ -14,7 +16,8 @@ namespace MediaCenter.MCReporting
     /// The LiteDB database holding the data read from MediaCenter. The schema lives here, in code.
     /// </summary>
     /// <remarks>
-    /// The database is opened per call and closed again, so Excel never holds the file between calls.
+    /// The database is opened per call and closed again, so Excel never holds the file between calls. Calls from
+    /// several threads at once, such as price sites run in parallel, take turns.
     /// It is never in the repository, not even empty.
     /// </remarks>
     internal sealed class ReportDatabase
@@ -61,6 +64,7 @@ namespace MediaCenter.MCReporting
 
             Directory.CreateDirectory(Path.GetDirectoryName(_path));
 
+            using (Lock())
             using (var db = Open())
             {
                 db.BeginTrans();
@@ -90,6 +94,7 @@ namespace MediaCenter.MCReporting
             if (!Exists)
                 return Array.Empty<TrackInfo>();
 
+            using (Lock())
             using (var db = Open())
                 return db.GetCollection<TrackInfo>(_tracksCollection).FindAll().ToList();
         }
@@ -114,6 +119,7 @@ namespace MediaCenter.MCReporting
             if (!Exists)
                 return null;
 
+            using (Lock())
             using (var db = Open())
                 return db.GetCollection<RefreshInfo>(_metaCollection).FindById(_metaId);
         }
@@ -129,6 +135,7 @@ namespace MediaCenter.MCReporting
             if (!Exists)
                 return new Dictionary<string, PriceMatch>();
 
+            using (Lock())
             using (var db = Open())
                 return db.GetCollection<PriceMatch>(_priceMatchesCollection)
                     .Find(m => m.Site == site)
@@ -145,6 +152,7 @@ namespace MediaCenter.MCReporting
             if (!Exists)
                 return Array.Empty<PriceQuote>();
 
+            using (Lock())
             using (var db = Open())
                 return db.GetCollection<PriceQuote>(_priceQuotesCollection).FindAll().ToList();
         }
@@ -163,6 +171,7 @@ namespace MediaCenter.MCReporting
 
             var match = result.Match;
 
+            using (Lock())
             using (var db = Open())
             {
                 var quotes = db.GetCollection<PriceQuote>(_priceQuotesCollection);
@@ -190,6 +199,7 @@ namespace MediaCenter.MCReporting
             if (!Exists)
                 return 0;
 
+            using (Lock())
             using (var db = Open())
                 return db.GetCollection<PriceQuote>(_priceQuotesCollection).DeleteMany(q => q.FetchedUtc < olderThanUtc);
         }
@@ -211,6 +221,7 @@ namespace MediaCenter.MCReporting
 
             var keep = new HashSet<string>(albumKeys, AlbumRow.KeyComparer);
 
+            using (Lock())
             using (var db = Open())
             {
                 var matches = db.GetCollection<PriceMatch>(_priceMatchesCollection);
@@ -244,6 +255,7 @@ namespace MediaCenter.MCReporting
 
             Directory.CreateDirectory(Path.GetDirectoryName(_path));
 
+            using (Lock())
             using (var db = Open())
             {
                 var col = db.GetCollection<ExchangeRate>(_exchangeRatesCollection);
@@ -270,6 +282,7 @@ namespace MediaCenter.MCReporting
 
             List<BsonDocument> docs;
 
+            using (Lock())
             using (var db = Open())
                 docs = db.GetCollection(_exchangeRatesCollection).FindAll().ToList();
 
@@ -314,6 +327,51 @@ namespace MediaCenter.MCReporting
         private LiteDatabase Open()
         {
             return new LiteDatabase(new ConnectionString { Filename = _path, Connection = ConnectionType.Direct });
+        }
+
+
+        /// <summary>
+        /// Takes the file's lock until disposed. A direct connection opens the file for itself alone, so two calls at
+        /// the same time, such as two price sites saving, would fail with the file in use; they wait for each other instead.
+        /// Taken and released on the same thread, as nothing is awaited while the file is open.
+        /// </summary>
+        private IDisposable Lock()
+        {
+            var gate = _locks.GetOrAdd(Path.GetFullPath(_path), _ => new object());
+
+            Monitor.Enter(gate);
+
+            return new Releaser(gate);
+        }
+
+
+        /// <summary>The lock of each database file, by its full path; one in use, but each test has a file of its own.</summary>
+        private static readonly ConcurrentDictionary<string, object> _locks = new ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+
+        /// <summary>
+        /// Releases a file's lock.
+        /// </summary>
+        private sealed class Releaser : IDisposable
+        {
+
+            private object _gate;
+
+
+            public Releaser(object gate)
+            {
+                _gate = gate;
+            }
+
+
+            public void Dispose()
+            {
+                var gate = Interlocked.Exchange(ref _gate, null);
+
+                if (gate != null)
+                    Monitor.Exit(gate);
+            }
+
         }
 
 

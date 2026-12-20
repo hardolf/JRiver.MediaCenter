@@ -459,6 +459,12 @@ planned for 1.2.0, and more:
   with the source `Danmarks Nationalbank`, until the next `Get Prices` replaces them. VBA renames
   the price span column in place (`Price Span [<code>]`), so the user's formatting and filters stay.
 - **Several price sites, in parallel (point 1d)** - as under *Later versions*, now in 1.1.0.
+  Built 2026-12-20 (session "MCReporting Project Phase 2 Finishing 1 Concurrent Price Sources", round 1, point 1),
+  with Discogs alone: `PriceJob` takes a list of pricers. The job is paused once every site still running waits, and
+  the pause is timed from then until the first goes on. A site that fails stops alone; the job then ends as `Failed`,
+  so the message keeps its red icon. With one site, the button, the dialog and the closing message are as before; with
+  several, the progress is named `All`, and the dialog and the closing message have a line per site. VBA is unchanged.
+  The shorter collection value line (round 1, point 8 of 2026-12-19) waits for Tradera, the first time it can be seen.
 - **Tradera (point 1c)** as the second site.
 - **eBay Browse API (point 1b)** as the third site, active listings only: asking prices, marked
   as such and not mixed with Discogs' sale-based suggestions. Marketplace Insights (sold items) is
@@ -617,7 +623,9 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
     The sites wait on their own rate limits, not on each other.
   - Pause, Resume and Stop act on every site at once. A site that fails does not stop the
     others; the closing message has a line per site.
-  - The database is shared; LiteDB within one process is thread-safe, to be confirmed by a test.
+  - The database is shared. `ReportDatabase` opens the file per call with a direct connection, which holds it alone,
+    so two sites saving at once would find it in use: every call takes a lock per database file instead (one file
+    in use; tests have one each). Confirmed by a test of two sites saving at the same time.
   - The `Get Prices` button shows the share of the whole job, so Discogs done of three sites
     fills a third. The dialog shows a line per site, such as `Discogs 304 / 963 (31 %)` - which
     is why the progress text carries the site's name.

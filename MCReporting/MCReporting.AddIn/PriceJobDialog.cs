@@ -1,6 +1,7 @@
 // Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 
@@ -74,9 +75,7 @@ namespace MediaCenter.MCReporting
                 text.AutoSize = true;
                 text.MaximumSize = new Size(420, 0);
                 text.Margin = new Padding(0, 0, 0, 16);
-                text.Text = paused
-                    ? $"Getting prices is paused at {StripPaused(progress.Text)}.{Environment.NewLine}{Environment.NewLine}Resume, or stop? What is fetched is kept, and the next Get Prices continues."
-                    : $"Getting prices: {progress.Text}.{Environment.NewLine}{Environment.NewLine}Pause after the album in progress, or stop? What is fetched is kept, and the next Get Prices continues.";
+                text.Text = Message(progress);
 
                 Setup(first, paused ? "&Resume" : "&Pause", () => ret = paused ? PriceJobChoice.Resume : PriceJobChoice.Pause, form);
                 Setup(stop, "&Stop", () => ret = PriceJobChoice.Stop, form);
@@ -122,6 +121,26 @@ namespace MediaCenter.MCReporting
                 choose();
                 form.Close();
             };
+        }
+
+
+        /// <summary>
+        /// Gets the dialog's text: the progress of the whole job, and with several sites a line for each.
+        /// </summary>
+        internal static string Message(PriceJobProgress progress)
+        {
+            var nl = Environment.NewLine;
+            var paused = progress.State == PriceJobState.Paused;
+            var several = progress.Sites.Count > 1;
+            var head = paused
+                ? $"Getting prices is paused at {StripPaused(progress.Text)}"
+                : $"Getting prices: {progress.Text}";
+            var sites = several ? ":" + nl + string.Join(nl, progress.Sites.Select(s => s.Text)) : ".";
+            var question = paused
+                ? "Resume, or stop?"
+                : several ? "Pause after the albums in progress, or stop?" : "Pause after the album in progress, or stop?";
+
+            return head + sites + nl + nl + question + " What is fetched is kept, and the next Get Prices continues.";
         }
 
 

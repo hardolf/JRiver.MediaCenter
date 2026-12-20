@@ -131,7 +131,7 @@ namespace MediaCenter.MCReporting
             var client = new DiscogsClient(settings.DiscogsToken, new RateLimiter(settings.DiscogsCallsPerMinute), handler);
             var rates = new EcbRates(handler);
             var fetcher = new DiscogsPriceFetcher(client, settings, (columns & OptionalColumns.Media) != 0);
-            var job = new PriceJob(fetcher, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
+            var job = new PriceJob(new IAlbumPricer[] { fetcher }, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
 
             return (job, new Disposables(client, rates));
         }

@@ -93,7 +93,13 @@ namespace MediaCenter.MCReporting.Tests
         private sealed class FakePricer : IAlbumPricer
         {
 
-            public string Site => "Discogs";
+            public FakePricer(string site = "Discogs")
+            {
+                Site = site;
+            }
+
+
+            public string Site { get; }
 
             public List<string> Order { get; } = new List<string>();
 
@@ -111,7 +117,16 @@ namespace MediaCenter.MCReporting.Tests
                 if (OnFetch != null)
                     await OnFetch(album, cancellationToken);
 
-                return Answer(album);
+                var result = Answer(album);
+
+                // The answers are made for Discogs
+                result.Match.Site = Site;
+                result.Match.Id = PriceMatch.CreateId(Site, album.PriceKey);
+
+                foreach (var quote in result.Quotes)
+                    quote.Site = Site;
+
+                return result;
             }
 
         }
@@ -506,6 +521,179 @@ namespace MediaCenter.MCReporting.Tests
             {
                 CultureInfo.CurrentCulture = culture;
             }
+        }
+
+
+        // Several sites
+
+        private PriceJob Job(IReadOnlyList<FakePricer> pricers, IReadOnlyList<AlbumRow> albums, ReportDatabase db = null, Action<PriceJobProgress> reported = null)
+        {
+            return new PriceJob(pricers, albums, db ?? Database(), null, null, p =>
+            {
+                lock (_reports)
+                    _reports.Add(p);
+
+                reported?.Invoke(p);
+            }, () => _now + _elapsed);
+        }
+
+
+        [TestMethod]
+        public async Task Run_RunsTheSitesAtTheSameTime_ASlowSiteDoesNotHoldBackTheOthers()
+        {
+            var db = Database();
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var fastDone = new TaskCompletionSource<PriceJobProgress>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var slow = new FakePricer("Slow") { OnFetch = (a, ct) => release.Task };
+            var fast = new FakePricer("Fast");
+            var job = Job(new[] { slow, fast }, Albums("A", "B", "C"), db, p =>
+            {
+                if (p.Sites.Single(s => s.Site == "Fast").State == PriceJobState.Finished)
+                    fastDone.TrySetResult(p);
+            });
+
+            var run = job.RunAsync();
+            var progress = await fastDone.Task;
+
+            CollectionAssert.AreEqual(new[] { "A" }, slow.Order, "Slow waits at its first album");
+            CollectionAssert.AreEqual(new[] { "A", "B", "C" }, fast.Order);
+            Assert.AreEqual(PriceJobState.Running, progress.State);
+            Assert.AreEqual(0.5, progress.Fraction, "Fast done of two sites is half the job");
+            Assert.StartsWith(PriceJobProgress.AllSites + " 3 / 6 (50 %)", progress.Text);
+            Assert.AreEqual("Fast 3 / 3 (100 %) - done", progress.Sites[1].Text);
+
+            release.TrySetResult(true);
+
+            var end = await run;
+
+            Assert.AreEqual(PriceJobState.Finished, end.State);
+            Assert.AreEqual("Slow: 3 of 3 albums priced, 0 not found, 0 without a price.\n"
+                + "Fast: 3 of 3 albums priced, 0 not found, 0 without a price.", Summary(end), "A line per site, in their order");
+            Assert.HasCount(3, db.LoadPriceMatches("Slow"));
+            Assert.HasCount(3, db.LoadPriceMatches("Fast"));
+            Assert.HasCount(6, db.LoadPriceQuotes());
+        }
+
+
+        [TestMethod]
+        public async Task Run_TheOtherSitesGoOn_WhenOneFails_AndTheJobEndsAsFailed()
+        {
+            var failing = new FakePricer("Failing") { OnFetch = (a, ct) => throw new InvalidOperationException("Failing answered HTTP 401.") };
+            var good = new FakePricer("Good");
+
+            var end = await Job(new[] { failing, good }, Albums("A", "B")).RunAsync();
+
+            Assert.AreEqual(PriceJobState.Failed, end.State);
+            Assert.AreEqual("Failing: Failing answered HTTP 401.\nGood: 2 of 2 albums priced, 0 not found, 0 without a price.", Summary(end));
+            CollectionAssert.AreEqual(new[] { "A", "B" }, good.Order);
+            Assert.AreEqual(PriceJobState.Failed, end.Sites[0].State);
+            Assert.AreEqual(PriceJobState.Finished, end.Sites[1].State);
+        }
+
+
+        [TestMethod]
+        public async Task Pause_WaitsUntilEverySiteWaits_AndResumeCarriesThemAllOn()
+        {
+            var paused = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var first = new FakePricer("First");
+            var second = new FakePricer("Second");
+            var pausedReports = 0;
+            PriceJob job = null;
+
+            first.OnFetch = (a, ct) =>
+            {
+                if (a.Album == "A")
+                    job.Pause();
+
+                return Task.CompletedTask;
+            };
+            job = Job(new[] { first, second }, Albums("A", "B"), null, p =>
+            {
+                if (p.State == PriceJobState.Paused)
+                {
+                    Interlocked.Increment(ref pausedReports);
+                    paused.TrySetResult(true);
+                }
+            });
+
+            var run = job.RunAsync();
+
+            await paused.Task;
+
+            Assert.HasCount(1, first.Order, "First did A, then waits");
+            Assert.IsEmpty(second.Order, "Second waits before its first album");
+            Assert.AreEqual(PriceJobState.Paused, job.Progress.State);
+            Assert.AreEqual(1, pausedReports, "Paused once, not once per site");
+
+            job.Resume();
+
+            var end = await run;
+
+            Assert.AreEqual(PriceJobState.Finished, end.State);
+            CollectionAssert.AreEqual(new[] { "A", "B" }, first.Order);
+            CollectionAssert.AreEqual(new[] { "A", "B" }, second.Order);
+        }
+
+
+        [TestMethod]
+        public async Task Stop_StopsEverySite()
+        {
+            var db = Database();
+            var first = new FakePricer("First");
+            var second = new FakePricer("Second") { OnFetch = (a, ct) => Task.Delay(Timeout.Infinite, ct) };
+            PriceJob job = null;
+
+            first.OnFetch = async (a, ct) =>
+            {
+                if (a.Album == "B")
+                {
+                    job.Stop();
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+            };
+            job = Job(new[] { first, second }, Albums("A", "B", "C"), db);
+
+            var end = await job.RunAsync();
+
+            Assert.AreEqual(PriceJobState.Stopped, end.State);
+            Assert.IsTrue(end.Sites.All(s => s.State == PriceJobState.Stopped));
+            Assert.EndsWith("\nStopped; the next Get Prices continues.", end.Message);
+            Assert.AreEqual(1, end.Done, "First did A; Second never got an answer");
+            Assert.HasCount(1, db.LoadPriceQuotes());
+        }
+
+
+        [TestMethod]
+        public void Dialog_ShowsALinePerSite_OnlyWhenThereAreSeveral()
+        {
+            var nl = Environment.NewLine;
+            var one = new PriceJobProgress
+            {
+                State = PriceJobState.Running, Site = "Discogs", Done = 1, Total = 4,
+                Sites = new[] { new SitePriceProgress { Site = "Discogs", State = PriceJobState.Running, Done = 1, Total = 4 } },
+            };
+            var two = new PriceJobProgress
+            {
+                State = PriceJobState.Paused, Site = PriceJobProgress.AllSites, Done = 5, Total = 8,
+                Sites = new[]
+                {
+                    new SitePriceProgress { Site = "Discogs", State = PriceJobState.Running, Done = 1, Total = 4 },
+                    new SitePriceProgress { Site = "Tradera", State = PriceJobState.Finished, Done = 4, Total = 4 },
+                },
+            };
+
+            Assert.AreEqual("Getting prices: Discogs 1 / 4 (25 %)." + nl + nl
+                + "Pause after the album in progress, or stop? What is fetched is kept, and the next Get Prices continues.", PriceJobDialog.Message(one));
+            Assert.AreEqual("Getting prices is paused at All 5 / 8 (62 %):" + nl + "Discogs 1 / 4 (25 %)" + nl + "Tradera 4 / 4 (100 %) - done" + nl + nl
+                + "Resume, or stop? What is fetched is kept, and the next Get Prices continues.", PriceJobDialog.Message(two));
+        }
+
+
+        [TestMethod]
+        public void Constructor_RefusesNoSites_AndASiteTwice()
+        {
+            Assert.ThrowsExactly<ArgumentException>(() => Job(Array.Empty<FakePricer>(), Albums("A")));
+            Assert.ThrowsExactly<ArgumentException>(() => Job(new[] { new FakePricer(), new FakePricer() }, Albums("A")));
         }
 
 
