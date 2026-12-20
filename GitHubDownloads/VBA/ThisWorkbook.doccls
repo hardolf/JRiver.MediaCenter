@@ -1,0 +1,16 @@
+' Authors: Bent, with Claude Opus 5.5 (Anthropic)
+'
+' The code of the ThisWorkbook module of GitHubDownloads.xlsm. A document module cannot be imported,
+' so paste this into ThisWorkbook in the VBA editor (Alt+F11).
+Option Explicit
+
+
+' The window goes back to where it was when the workbook was last closed.
+Private Sub Workbook_Open()
+    modWindowPosition.RestoreWindow
+End Sub
+
+
+Private Sub Workbook_BeforeClose(Cancel As Boolean)
+    modWindowPosition.RememberWindow
+End Sub
