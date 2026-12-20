@@ -32,8 +32,10 @@ Private Const CHECKBOX_INCLUDE_NOTES As String = "chkIncludeNotes"
 Private Const HEADER_ROW As Long = 5 ' Below the three heading rows and the collection value in row 4
 Private Const VALUE_ROW As Long = 4 ' The collection value, on Albums, Summary and Prices
 Private Const START_FIRST_ROW As Long = 5 ' Start has no value row: its buttons go right below the heading
-Private Const SUMMARY_FIRST_ROW As Long = 6 ' Below the Media/Albums heading in HEADER_ROW
-Private Const SUMMARY_COLUMNS As Long = 3 ' Media, Albums, Price Span [<home currency>]
+Private Const SUMMARY_SITE_ROW As Long = 6 ' Media, Albums and the sites, below Price Span [<home currency>] in HEADER_ROW
+Private Const SUMMARY_FIRST_ROW As Long = 7 ' Below the Media/Albums heading in SUMMARY_SITE_ROW
+Private Const SUMMARY_COLUMNS As Long = 5 ' Media, Albums, and the span on each site in SUMMARY_SITES
+Private Const SUMMARY_SITES As String = "Discogs,Tradera,eBay" ' Columns C on; a site not built yet stays empty
 Private Const PRICES_SITE_ROW As Long = 5 ' The site names, each over its pair of columns
 Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [<home currency>] ... Issues
 Private Const PRICES_FIXED_COLUMNS As Long = 4 ' Artist, Album, Year, Media
@@ -242,7 +244,9 @@ Public Sub PrintComplete()
     ' The columns and rows left out, each with its state before, so it is put back as the user left it
     If Not withPrices Then
         AddLeftOut leftOut, PriceSpanColumn(lo).Range.EntireColumn
-        AddLeftOut leftOut, summary.Columns(SUMMARY_COLUMNS)
+        For c = 3 To SUMMARY_COLUMNS
+            AddLeftOut leftOut, summary.Columns(c)
+        Next c
         AddLeftOut leftOut, lo.Parent.Rows(VALUE_ROW)
         AddLeftOut leftOut, summary.Rows(VALUE_ROW)
     End If
@@ -729,18 +733,37 @@ End Function
 ' Without the Media column only the total is shown, and FillChart hides the chart.
 Private Sub FillSummary(ByVal mediaUsed As Boolean)
     Dim ws As Worksheet, media As Object, data As Variant, i As Long, r As Long, key As Variant, oldTotal As Long
-    Dim spans As Object
+    Dim spans As Object, siteColumn As Object, c As Long, j As Long, heads As Variant, notes As Object
 
     Set ws = ThisWorkbook.Worksheets(SHEET_SUMMARY)
     Set media = CreateObject("Scripting.Dictionary")
-    Set spans = CreateObject("Scripting.Dictionary") ' Media -> price span; "" is the total
+    Set spans = CreateObject("Scripting.Dictionary") ' Media & "|" & site -> price span; media "" is the total
+    Set siteColumn = CreateObject("Scripting.Dictionary") ' Site -> its column of the data, from the first row
 
+    ' The first row names the sites; each column of the sheet takes the span of the site in its heading
     data = As2D(Application.Run("MCR_GetPriceSpansByMedia"))
     If IsArray(data) Then
-        For i = LBound(data, 1) To UBound(data, 1)
-            spans(CStr(data(i, LBound(data, 2)))) = CStr(data(i, LBound(data, 2) + 1))
+        For j = LBound(data, 2) + 1 To UBound(data, 2)
+            siteColumn(LCase$(CStr(data(LBound(data, 1), j)))) = j
+        Next j
+        For i = LBound(data, 1) + 1 To UBound(data, 1)
+            For j = LBound(data, 2) + 1 To UBound(data, 2)
+                spans(CStr(data(i, LBound(data, 2))) & "|" & LCase$(CStr(data(LBound(data, 1), j)))) = CStr(data(i, j))
+            Next j
         Next i
     End If
+
+    ' The note on each site heading, as on Prices; a site not shown there loses the note it had
+    Set notes = CreateObject("Scripting.Dictionary")
+    heads = As2D(Application.Run("MCR_GetPriceHeadings"))
+    If IsArray(heads) Then
+        For i = LBound(heads, 1) To UBound(heads, 1)
+            notes(LCase$(CStr(heads(i, LBound(heads, 2))))) = CStr(heads(i, LBound(heads, 2) + 2))
+        Next i
+    End If
+    For c = 3 To SUMMARY_COLUMNS
+        SetSiteNote ws.Cells(SUMMARY_SITE_ROW, c), CStr(notes(LCase$(CStr(ws.Cells(SUMMARY_SITE_ROW, c).Value))))
+    Next c
 
     With ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS)
         If mediaUsed And Not .DataBodyRange Is Nothing Then
@@ -756,7 +779,7 @@ Private Sub FillSummary(ByVal mediaUsed As Boolean)
     End With
 
     ' No "Media" heading above a column that holds only Total
-    ws.Cells(HEADER_ROW, 1).Value = IIf(mediaUsed, "Media", "")
+    ws.Cells(SUMMARY_SITE_ROW, 1).Value = IIf(mediaUsed, "Media", "")
 
     ' The Total row comes right below the media; its look moves with it before anything is written
     oldTotal = SummaryTotalRow()
@@ -766,24 +789,33 @@ Private Sub FillSummary(ByVal mediaUsed As Boolean)
     For Each key In SortedKeys(media)
         ws.Cells(r, 1).Value = key
         ws.Cells(r, 2).Formula = "=COUNTIF(" & TABLE_ALBUMS & "[Media],A" & r & ")"
-        ws.Cells(r, 3).NumberFormat = "@"
-        ws.Cells(r, 3).Value = spans(CStr(key))
+        FillSummarySpans ws, r, CStr(key), spans
         r = r + 1
     Next key
     ws.Cells(r, 1).Value = "Total"
     ws.Cells(r, 2).Formula = "=COUNTA(" & TABLE_ALBUMS & "[Artist])"
-    ws.Cells(r, 3).NumberFormat = "@"
-    ws.Cells(r, 3).Value = spans("")
+    FillSummarySpans ws, r, "", spans
     If oldTotal = 0 Then ws.Range(ws.Cells(r, 1), ws.Cells(r, SUMMARY_COLUMNS)).Font.Bold = True ' First fill: a default look
 
-    ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$C$" & r
+    ThisWorkbook.Names.Add Name:="data_Summary", RefersTo:="='" & SHEET_SUMMARY & "'!$A$" & SUMMARY_FIRST_ROW & ":$" & Split(ws.Cells(1, SUMMARY_COLUMNS).Address, "$")(1) & "$" & r
 
     ' The media only: Total keeps its own look
     m_Step = "banding the Summary sheet"
-    BandRows ws, "bandSummary", HEADER_ROW, r - 1, SUMMARY_COLUMNS, 1
+    BandRows ws, "bandSummary", SUMMARY_SITE_ROW, r - 1, SUMMARY_COLUMNS, 1
 
     m_Step = "drawing the chart"
     FillChart ws, SUMMARY_FIRST_ROW, r - 1
+End Sub
+
+
+' One row of Summary: the price span on each site, by the site in the heading of the column; "" for the total.
+Private Sub FillSummarySpans(ws As Worksheet, ByVal r As Long, ByVal media As String, spans As Object)
+    Dim c As Long
+
+    For c = 3 To SUMMARY_COLUMNS
+        ws.Cells(r, c).NumberFormat = "@"
+        ws.Cells(r, c).Value = spans(media & "|" & LCase$(CStr(ws.Cells(SUMMARY_SITE_ROW, c).Value)))
+    Next c
 End Sub
 
 
@@ -900,6 +932,7 @@ Private Sub FillPrices()
             ws.Range(ws.Cells(PRICES_SITE_ROW, c), ws.Cells(PRICES_HEADER_ROW, c + 1)).HorizontalAlignment = xlCenter
         End If
         ws.Cells(PRICES_SITE_ROW, c).Value = heads(h0 + s, LBound(heads, 2))
+        SetSiteNote ws.Cells(PRICES_SITE_ROW, c), CStr(heads(h0 + s, LBound(heads, 2) + 2))
         ws.Cells(PRICES_HEADER_ROW, c).Value = "[" & heads(h0 + s, LBound(heads, 2) + 1) & "]"
         ws.Cells(PRICES_HEADER_ROW, c + 1).Value = "[" & home & "]"
         SetHeadingNote ws.Cells(PRICES_HEADER_ROW, c + 1), homeNote
@@ -996,7 +1029,7 @@ Private Sub FillMasterData()
     ClearHeadingNotes ws
     SetHeadingNote ws.Cells(r + 1, 3), HomeCurrencyNote() ' The "per unit" heading WriteMasterTable puts in row r + 1
     r = WriteMasterTable(ws, r, "Currencies", Array("Code", "Name", IIf(Len(home) > 0, home & " per unit", "Per unit"), "Rate date", "Source"), "Currencies")
-    r = WriteMasterTable(ws, r, "Condition scale (the Tradera conditions are an estimate)", Array("Code", "Discogs", "Tradera", "Used"), "Conditions")
+    r = WriteMasterTable(ws, r, "Condition scale (Discogs; Tradera's prices are for any condition)", Array("Code", "Discogs", "Used"), "Conditions")
     r = WriteMasterTable(ws, r, "Notices", Empty, "Notice")
     ThisWorkbook.Names.Add Name:="data_" & NAME_MASTER, RefersTo:="='" & SHEET_MASTER & "'!$A$" & MASTER_FIRST_ROW & ":$I$" & (r - 1)
 End Sub
@@ -1288,22 +1321,46 @@ Private Sub EnsureLayout()
     ' Layout of 1.0.0: the Media/Albums heading right below the heading rows. Room is made for the collection value.
     If (ws.Cells(VALUE_ROW, 2).Value = "Albums") And (ws.Cells(HEADER_ROW, 2).Value <> "Albums") Then ws.Rows(VALUE_ROW).Insert
     EnsureValueRow ws, SHEET_SUMMARY
-    ' Albums marks a laid-out sheet: A5 is empty when the Media column is not used (FillSummary)
-    If ws.Cells(HEADER_ROW, 2).Value <> "Albums" Then
-        ws.Cells(HEADER_ROW, 1).Value = "Media"
-        ws.Cells(HEADER_ROW, 2).Value = "Albums"
-        ws.Range(ws.Cells(HEADER_ROW, 1), ws.Cells(HEADER_ROW, 2)).Font.Bold = True
+    ' Layout of 1.1.0 before the sites: Media, Albums and Price Span in one heading row. Media and Albums move down to
+    ' the new row of the sites, with their look; Price Span stays above the sites.
+    If ws.Cells(HEADER_ROW, 2).Value = "Albums" Then
+        ws.Rows(SUMMARY_SITE_ROW).Insert
+        ws.Range(ws.Cells(HEADER_ROW, 1), ws.Cells(HEADER_ROW, 2)).Cut Destination:=ws.Cells(SUMMARY_SITE_ROW, 1)
+        ' The look of Price Span for the sites, without its text and its note; PasteSpecial would need the sheet active
+        ws.Cells(HEADER_ROW, 3).Copy Destination:=ws.Range(ws.Cells(SUMMARY_SITE_ROW, 3), ws.Cells(SUMMARY_SITE_ROW, SUMMARY_COLUMNS))
+        ws.Range(ws.Cells(SUMMARY_SITE_ROW, 3), ws.Cells(SUMMARY_SITE_ROW, SUMMARY_COLUMNS)).ClearContents
+        ws.Range(ws.Cells(SUMMARY_SITE_ROW, 3), ws.Cells(SUMMARY_SITE_ROW, SUMMARY_COLUMNS)).ClearComments
+        For i = 4 To SUMMARY_COLUMNS
+            ws.Columns(i).ColumnWidth = ws.Columns(3).ColumnWidth
+            ws.Columns(i).HorizontalAlignment = ws.Columns(3).HorizontalAlignment
+        Next i
+    End If
+    ' Albums marks a laid-out sheet: A6 is empty when the Media column is not used (FillSummary)
+    If ws.Cells(SUMMARY_SITE_ROW, 2).Value <> "Albums" Then
+        ws.Cells(SUMMARY_SITE_ROW, 1).Value = "Media"
+        ws.Cells(SUMMARY_SITE_ROW, 2).Value = "Albums"
+        ws.Range(ws.Cells(SUMMARY_SITE_ROW, 1), ws.Cells(SUMMARY_SITE_ROW, SUMMARY_COLUMNS)).Font.Bold = True
         ws.Columns("A").ColumnWidth = 20
         ws.Columns("B").ColumnWidth = 10
+        ws.Range(ws.Columns(3), ws.Columns(SUMMARY_COLUMNS)).ColumnWidth = 16
+        ws.Range(ws.Columns(3), ws.Columns(SUMMARY_COLUMNS)).HorizontalAlignment = xlRight
     End If
     If Not IsPriceSpanHeading(ws.Cells(HEADER_ROW, 3).Value) Then
         ws.Cells(HEADER_ROW, 3).Value = PRICE_SPAN_HEADING
         ws.Cells(HEADER_ROW, 3).Font.Bold = True
-        ws.Columns("C").ColumnWidth = 16
-        ws.Columns("C").HorizontalAlignment = xlRight
     End If
+    ' Price Span over the sites; a site not there yet gets its column
+    If Not ws.Cells(HEADER_ROW, 3).MergeCells Then
+        With ws.Range(ws.Cells(HEADER_ROW, 3), ws.Cells(HEADER_ROW, SUMMARY_COLUMNS))
+            .Merge
+            .HorizontalAlignment = xlCenter
+        End With
+    End If
+    For i = 0 To UBound(Split(SUMMARY_SITES, ","))
+        If Len(ws.Cells(SUMMARY_SITE_ROW, 3 + i).Value) = 0 Then ws.Cells(SUMMARY_SITE_ROW, 3 + i).Value = Split(SUMMARY_SITES, ",")(i)
+    Next i
     EnsureHelpButton ws, Nothing
-    SetPageSetup ws, "$1:$" & HEADER_ROW
+    SetPageSetup ws, "$1:$" & SUMMARY_SITE_ROW
 
     ' Prices, before Summary: Summary shows the prices in brief. Moved only when new, so the user's order stays.
     Set ws = GetOrAddSheet(SHEET_PRICES)
@@ -1673,6 +1730,25 @@ Private Sub SetHeadingNote(cell As Range, ByVal note As String)
 End Sub
 
 
+'' Puts the add-in's note on a site's heading on Prices, such as "Discogs: 812 of 908 albums priced. ...", in place
+' of its last one. The note starts with the site and a colon, which tells it from a note of the user's own, left alone.
+Private Sub SetSiteNote(cell As Range, ByVal note As String)
+    Dim mine As String
+
+    mine = CStr(cell.Value) & ":"
+    If Not cell.Comment Is Nothing Then
+        If Left$(cell.Comment.text, Len(mine)) <> mine Then Exit Sub
+        cell.Comment.Delete
+    End If
+    If Len(note) = 0 Then Exit Sub
+    cell.AddComment note
+    With cell.Comment.Shape
+        .Width = 300
+        .Height = 14 * (-Int(-Len(note) / 50)) + 10
+    End With
+End Sub
+
+
 ' Takes away the notes SetHeadingNote put on a sheet, as on Master Data, whose rows move with its tables.
 Private Sub ClearHeadingNotes(ws As Worksheet)
     Dim i As Long
@@ -1801,7 +1877,8 @@ End Function
 
 
 ' True if EnsureLayout has brought the workbook up to this version: the table below the collection
-' value, with its price span, and the Prices and Master Data sheets, Prices with Notes left of Issues.
+' value, with its price span, and the Prices and Master Data sheets, Prices with Notes left of Issues,
+' and Summary with a row of the sites below Price Span.
 Private Function LayoutIsCurrent() As Boolean
     Dim lo As ListObject, ws As Worksheet, prices As Worksheet
 
@@ -1815,6 +1892,7 @@ Private Function LayoutIsCurrent() As Boolean
     If (prices Is Nothing) Or (ws Is Nothing) Then Exit Function
     ' Before the first fill the headings are not written yet; after it, Notes must be there
     If (HeadingColumn(prices, PRICES_HEADER_ROW, "Issues") > 0) And (HeadingColumn(prices, PRICES_HEADER_ROW, "Notes") = 0) Then Exit Function
+    If ThisWorkbook.Worksheets(SHEET_SUMMARY).Cells(HEADER_ROW, 2).Value = "Albums" Then Exit Function
     LayoutIsCurrent = True
 End Function
 

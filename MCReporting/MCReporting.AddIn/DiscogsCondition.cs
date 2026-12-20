@@ -18,38 +18,37 @@ namespace MediaCenter.MCReporting
     {
 
         /// <summary>Mint.</summary>
-        public static readonly DiscogsCondition Mint = new DiscogsCondition("M", "Mint (M)", "Nyskick");
+        public static readonly DiscogsCondition Mint = new DiscogsCondition("M", "Mint (M)");
 
         /// <summary>Near Mint.</summary>
-        public static readonly DiscogsCondition NearMint = new DiscogsCondition("NM", "Near Mint (NM or M-)", "Nyskick");
+        public static readonly DiscogsCondition NearMint = new DiscogsCondition("NM", "Near Mint (NM or M-)");
 
         /// <summary>Very Good Plus, the default.</summary>
-        public static readonly DiscogsCondition VeryGoodPlus = new DiscogsCondition("VG+", "Very Good Plus (VG+)", "Mycket gott skick");
+        public static readonly DiscogsCondition VeryGoodPlus = new DiscogsCondition("VG+", "Very Good Plus (VG+)");
 
         /// <summary>Very Good.</summary>
-        public static readonly DiscogsCondition VeryGood = new DiscogsCondition("VG", "Very Good (VG)", "Gott skick");
+        public static readonly DiscogsCondition VeryGood = new DiscogsCondition("VG", "Very Good (VG)");
 
         /// <summary>Good Plus.</summary>
-        public static readonly DiscogsCondition GoodPlus = new DiscogsCondition("G+", "Good Plus (G+)", null);
+        public static readonly DiscogsCondition GoodPlus = new DiscogsCondition("G+", "Good Plus (G+)");
 
         /// <summary>Good.</summary>
-        public static readonly DiscogsCondition Good = new DiscogsCondition("G", "Good (G)", "Godkänt skick");
+        public static readonly DiscogsCondition Good = new DiscogsCondition("G", "Good (G)");
 
         /// <summary>Fair.</summary>
-        public static readonly DiscogsCondition Fair = new DiscogsCondition("F", "Fair (F)", null);
+        public static readonly DiscogsCondition Fair = new DiscogsCondition("F", "Fair (F)");
 
         /// <summary>Poor.</summary>
-        public static readonly DiscogsCondition Poor = new DiscogsCondition("P", "Poor (P)", null);
+        public static readonly DiscogsCondition Poor = new DiscogsCondition("P", "Poor (P)");
 
         /// <summary>All grades, best first.</summary>
         public static readonly IReadOnlyList<DiscogsCondition> All = new[] { Mint, NearMint, VeryGoodPlus, VeryGood, GoodPlus, Good, Fair, Poor };
 
 
-        private DiscogsCondition(string code, string name, string tradera)
+        private DiscogsCondition(string code, string name)
         {
             Code = code;
             Name = name;
-            Tradera = tradera;
         }
 
 
@@ -58,10 +57,6 @@ namespace MediaCenter.MCReporting
 
         /// <summary>Gets Discogs' full name: <c>Very Good Plus (VG+)</c>.</summary>
         public string Name { get; }
-
-        /// <summary>Gets the nearest Tradera condition, an estimate; <c>null</c> where there is no close match.</summary>
-        public string Tradera { get; }
-
 
         /// <summary>
         /// Parses a code (<c>VG+</c>) or a full name (<c>Very Good Plus (VG+)</c>), ignoring case and surrounding spaces.

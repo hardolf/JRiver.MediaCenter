@@ -33,6 +33,45 @@ namespace MediaCenter.MCReporting
 
 
     /// <summary>
+    /// A site will take no more calls for a while, such as Tradera when the day's calls are used. The site stops, without
+    /// failing; the next run continues.
+    /// </summary>
+    [Serializable]
+    internal sealed class SiteLimitException : Exception
+    {
+
+        /// <summary>Initializes a new instance of the <see cref="SiteLimitException"/> class.</summary>
+        public SiteLimitException()
+        {
+        }
+
+
+        /// <summary>Initializes a new instance of the <see cref="SiteLimitException"/> class.</summary>
+        /// <param name="message">What the user is told, such as <c>Tradera's limit of calls a day is reached; the next Get Prices continues.</c></param>
+        public SiteLimitException(string message)
+            : base(message)
+        {
+        }
+
+
+        /// <summary>Initializes a new instance of the <see cref="SiteLimitException"/> class.</summary>
+        /// <param name="message">What the user is told.</param>
+        /// <param name="innerException">The cause.</param>
+        public SiteLimitException(string message, Exception innerException)
+            : base(message, innerException)
+        {
+        }
+
+
+        private SiteLimitException(System.Runtime.Serialization.SerializationInfo info, System.Runtime.Serialization.StreamingContext context)
+            : base(info, context)
+        {
+        }
+
+    }
+
+
+    /// <summary>
     /// The state of a <see cref="PriceJob"/>, or of one site in it.
     /// </summary>
     internal enum PriceJobState
@@ -424,6 +463,12 @@ namespace MediaCenter.MCReporting
             {
                 state = PriceJobState.Stopped;
             }
+            catch (SiteLimitException ex)
+            {
+                // The others go on, and the job does not fail
+                state = PriceJobState.Stopped;
+                run.Limit = ex.Message;
+            }
             catch (Exception ex)
             {
                 state = PriceJobState.Failed;
@@ -440,7 +485,7 @@ namespace MediaCenter.MCReporting
             }
 
             // With several sites the others go on, so the site's end is news; a stop ends them all, and the job reports that
-            if (paused || ((_runs.Count > 1) && (state != PriceJobState.Stopped)))
+            if (paused || ((_runs.Count > 1) && ((state != PriceJobState.Stopped) || (run.Limit != null))))
                 ReportProgress();
         }
 
@@ -561,12 +606,15 @@ namespace MediaCenter.MCReporting
                 site, counts.Priced, _albums.Count, counts.NotFound, counts.Unpriced);
 
             if (counts.NotPriced > 0)
-                ret += string.Format(CultureInfo.CurrentCulture, ", {0:N0} not priced (media without a {1} format)", counts.NotPriced, site);
+                ret += string.Format(CultureInfo.CurrentCulture, ", {0:N0} not priced (media without a {1} {2})", counts.NotPriced, site,
+                    (site == TraderaPriceFetcher.Site) ? "category" : "format");
 
             if (counts.Excluded > 0)
                 ret += string.Format(CultureInfo.CurrentCulture, ", {0:N0} excluded", counts.Excluded);
 
-            return ret + ".";
+            ret += ".";
+
+            return (run.Limit is null) ? ret : ret + " " + run.Limit;
         }
 
 
@@ -593,6 +641,9 @@ namespace MediaCenter.MCReporting
 
             /// <summary>Gets or sets the error the site failed with; <c>null</c> if it did not.</summary>
             public string Error { get; set; }
+
+            /// <summary>Gets or sets why the site stopped on a limit of its own, see <see cref="SiteLimitException"/>; <c>null</c> if it did not.</summary>
+            public string Limit { get; set; }
 
         }
 

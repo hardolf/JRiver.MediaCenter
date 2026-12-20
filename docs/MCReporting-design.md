@@ -231,7 +231,7 @@ Researched 2026-12-13, in this order:
 | # | Source | Area | Cost | Verdict |
 |---|---|---|---|---|
 | 1 | Discogs | NL, global, many EU sellers | free, personal token | **first**: official API with price suggestions per condition |
-| 2 | Tradera | SE (eBay-owned) | free Developer Program | second: official API, REST v4 in beta, mostly auctions, SEK |
+| 2 | Tradera | SE (eBay-owned) | free Developer Program | second: official REST API v4 (SOAP v3 retired 28-02-2027), sold items, SEK |
 | 3 | eBay Browse API | ebay.de / .co.uk | free developer account | maybe third: asking prices only; sold items (Marketplace Insights) are practically closed |
 | - | Popsike, CDandLP, Recordsale, DBA/Blocket/Finn | | | rejected: no usable API (CDandLP's covers seller orders only), or scraping against terms |
 
@@ -392,15 +392,20 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   other data. That the amounts are Discogs' price suggestions, not a valuation, is said on
   `Master Data` and in the README only.
   - `Summary` gets a `Price Span [DKK]` column per media, summed the same way.
+    Since 2026-12-20 (round 2, point 2) one column per site: `Price Span [DKK]` merged over
+    `Discogs`, `Tradera`, `eBay` in a second heading row, each summed for its own site only, as the
+    sites price different albums; a site not built yet keeps an empty column. One Total row, no
+    combined span: the value line in row 4 already has it. The site headings get the same notes as
+    on `Prices`. A 1.1.0 sheet with one heading row is moved down a row once, keeping its look.
 - **Sheet `Master Data`**, last. Filled by code, locked, never printed. It shows the settings
   from the INI file but does not edit them:
   - **Currencies:** code, name, home currency per unit (`DKK per unit`), rate date, source - only
     currencies a source uses.
   - **Price sources:** site, URL, currency, condition, calls per minute, releases per album,
     albums priced, no match, last fetch.
-  - **Condition scale:** Discogs' grades beside Tradera's (`Nyskick`, `Mycket gott skick`,
-    `Gott skick`, `Godkänt skick`; Tradera's exact values are per category and fetched from its
-    API), with VG+ / `Mycket gott skick` marked as used. The mapping is an estimate.
+  - **Condition scale:** Discogs' grades, with the one used marked. Tradera's column, an estimated
+    mapping to its own grades, was dropped in 1.1.0 (2026-12-20): its sold items carry only `New`
+    or `Used`, and its prices are for any condition.
   - Its counts come from the database, so the sheet is emptied before every save like the others.
 
 ### Settings
@@ -465,7 +470,38 @@ planned for 1.2.0, and more:
   so the message keeps its red icon. With one site, the button, the dialog and the closing message are as before; with
   several, the progress is named `All`, and the dialog and the closing message have a line per site. VBA is unchanged.
   The shorter collection value line (round 1, point 8 of 2026-12-19) waits for Tradera, the first time it can be seen.
-- **Tradera (point 1c)** as the second site.
+- **Tradera (point 1c)** as the second site. Built 2026-12-20 (session "MCReporting Project Phase 2
+  Finishing 1 Concurrent Price Sources", round 2, point 1), from Tradera's documentation
+  (`api.tradera.com/llms.txt`, the v4 OpenAPI spec):
+  - **`GET /v4/pricing/sold-items`**, not `pricing/suggestion` (round 2, 1b1-1b2). Suggestion wants a
+    leaf category, and Musik > Vinyl (2108), CD (2101) and Kassettband (2102) are split by genre,
+    which an album does not tell; sold-items takes a category with its subcategories. One call per
+    album, `query` = the words of artist and title (no leading `The`, no parts in brackets, title
+    alone for a compilation), sales of the last 120 days. 1,000 calls a day and 30 a minute per
+    application; `[Tradera] CallsPerMinute` defaults to 25.
+  - **Second search (round 2, 1f4a-1f4b):** Tradera wants every word in the title, and the first live
+    run priced 80 % of the albums with a 2-word search but only 41 % with 6 or more. An album not found
+    with more than 3 words is searched once more: the artist and the first 2 title words that are
+    neither small words (the, of, och, og, ...) nor numbers, noted `matched on fewer words`, as it may
+    be another album. Up to some 40 % more calls, so a full run can pass the 1,000 a day.
+    In the next live run (149 albums) it found 13 of 85, with 1-27 sales, and 75 and 431 for
+    finds that were most likely the artist at large; so a second search finding more than 50 sales
+    is taken as no match (round 2, 1g2b).
+  - **Prices:** used copies only, new ones only when nothing else sold (noted `new items only`);
+    stored as three quotes, low / median / high, the quartiles from four sales on, else the lowest
+    and highest. Each run searches every album again, so a sale Tradera drops drops out here too.
+  - **Licence (2.4, price data):** stored and shown from the API only, said to be from Tradera
+    (heading note, ScreenTip, `Master Data` notice); the single sales are not shown, so they need no
+    links of their own. The price cell links to a search on tradera.com.
+  - **Settings:** `[Tradera] AppId`, `AppKey` (both or neither), `CallsPerMinute`, `Categories`
+    (`Media:ID`, `Media:-` drops a default; without a Media column all of Musik, 21). The Return
+    URLs of the application are left empty: MCReporting never signs in as the user.
+  - **Daily limit:** HTTP 429 is retried after a minute; if it persists, Tradera stops alone
+    (`SiteLimitException`), the job is not `Failed`, and the next Get Prices continues.
+  - **Value line and heading notes (round 2, point 1d; round 1, point 8 of 2026-12-19):** with several
+    sites the collection value line drops the site and condition; each site's heading on `Prices`
+    gets a note of its own, starting `<Site>:`, with the albums it priced and what its prices are.
+    The `EUR *` notes and the reason at the end of the value line stay as they were.
 - **eBay Browse API (point 1b)** as the third site, active listings only: asking prices, marked
   as such and not mixed with Discogs' sale-based suggestions. Marketplace Insights (sold items) is
   closed to all but approved partners, and `findCompletedItems` was retired in February 2025.

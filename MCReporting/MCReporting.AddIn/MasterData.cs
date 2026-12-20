@@ -19,12 +19,16 @@ namespace MediaCenter.MCReporting
         public const string DiscogsNotice = "This application uses Discogs' API but is not affiliated with, sponsored or endorsed by Discogs. 'Discogs' is a trademark of Zink Media, LLC.";
 
         /// <summary>That the amounts are no valuation.</summary>
-        public const string ValueNotice = "The prices and the collection value are the sites' price suggestions for the condition below, not a valuation.";
+        public const string ValueNotice = "The prices and the collection value are Discogs' price suggestions for the condition below and what copies sold for on Tradera, not a valuation.";
+
+        /// <summary>The notice Tradera's API licence asks for when its prices are shown.</summary>
+        public const string TraderaNotice = "The Tradera prices come from Tradera's API: what items sold for on tradera.com in the last 120 days.";
 
         /// <summary>The site addresses, by site.</summary>
         public static readonly IReadOnlyDictionary<string, string> SiteUrls = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [DiscogsPriceFetcher.Site] = "https://www.discogs.com",
+            [TraderaPriceFetcher.Site] = TraderaPriceFetcher.SiteUrl,
         };
 
 
@@ -57,6 +61,10 @@ namespace MediaCenter.MCReporting
             ret.Add(Row("[Discogs] SkipKinds", (settings.DiscogsSkipKinds.Count == 0) ? "-" : string.Join(", ", settings.DiscogsSkipKinds)));
             ret.Add(Row("[Discogs] MaxReleases", settings.DiscogsMaxReleases));
             ret.Add(Row("[Discogs] Masters", PinnedText(settings.DiscogsMasters.Values.ToList())));
+            ret.Add(Row("[Tradera] CallsPerMinute", settings.TraderaCallsPerMinute));
+            ret.Add(Row("[Tradera] Categories", string.Join(", ", settings.TraderaCategories
+                .OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(c => c.Key + ":" + c.Value.ToString(CultureInfo.InvariantCulture)))));
             ret.Add(Row("[Prices] Condition", settings.PriceCondition.Code));
             ret.Add(Row("[Prices] HomeCurrency", HomeCurrencyText(settings, home)));
             ret.Add(Row("[Prices] PriceMaxAgeHours", settings.PriceMaxAgeHours.HasValue ? (object)settings.PriceMaxAgeHours.Value : "prices kept"));
@@ -112,12 +120,17 @@ namespace MediaCenter.MCReporting
 
         /// <summary>
         /// Gets the price sources: site, address, currency, condition, calls per minute, releases per album, albums
-        /// priced, albums not found, and the last fetch.
+        /// priced, albums not found, and the last fetch, or <c>not set up</c>.
         /// </summary>
-        public static List<object[]> Sources(IReadOnlyCollection<AlbumPrices> albums, ReportSettings settings)
+        /// <param name="albums">The albums.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="sites">The sites shown; <c>null</c> for those with prices, see <see cref="PriceReport.Shown"/>.</param>
+        public static List<object[]> Sources(IReadOnlyCollection<AlbumPrices> albums, ReportSettings settings, IReadOnlyList<string> sites = null)
         {
-            return PriceReport.Sites.Select(site =>
+            return (sites ?? PriceReport.Shown(albums)).Select(site =>
             {
+                var isTradera = site == TraderaPriceFetcher.Site;
+                var isSetUp = isTradera ? settings.HasTradera : !string.IsNullOrWhiteSpace(settings.DiscogsToken);
                 var prices = albums.SelectMany(a => a.Sites).Where(s => s.Site == site).ToList();
                 var quotes = prices.SelectMany(s => s.Quotes).ToList();
                 var currencies = string.Join(", ", quotes.Select(q => q.Currency).Distinct(StringComparer.OrdinalIgnoreCase));
@@ -126,13 +139,13 @@ namespace MediaCenter.MCReporting
                 return Row(
                     site,
                     SiteUrls.TryGetValue(site, out var url) ? url : string.Empty,
-                    currencies,
-                    settings.PriceCondition.Name,
-                    settings.DiscogsCallsPerMinute,
-                    settings.DiscogsMaxReleases,
+                    (currencies.Length > 0) ? currencies : PriceReport.DefaultCurrency(site),
+                    isTradera ? $"any; sold in the last {TraderaPriceFetcher.Days} days" : settings.PriceCondition.Name,
+                    isTradera ? settings.TraderaCallsPerMinute : settings.DiscogsCallsPerMinute,
+                    isTradera ? (object)"-" : settings.DiscogsMaxReleases,
                     prices.Count(s => s.Source.Quotes.Count > 0),
                     prices.Count(s => s.Source.Issue.StartsWith("no match", StringComparison.Ordinal)),
-                    last.HasValue ? ToLocal(last.Value).ToString("g", CultureInfo.CurrentCulture) : "never");
+                    !isSetUp ? "not set up" : last.HasValue ? ToLocal(last.Value).ToString("g", CultureInfo.CurrentCulture) : "never");
             }).ToList();
         }
 
@@ -182,12 +195,12 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Gets the condition scale: code, Discogs' name, the nearest Tradera condition, and a mark at the one used.
+        /// Gets Discogs' condition scale: code, name, and a mark at the one used. Tradera's prices are for any condition.
         /// </summary>
         public static List<object[]> Conditions(ReportSettings settings)
         {
             return DiscogsCondition.All
-                .Select(c => Row(c.Code, c.Name, c.Tradera ?? string.Empty, ReferenceEquals(c, settings.PriceCondition) ? ReportService.BorrowedMark : string.Empty))
+                .Select(c => Row(c.Code, c.Name, ReferenceEquals(c, settings.PriceCondition) ? ReportService.BorrowedMark : string.Empty))
                 .ToList();
         }
 
@@ -200,6 +213,7 @@ namespace MediaCenter.MCReporting
             return new List<object[]>
             {
                 Row(DiscogsNotice),
+                Row(TraderaNotice),
                 Row(ValueNotice),
                 Row($"Exchange rates: {EcbRates.Source}, {EcbRates.Url}"),
             };

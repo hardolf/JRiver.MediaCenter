@@ -47,6 +47,10 @@ namespace MediaCenter.MCReporting
         /// <c>no release from 1965-1982, used others</c>; empty if none. Never an issue.</summary>
         public string Note { get; set; } = string.Empty;
 
+        /// <summary>Gets or sets how many sales the prices are worked out from, on a site that prices by sales such as
+        /// Tradera; <c>null</c> on the others.</summary>
+        public int? SoldCount { get; set; }
+
         /// <summary>Gets or sets the short description of each priced release, such as <c>US 1973</c>.</summary>
         public IReadOnlyDictionary<int, string> ReleaseLabels { get; set; } = new Dictionary<int, string>();
 
@@ -86,7 +90,22 @@ namespace MediaCenter.MCReporting
     {
 
         /// <summary>The sites, in the order of their columns.</summary>
-        public static readonly IReadOnlyList<string> Sites = new[] { DiscogsPriceFetcher.Site };
+        public static readonly IReadOnlyList<string> Sites = new[] { DiscogsPriceFetcher.Site, TraderaPriceFetcher.Site };
+
+
+        /// <summary>
+        /// Gets the sites shown on the sheets: the first always, as the sheets are laid out for it, and every other one
+        /// that is set up or has prices.
+        /// </summary>
+        /// <param name="albums">The albums.</param>
+        /// <param name="isSetUp">Tells whether a site is set up; <c>null</c> for none.</param>
+        /// <returns>The sites, in <see cref="Sites"/> order.</returns>
+        public static IReadOnlyList<string> Shown(IEnumerable<AlbumPrices> albums, Func<string, bool> isSetUp = null)
+        {
+            var withMatches = new HashSet<string>(albums.SelectMany(a => a.Sites).Select(s => s.Site), StringComparer.Ordinal);
+
+            return Sites.Where((site, i) => (i == 0) || withMatches.Contains(site) || (isSetUp?.Invoke(site) == true)).ToList();
+        }
 
 
         /// <summary>
@@ -145,6 +164,7 @@ namespace MediaCenter.MCReporting
                     Issue = isNotPriced ? string.Empty : issue,
                     NotPriced = isNotPriced ? issue.Substring(PriceMatch.NotPricedPrefix.Length) : string.Empty,
                     Note = match.Note ?? string.Empty,
+                    SoldCount = match.SoldCount,
                     ReleaseLabels = match.ReleaseIds
                         .Select((id, i) => (Id: id, Label: (match.ReleaseLabels != null) && (i < match.ReleaseLabels.Count) ? match.ReleaseLabels[i] : string.Empty))
                         .GroupBy(r => r.Id)
@@ -165,8 +185,8 @@ namespace MediaCenter.MCReporting
         /// <summary>The most characters of an Excel hyperlink's ScreenTip.</summary>
         public const int MaxScreenTip = 255;
 
-        /// <summary>The currency of a site's column heading when no price tells it.</summary>
-        public const string DefaultCurrency = "EUR";
+        /// <summary>Gets the currency of a site's column heading when no price tells it: SEK on Tradera, else EUR.</summary>
+        public static string DefaultCurrency(string site) => (site == TraderaPriceFetcher.Site) ? "SEK" : "EUR";
 
         /// <summary>The columns of the <c>Prices</c> table per site: the span in the site's currency and in the home
         /// currency, then the address and the ScreenTip of their hyperlinks, which are not shown as columns.</summary>
@@ -183,17 +203,22 @@ namespace MediaCenter.MCReporting
         /// <param name="albums">The albums.</param>
         /// <param name="culture">The culture of the numbers and dates; <c>null</c> for the current culture.</param>
         /// <returns>One row per album.</returns>
-        public static IReadOnlyList<object[]> Table(IEnumerable<AlbumPrices> albums, CultureInfo culture = null)
+        /// <param name="sites">The sites shown; <c>null</c> for <see cref="Shown"/>.</param>
+        public static IReadOnlyList<object[]> Table(IEnumerable<AlbumPrices> albums, CultureInfo culture = null, IReadOnlyList<string> sites = null)
         {
             culture = culture ?? CultureInfo.CurrentCulture;
 
-            return albums.Select(a =>
+            var list = albums.ToList();
+
+            sites = sites ?? Shown(list);
+
+            return list.Select(a =>
             {
                 var row = new List<object> { a.Album.Artist, a.Album.Album, a.Album.Year, a.Album.Media };
                 var notes = new List<string>();
                 var issues = new List<string>();
 
-                foreach (var site in Sites)
+                foreach (var site in sites)
                 {
                     var prices = a.Sites.FirstOrDefault(s => s.Site == site);
 
@@ -227,18 +252,52 @@ namespace MediaCenter.MCReporting
         /// Gets the headings of the site columns of the <c>Prices</c> table: each site and its currency.
         /// </summary>
         /// <param name="albums">The albums.</param>
-        /// <returns>One row per site in <see cref="Sites"/> order: the site and its currency code, such as <c>EUR</c>.</returns>
-        public static IReadOnlyList<object[]> Headings(IEnumerable<AlbumPrices> albums)
+        /// <param name="sites">The sites shown; <c>null</c> for <see cref="Shown"/>.</param>
+        /// <param name="notes">The note of each site's heading, see <see cref="SiteNote"/>; <c>null</c> for none.</param>
+        /// <returns>One row per site shown: the site, its currency code, such as <c>EUR</c>, and the note of its heading.</returns>
+        public static IReadOnlyList<object[]> Headings(IEnumerable<AlbumPrices> albums, IReadOnlyList<string> sites = null, Func<string, string> notes = null)
         {
-            var quotes = albums.SelectMany(a => a.Sites).SelectMany(s => s.Quotes.Select(q => (s.Site, q.Currency))).ToList();
+            var list = albums.ToList();
+            var quotes = list.SelectMany(a => a.Sites).SelectMany(s => s.Quotes.Select(q => (s.Site, q.Currency))).ToList();
 
-            return Sites
+            return (sites ?? Shown(list))
                 .Select(site => new object[]
                 {
                     site,
-                    quotes.Where(q => q.Site == site).Select(q => q.Currency).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? DefaultCurrency,
+                    quotes.Where(q => q.Site == site).Select(q => q.Currency).FirstOrDefault(c => !string.IsNullOrEmpty(c)) ?? DefaultCurrency(site),
+                    notes?.Invoke(site) ?? string.Empty,
                 })
                 .ToList();
+        }
+
+
+        /// <summary>
+        /// Gets the note of a site's heading on <c>Prices</c>: how many albums it priced, and what its prices are.
+        /// It starts with the site and a colon, which tells the workbook that the note is MCReporting's own.
+        /// </summary>
+        /// <param name="site">The site.</param>
+        /// <param name="albums">The albums.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="culture">The culture of the numbers; <c>null</c> for the current culture.</param>
+        /// <returns>The note, such as <c>Discogs: 812 of 908 albums priced. Price suggestions for VG+, ...</c>.</returns>
+        public static string SiteNote(string site, IReadOnlyCollection<AlbumPrices> albums, ReportSettings settings, CultureInfo culture = null)
+        {
+            culture = culture ?? CultureInfo.CurrentCulture;
+
+            var isTradera = site == TraderaPriceFetcher.Site;
+            var isSetUp = isTradera ? settings.HasTradera : !string.IsNullOrWhiteSpace(settings.DiscogsToken);
+            var priced = albums.Count(a => a.Sites.Any(s => (s.Site == site) && (s.Source.Home.Count > 0)));
+            var what = isTradera
+                ? $"What used copies sold for in the last {TraderaPriceFetcher.Days} days: the low and high quartile and the median, in SEK. Prices from Tradera."
+                : string.Format(culture, "Price suggestions for {0}, of up to {1} releases per album.", settings.PriceCondition.Code, settings.DiscogsMaxReleases);
+            var ret = string.Format(culture, "{0}: {1:N0} of {2:N0} albums priced. {3}", site, priced, albums.Count, what);
+
+            if (!isSetUp)
+                ret += isTradera
+                    ? " Not set up: fill in [Tradera] AppId and AppKey in MCReporting.ini."
+                    : " Not set up: fill in [Discogs] Token in MCReporting.ini.";
+
+            return ret;
         }
 
 
@@ -259,6 +318,22 @@ namespace MediaCenter.MCReporting
             var fetched = prices.Quotes.Min(q => q.FetchedUtc);
             var local = (fetched.Kind == DateTimeKind.Local) ? fetched : DateTime.SpecifyKind(fetched, DateTimeKind.Utc).ToLocalTime();
             var lines = new List<string> { "Fetched " + local.ToString("g", culture) };
+
+            if (prices.Site == TraderaPriceFetcher.Site)
+            {
+                lines.Add(string.Format(culture, "{0:N0} sold in the last {1} days", prices.SoldCount ?? 0, TraderaPriceFetcher.Days));
+
+                foreach (var q in prices.Quotes.OrderBy(q => q.ReleaseId))
+                {
+                    var label = prices.ReleaseLabels.TryGetValue(q.ReleaseId, out var l) && (l.Length > 0) ? l : "Price";
+
+                    lines.Add(string.Format(culture, "{0}: {1:N0} {2}", label, q.Value, q.Currency));
+                }
+
+                lines.Add("Prices from Tradera");
+
+                return string.Join("\n", lines);
+            }
 
             foreach (var q in prices.Quotes)
             {
@@ -325,29 +400,56 @@ namespace MediaCenter.MCReporting
                 ? "; exchange rates of " + date.ToString("d", culture)
                 : string.Empty;
 
-            var line = string.Format(culture, "Collection value: {0} {1} ({2:N0} of {3:N0} albums priced on {4}, {5}{6})",
-                PriceSpan.Format(new[] { low, high }, culture), home.Heading, priced, total, string.Join(", ", sites), condition?.Code, dateText);
+            // With several sites, what each priced is in the note of its heading on Prices
+            var on = (sites.Count > 1) ? string.Empty
+                : (sites[0] == DiscogsPriceFetcher.Site) ? $" on {sites[0]}, {condition?.Code}"
+                : " on " + sites[0];
+            var line = string.Format(culture, "Collection value: {0} {1} ({2:N0} of {3:N0} albums priced{4}{5})",
+                PriceSpan.Format(new[] { low, high }, culture), home.Heading, priced, total, on, dateText);
 
             return (home.Note.Length > 0) ? line + HomeCurrency.Mark + " " + home.Note : line;
         }
 
 
         /// <summary>
-        /// Gets the value of each media, summed like <see cref="ValueLine"/>.
+        /// Gets the value of each media on each site, summed like <see cref="ValueLine"/> but for one site at a time, as
+        /// the sites price different albums.
         /// </summary>
         /// <param name="albums">The albums.</param>
+        /// <param name="sites">The sites, in the order of the spans.</param>
         /// <param name="culture">The culture of the numbers; <c>null</c> for the current culture.</param>
-        /// <returns>Each media and its span, such as <c>LP</c> and <c>31.000 - 92.400</c>; an empty span if none is priced.</returns>
-        public static IReadOnlyList<(string Media, string Span)> SpansByMedia(IEnumerable<AlbumPrices> albums, CultureInfo culture = null)
+        /// <returns>Each media and its span on each site, such as <c>LP</c> and <c>31.000 - 92.400</c>; an empty span where
+        /// the site priced none.</returns>
+        public static IReadOnlyList<(string Media, IReadOnlyList<string> Spans)> SpansByMedia(IEnumerable<AlbumPrices> albums,
+            IReadOnlyList<string> sites, CultureInfo culture = null)
         {
             return albums
                 .GroupBy(a => a.Album.Media ?? string.Empty, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(g =>
-                {
-                    var (low, high, priced, _) = Sum(g.ToList());
+                .Select(g => (g.Key, SiteSpans(g.ToList(), sites, culture)))
+                .ToList();
+        }
 
-                    return (g.Key, (priced == 0) ? string.Empty : PriceSpan.Format(new[] { low, high }, culture));
+
+        /// <summary>
+        /// Gets the value of the albums on each site, summed like <see cref="ValueLine"/> but for one site at a time.
+        /// </summary>
+        /// <param name="albums">The albums.</param>
+        /// <param name="sites">The sites, in the order of the spans.</param>
+        /// <param name="culture">The culture of the numbers; <c>null</c> for the current culture.</param>
+        /// <returns>The span on each site, such as <c>31.000 - 92.400</c>; empty where the site priced none.</returns>
+        public static IReadOnlyList<string> SiteSpans(IReadOnlyCollection<AlbumPrices> albums, IReadOnlyList<string> sites,
+            CultureInfo culture = null)
+        {
+            return sites
+                .Select(site =>
+                {
+                    var onSite = albums
+                        .Select(a => new AlbumPrices { Album = a.Album, Sites = a.Sites.Where(s => s.Site == site).ToList() })
+                        .ToList();
+                    var (low, high, priced, _) = Sum(onSite);
+
+                    return (priced == 0) ? string.Empty : PriceSpan.Format(new[] { low, high }, culture);
                 })
                 .ToList();
         }

@@ -144,11 +144,36 @@ namespace MediaCenter.MCReporting.Tests
         [TestMethod]
         public void SpansByMedia_SumsEachMedia()
         {
-            var spans = PriceReport.SpansByMedia(Collection(), _danish);
+            var spans = PriceReport.SpansByMedia(Collection(), PriceReport.Sites, _danish);
 
             CollectionAssert.AreEqual(new[] { "CD", "LP" }, spans.Select(s => s.Media).ToList());
-            Assert.AreEqual("75", spans[0].Span);
-            Assert.AreEqual("100 - 1.000", spans[1].Span, "The LP not found adds nothing");
+            CollectionAssert.AreEqual(new[] { "75", string.Empty }, spans[0].Spans.ToList(), "Nothing on Tradera");
+            Assert.AreEqual("100 - 1.000", spans[1].Spans[0], "The LP not found adds nothing");
+        }
+
+
+        [TestMethod]
+        public void SiteSpans_SumsEachSiteOnItsOwn_AndLeavesAnUnknownSiteEmpty()
+        {
+            var lp = Album("Dark Side");
+            var cd = Album("Desire", "CD");
+            var tradera = new PriceMatch { Id = PriceMatch.CreateId("Tradera", lp.PriceKey), Site = "Tradera", AlbumKey = lp.PriceKey, Url = "t", CheckedUtc = _now };
+            var matches = new Dictionary<string, IReadOnlyDictionary<string, PriceMatch>>
+            {
+                ["Discogs"] = new[] { Match(lp), Match(cd) }.ToDictionary(m => m.AlbumKey),
+                ["Tradera"] = new[] { tradera }.ToDictionary(m => m.AlbumKey),
+            };
+            var quotes = new[]
+            {
+                Quote(lp, 20m, "DKK"), Quote(lp, 40m, "DKK"), Quote(cd, 75m, "DKK"),
+                new PriceQuote { Site = "Tradera", AlbumKey = lp.PriceKey, ReleaseId = 1, Condition = "Used", Value = 300m, Currency = "DKK", FetchedUtc = _now },
+                new PriceQuote { Site = "Tradera", AlbumKey = lp.PriceKey, ReleaseId = 3, Condition = "Used", Value = 500m, Currency = "DKK", FetchedUtc = _now },
+            };
+            var albums = PriceReport.Build(new[] { lp, cd }, matches, quotes, _home);
+
+            CollectionAssert.AreEqual(new[] { "95 - 115", "300 - 500", string.Empty },
+                PriceReport.SiteSpans(albums, new[] { "Discogs", "Tradera", "eBay" }, _danish).ToList(),
+                "Discogs priced both albums, Tradera only the LP, and eBay is not built yet");
         }
 
 
@@ -171,7 +196,7 @@ namespace MediaCenter.MCReporting.Tests
             var rows = PriceReport.Table(PriceReport.Build(new[] { lp, missing }, Matches(match, Match(missing, "no match")), new[] { q1, q2 }, _home), _danish);
 
             CollectionAssert.AreEqual(new object[] { "Artist", "Dark Side", null, "LP", "32 - 132", "243 - 989", "u/Dark Side" }, rows[0].Take(7).ToList());
-            Assert.HasCount(4 + PriceReport.Sites.Count * PriceReport.ColumnsPerSite + 2, rows[0]);
+            Assert.HasCount(4 + PriceReport.ColumnsPerSite + 2, rows[0], "Discogs alone: Tradera is neither set up nor priced");
             Assert.AreEqual("Discogs: no release from 1965-1982, used others", rows[0][8], "Notes");
             Assert.AreEqual(string.Empty, rows[0][9], "A note is no issue");
 
@@ -388,9 +413,9 @@ namespace MediaCenter.MCReporting.Tests
             var rows = MasterData.Conditions(Settings("[Prices]\nCondition=NM\n"));
 
             Assert.HasCount(DiscogsCondition.All.Count, rows);
-            Assert.AreEqual(ReportService.BorrowedMark, rows.Single(r => (string)r[0] == "NM")[3]);
-            Assert.AreEqual("Mycket gott skick", rows.Single(r => (string)r[0] == "VG+")[2]);
-            Assert.AreEqual(1, rows.Count(r => (string)r[3] == ReportService.BorrowedMark));
+            Assert.AreEqual(ReportService.BorrowedMark, rows.Single(r => (string)r[0] == "NM")[2], "No Tradera column any more");
+            Assert.AreEqual("Very Good Plus (VG+)", rows.Single(r => (string)r[0] == "VG+")[1]);
+            Assert.AreEqual(1, rows.Count(r => (string)r[2] == ReportService.BorrowedMark));
         }
 
 
@@ -432,9 +457,13 @@ namespace MediaCenter.MCReporting.Tests
             Assert.Contains("(1 of 1 albums priced on Discogs, VG+", service.GetPriceTotals());
             var byMedia = service.GetPriceSpansByMedia();
 
-            Assert.AreEqual("LP", byMedia[0, 0]);
-            Assert.AreEqual(string.Empty, byMedia[1, 0], "The total");
-            Assert.AreEqual(byMedia[0, 1], byMedia[1, 1]);
+            Assert.AreEqual(1 + PriceReport.Sites.Count, byMedia.GetLength(1));
+            CollectionAssert.AreEqual(new[] { "Media", "Discogs", "Tradera" }, Enumerable.Range(0, 3).Select(c => byMedia[0, c]).ToList(), "The sites name the columns");
+            Assert.AreEqual("LP", byMedia[1, 0]);
+            Assert.AreEqual(string.Empty, byMedia[2, 0], "The total");
+            Assert.AreEqual(PriceSpan.Format(new[] { 75m, 150m }), byMedia[1, 1]);
+            Assert.AreEqual(byMedia[1, 1], byMedia[2, 1]);
+            Assert.AreEqual(string.Empty, byMedia[2, 2], "Nothing on Tradera");
         }
 
 

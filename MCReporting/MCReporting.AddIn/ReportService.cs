@@ -118,8 +118,10 @@ namespace MediaCenter.MCReporting
                 throw new InvalidOperationException($"Fix these settings in {_files.IniPath}:{Environment.NewLine}{Environment.NewLine}"
                     + string.Join(Environment.NewLine, settings.PriceSettingErrors));
 
-            if (string.IsNullOrWhiteSpace(settings.DiscogsToken))
-                throw new InvalidOperationException($"No price site is set up. Fill in [Discogs] Token in {_files.IniPath}.");
+            var hasDiscogs = !string.IsNullOrWhiteSpace(settings.DiscogsToken);
+
+            if (!hasDiscogs && !settings.HasTradera)
+                throw new InvalidOperationException($"No price site is set up. Fill in [Discogs] Token, or [Tradera] AppId and AppKey, in {_files.IniPath}.");
 
             var db = new ReportDatabase(_files.DatabasePath);
             var columns = GetColumns(db.GetRefreshInfo());
@@ -128,12 +130,33 @@ namespace MediaCenter.MCReporting
             if (albums.Count == 0)
                 throw new InvalidOperationException("There are no albums yet. Click Refresh Data first.");
 
-            var client = new DiscogsClient(settings.DiscogsToken, new RateLimiter(settings.DiscogsCallsPerMinute), handler);
-            var rates = new EcbRates(handler);
-            var fetcher = new DiscogsPriceFetcher(client, settings, (columns & OptionalColumns.Media) != 0);
-            var job = new PriceJob(new IAlbumPricer[] { fetcher }, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
+            var useMedia = (columns & OptionalColumns.Media) != 0;
+            var pricers = new List<IAlbumPricer>();
+            var resources = new List<IDisposable>();
 
-            return (job, new Disposables(client, rates));
+            // In the order of their columns
+            if (hasDiscogs)
+            {
+                var client = new DiscogsClient(settings.DiscogsToken, new RateLimiter(settings.DiscogsCallsPerMinute), handler);
+
+                resources.Add(client);
+                pricers.Add(new DiscogsPriceFetcher(client, settings, useMedia));
+            }
+
+            if (settings.HasTradera)
+            {
+                var client = new TraderaClient(settings.TraderaAppId, settings.TraderaAppKey, new RateLimiter(settings.TraderaCallsPerMinute), handler);
+
+                resources.Add(client);
+                pricers.Add(new TraderaPriceFetcher(client, settings, useMedia));
+            }
+
+            var rates = new EcbRates(handler);
+            var job = new PriceJob(pricers, albums, db, rates.FetchAsync, settings.PriceMaxAgeHours, report);
+
+            resources.Add(rates);
+
+            return (job, new Disposables(resources.ToArray()));
         }
 
 
@@ -186,7 +209,8 @@ namespace MediaCenter.MCReporting
         /// <returns>A rows x columns array, or <c>null</c> if there are no albums.</returns>
         public object[,] GetPriceTable()
         {
-            var rows = PriceReport.Table(LoadPrices().Albums);
+            var (albums, settings, _) = LoadPrices();
+            var rows = PriceReport.Table(albums, null, ShownSites(albums, settings));
 
             return (rows.Count == 0) ? null : ToTable(rows, rows[0].Length);
         }
@@ -195,11 +219,20 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets the site headings of the <c>Prices</c> table, see <see cref="PriceReport.Headings"/>.
         /// </summary>
-        /// <returns>A sites x 2 array of site and currency.</returns>
+        /// <returns>A sites x 3 array of site, currency and the note of the site's heading.</returns>
         public object[,] GetPriceHeadings()
         {
-            return ToTable(PriceReport.Headings(LoadPrices().Albums), 2);
+            var (albums, settings, _) = LoadPrices();
+
+            return ToTable(PriceReport.Headings(albums, ShownSites(albums, settings), site => PriceReport.SiteNote(site, albums, settings)), 3);
         }
+
+
+        /// <summary>
+        /// Gets the sites shown on the sheets, see <see cref="PriceReport.Shown"/>.
+        /// </summary>
+        private static IReadOnlyList<string> ShownSites(IReadOnlyList<AlbumPrices> albums, ReportSettings settings)
+            => PriceReport.Shown(albums, site => (site == TraderaPriceFetcher.Site) ? settings.HasTradera : !string.IsNullOrWhiteSpace(settings.DiscogsToken));
 
 
         /// <summary>
@@ -214,16 +247,17 @@ namespace MediaCenter.MCReporting
             if (albums.Count == 0)
                 return null;
 
+            // The sites name the columns, whether set up or not: the sheet matches them by heading
+            var sites = PriceReport.Sites;
+            var rows = new List<object[]> { new object[] { "Media" }.Concat(sites).ToArray() };
+
             // Albums without the Media column have an empty media: they are the total row
-            var rows = PriceReport.SpansByMedia(albums)
+            rows.AddRange(PriceReport.SpansByMedia(albums, sites)
                 .Where(s => s.Media.Length > 0)
-                .Select(s => new object[] { s.Media, s.Span })
-                .ToList();
-            var (low, high, priced, _) = PriceReport.Sum(albums);
+                .Select(s => new object[] { s.Media }.Concat(s.Spans).ToArray()));
+            rows.Add(new object[] { string.Empty }.Concat(PriceReport.SiteSpans(albums, sites)).ToArray());
 
-            rows.Add(new object[] { string.Empty, (priced == 0) ? string.Empty : PriceSpan.Format(new[] { low, high }) });
-
-            return ToTable(rows, 2);
+            return ToTable(rows, 1 + sites.Count);
         }
 
 
@@ -249,7 +283,7 @@ namespace MediaCenter.MCReporting
                     break;
 
                 case "SOURCES":
-                    rows = MasterData.Sources(albums, settings);
+                    rows = MasterData.Sources(albums, settings, ShownSites(albums, settings));
                     break;
 
                 case "PRICEISSUES":

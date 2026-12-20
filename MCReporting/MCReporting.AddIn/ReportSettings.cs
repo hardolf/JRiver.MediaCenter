@@ -91,6 +91,24 @@ namespace MediaCenter.MCReporting
         /// <summary>Gets the most releases priced per album.</summary>
         public int DiscogsMaxReleases { get; private set; }
 
+        /// <summary>Gets the Tradera application ID; 0 if prices are not fetched from Tradera.</summary>
+        public int TraderaAppId { get; private set; }
+
+        /// <summary>Gets the Tradera application key; empty if prices are not fetched from Tradera.</summary>
+        public string TraderaAppKey { get; private set; }
+
+        /// <summary>Gets whether Tradera is set up: an application ID and key.</summary>
+        public bool HasTradera => (TraderaAppId > 0) && !string.IsNullOrEmpty(TraderaAppKey);
+
+        /// <summary>Gets the most Tradera calls per minute; never above <see cref="TraderaMaxCallsPerMinute"/>.</summary>
+        public int TraderaCallsPerMinute { get; private set; }
+
+        /// <summary>
+        /// Gets the Tradera category of each media name, case-insensitive: the defaults, overridden and extended by
+        /// <c>[Tradera] Categories</c>. A media name without a category is not priced on Tradera.
+        /// </summary>
+        public IReadOnlyDictionary<string, int> TraderaCategories { get; private set; }
+
         /// <summary>Gets the Discogs condition the prices are for.</summary>
         public DiscogsCondition PriceCondition { get; private set; }
 
@@ -128,6 +146,29 @@ namespace MediaCenter.MCReporting
         public static readonly IReadOnlyList<string> DefaultDiscogsSkipKinds = new[]
         {
             "Limited Edition", "Picture Disc", "Quadraphonic", "Promo", "Test Pressing", "White Label", "Misprint", "Mispress", "Unofficial Release",
+        };
+
+        /// <summary>Tradera's limit for the sold items it lists, per application.</summary>
+        public const int TraderaMaxCallsPerMinute = 30;
+
+        /// <summary>The default for <see cref="TraderaCallsPerMinute"/>, safely below Tradera's limit.</summary>
+        public const int DefaultTraderaCallsPerMinute = 25;
+
+        /// <summary>Tradera's category of all music, which takes in the albums without a Media column.</summary>
+        public const int TraderaMusicCategory = 21;
+
+        /// <summary>The default media names and their Tradera categories: Vinyl 2108, CD 2101 and Kassettband 2102, each with
+        /// its subcategories, which are by genre.</summary>
+        public static readonly IReadOnlyDictionary<string, int> DefaultTraderaCategories = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["CD"] = 2101,
+            ["SACD"] = 2101,
+            ["Vinyl"] = 2108,
+            ["LP"] = 2108,
+            ["Single"] = 2108,
+            ["MC"] = 2102,
+            ["Tape"] = 2102,
+            ["Cassette"] = 2102,
         };
 
         /// <summary>The master ID in <c>[Discogs] Masters</c> of an album that is not to be priced.</summary>
@@ -348,6 +389,39 @@ namespace MediaCenter.MCReporting
                     errors.Add($"[Discogs] SkipCollectorsItems must be Yes or No, not \"{skipCollectorsText}\".");
             }
 
+            var categories = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var pair in DefaultTraderaCategories)
+                categories[pair.Key] = pair.Value;
+
+            foreach (var item in ini.Get("Tradera", "Categories").Split(',').Select(i => i.Trim()).Where(i => i.Length > 0))
+            {
+                var pos = item.IndexOf(':');
+                var media = (pos <= 0) ? string.Empty : item.Substring(0, pos).Trim();
+                var idText = (pos <= 0) ? string.Empty : item.Substring(pos + 1).Trim();
+
+                if (media.Length == 0)
+                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Plade:2108\", not \"{item}\".");
+                else if (idText == AnyValue)
+                    categories.Remove(media);
+                else if (int.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && (id > 0))
+                    categories[media] = id;
+                else
+                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Plade:2108\", not \"{item}\".");
+            }
+
+            var traderaAppIdText = ini.Get("Tradera", "AppId").Trim();
+            var traderaAppKey = ini.Get("Tradera", "AppKey").Trim();
+            var traderaAppId = 0;
+
+            if ((traderaAppIdText.Length > 0) && (!int.TryParse(traderaAppIdText, NumberStyles.None, CultureInfo.InvariantCulture, out traderaAppId) || (traderaAppId <= 0)))
+            {
+                errors.Add($"[Tradera] AppId must be the whole number Tradera's Developer Center shows for your application, not \"{traderaAppIdText}\".");
+                traderaAppId = 0;
+            }
+            else if ((traderaAppIdText.Length > 0) != (traderaAppKey.Length > 0))
+                errors.Add("[Tradera] AppId and AppKey are needed both, or neither to skip Tradera.");
+
             var homeText = ini.Get("Prices", "HomeCurrency").Trim().ToUpperInvariant();
             var home = (regionCurrency ?? string.Empty).Trim().ToUpperInvariant();
             var homeOrigin = HomeCurrencyFromRegion;
@@ -388,6 +462,10 @@ namespace MediaCenter.MCReporting
                 DiscogsSkipKinds = skipKinds,
                 DiscogsSkipCollectorsItems = skipCollectors,
                 DiscogsMaxReleases = Number("Discogs", "MaxReleases", DefaultDiscogsMaxReleases, 1, 10),
+                TraderaAppId = traderaAppId,
+                TraderaAppKey = (traderaAppId > 0) ? traderaAppKey : string.Empty,
+                TraderaCallsPerMinute = Number("Tradera", "CallsPerMinute", DefaultTraderaCallsPerMinute, 1, TraderaMaxCallsPerMinute),
+                TraderaCategories = categories,
                 PriceCondition = condition,
                 PriceMaxAgeHours = (maxAge > 0) ? maxAge : null,
                 HomeCurrency = home,

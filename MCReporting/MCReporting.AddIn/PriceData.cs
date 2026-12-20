@@ -52,6 +52,10 @@ namespace MediaCenter.MCReporting
         /// </summary>
         public List<string> ReleaseLabels { get; set; } = new List<string>();
 
+        /// <summary>Gets or sets how many sales the prices are worked out from, on a site that prices by sales such as
+        /// Tradera; <c>null</c> on the others.</summary>
+        public int? SoldCount { get; set; }
+
         /// <summary>Gets or sets the address of the album on the site, opened from a price cell; empty if none.</summary>
         public string Url { get; set; }
 

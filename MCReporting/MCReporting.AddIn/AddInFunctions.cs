@@ -149,7 +149,7 @@ namespace MediaCenter.MCReporting
         /// <summary>
         /// Gets the site headings of the <c>Prices</c> table.
         /// </summary>
-        /// <returns>A 2-D array with one row per site: the site and its currency code; or an error message.</returns>
+        /// <returns>A 2-D array with one row per site shown: the site, its currency code and the note of its heading; or an error message.</returns>
         [ExcelFunction(Name = "MCR_GetPriceHeadings", IsHidden = true)]
         public static object GetPriceHeadings()
         {
@@ -165,10 +165,10 @@ namespace MediaCenter.MCReporting
 
 
         /// <summary>
-        /// Gets the value of each media for <c>Summary</c>.
+        /// Gets the value of each media on each site for <c>Summary</c>.
         /// </summary>
-        /// <returns>A 2-D array of media and price span, the last row the total with an empty media; an empty string
-        /// if there are no albums; or an error message.</returns>
+        /// <returns>A 2-D array: first <c>Media</c> and the sites, then each media and its price span on each site, the last
+        /// row the total with an empty media; an empty string if there are no albums; or an error message.</returns>
         [ExcelFunction(Name = "MCR_GetPriceSpansByMedia", IsHidden = true)]
         public static object GetPriceSpansByMedia()
         {
