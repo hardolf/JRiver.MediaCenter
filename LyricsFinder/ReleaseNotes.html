@@ -85,6 +85,29 @@
         <p>Not released yet.</p>
         <p>Changes:</p>
         <ul>
+            <li>New: The toolbar has buttons for "Start search all" and "Save items to MediaCenter". The Save button is only enabled when there is something to save.</li>
+            <li>New: The last selected playlist is remembered and loaded at the next start.</li>
+            <li>New: When no lyric service finds a song by the right artist, "Search all" can take the lyric of the same title by another artist, unless "Strict search only" is set. Such songs get their own status, so they can be checked.</li>
+        </ul>
+
+        <ul>
+            <li>Improved: "Start search all" and "Start play" have each their own icon.</li>
+            <li>Improved: The number of hits per search can be limited, which saves the daily limit of Musixmatch.</li>
+            <li>Improved: The options dialog is called "LyricsFinder Options".</li>
+        </ul>
+
+        <ul>
+            <li>Fixed: After File > Select playlist, playing a song in LyricsFinder could make Media Center play another song from "Playing Now".</li>
+            <li>Fixed: In the standalone version, the main window and its text shrank when the lyrics window was opened, if Windows used a display scale above 100%.</li>
+            <li>Fixed: When STANDS4 reached its daily limit, the message said "the daily limit of 0 requests". Now it says that STANDS4 reports its daily limit is reached.</li>
+            <li>Fixed: "Clear lyrics" and "Edit / search lyrics" in the context menu of the list had the same shortcut, Alt+L.</li>
+            <li>Fixed: When no active lyric service could be used, e.g. because its API key was missing, a manual search opened an empty window without telling why. Now a message tells why before any search, also before "Search all", and the search is not started.</li>
+            <li>Fixed: The lyrics window said "0 lyric found" instead of "0 lyrics found".</li>
+            <li>Fixed: A long text in the status lines of the lyrics window was not shown at all. Now the status lines follow the width of the window and wrap a long text.</li>
+        </ul>
+
+        <ul>
+            <li>Removed: LyricsFinder's own daily request limit for STANDS4: "Max. daily number of requests", the service time zone and the next quota reset times in the Lyric Services window. LyricsFinder relies on what the lyric services themselves report, as it already did for Musixmatch.</li>
         </ul>
     </div>
 

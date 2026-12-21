@@ -20,7 +20,7 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 | Lololyrics | API gives 404 also for a real lookup, main site is alive | Remove in 1.4.1 |
 | CajunLyrics | Works, but rate limited (see 1.4.1) | Keep and fix in 1.4.1 |
 | Musixmatch | Works. No free plan on the price page; the cheapest is $49 a month. | Keep, correct the texts |
-| STANDS4 | Blocked by bot protection on their side; support has been contacted | Keep, await their answer |
+| STANDS4 | Blocked by bot protection on their side; support has been contacted. 2026-12-21: the API answers again (no WAF challenge, and Richard Martin used up his daily limit), but Bent got 403 Forbidden from both `abbreviations.com/services/v2` and `lyrics.com/lyric/…` during a search, while curl got 200 at once | Keep, await their answer |
 | LRCLIB | Free, no key, documented JSON API | Add in 1.4.1 |
 | lyrics.ovh | Free, no key; one lookup took 5 seconds and no uptime promise was found | Opted out 2026-12-19, see Considered and rejected |
 | Genius | The API returns a link to the song page, not the lyric | Not used |
@@ -308,6 +308,57 @@ opted out the same day; see Considered and rejected.
     except the lyrics window seem to be placed absolutely, and they only know one screen.
   - Prompted by the plug-in's lyrics window, which opened invisibly in 1.4.1 and blocked Media Center until Esc closed
     it.
+
+### From the second user report on 1.4.1
+
+Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with Bent the same day.
+
+- **Remove LyricsFinder's own quota check.** STANDS4 suspended itself with "exceeding the daily limit of 0 requests":
+  the suspension was right, as STANDS4 itself answered `DAILY USAGE EXCEEDED`, but `DailyQuota` is never read from
+  `App.config` (only `QuotaResetTime` is), so it is 0 for every user, in every version. The calculation in
+  `Stands4Service.IsQuotaExceededAsync` was already disabled with `ret = false`, and the 429 handling covers all
+  services; Musixmatch never had such a check. Remove:
+  - `DailyQuota`, `QuotaResetTime` and the service time zone from `Stands4Service`, its display properties and its
+    `App.config`, and the `IsQuotaExceededAsync` override.
+  - The "Next quota reset time" column of the Lyric Services window. "Req. today" stays, as it counts for all services.
+  - The text when STANDS4 rejects becomes "reports that its daily limit is reached", without a number.
+  - No schema migration: `XmlSerializer` skips the old elements on reading (`OnUnknownElement` does nothing), they
+    disappear at the next save, and 1.4.1 reading a new file gets the defaults. Therefore 1.4.2, not 1.5.0 (Bent).
+- **The standalone main window and its fonts shrink when the lyrics window opens.** Not seen on Bent's PC. Probable
+  cause: `LyricForm` hosts a WPF `ElementHost`, and the exe declares no DPI awareness; WPF, loaded for the first time,
+  makes the process DPI aware, and at a display scale above 100% Windows stops scaling the windows already open. The
+  plug-in is not affected, as Media Center is DPI aware itself. Fix (Bent, 2026-12-21): declare `PerMonitorV2` from the
+  start in the exe's `App.config` (with `EnableWindowsFormsHighDpiAutoResizing`), and test every form at 125% and
+  150%, not the smaller `DisableDpiAwareness` attribute.
+- **Remember the last playlist** and load it at the start. Adds an optional element to the XML data file, which an older
+  version ignores; agreed for 1.4.2 (Bent).
+- **Own icons for "Start search all" and "Start play".** The three start/stop buttons share one `ImageStart` image in
+  `LyricsFinderCore.resx`.
+- **"Start search all" and "Save items to MediaCenter" as buttons on the toolbar**, between Help and the play controls.
+  The Save button is only enabled when there is something to save. Rejected (Bent): letting the "Start search all"
+  button turn into Save after a search; the status area at the bottom left already shows that items need saving.
+- **Alt+L is the shortcut of both "Clear lyrics" and "Edit / search lyrics"** in the context menu of the grid
+  (`LyricsFinderCore.Designer.cs`); one of them must get another key.
+- Playback from another playlist than "Playing Now" (above) is mentioned in the answer to Richard.
+
+### Found by Bent while testing the report, 2026-12-22
+
+- **A search without a usable lyric service opens an empty window.** Found with only STANDS4 active and its token
+  missing: Edit / search lyrics > Search opened the result window empty, with no message. `LyricForm` searches at once
+  (`LyricSearch.SearchAsync` skips services with a `MissingSettingText`), and the only note is appended to its status
+  line, which was not shown either (see the status line below). "Search all" asks "search without them?" via
+  `ConfirmSkippedServices`, which makes no sense when no service is left. Agreed fix (Bent): one common check before
+  every search, manual and "Search all". When no service can be used, a message says why - none is active, the active
+  ones are skipped (by name, with what is missing), or they are suspended - and ends with what to do in
+  Tools > Lyric Services; the search is not started and no empty window opens. With services left, "Search all" behaves
+  as today.
+- **"0 lyric found"** in the status line of the lyrics window: the plural is only used above 1 (`LyricForm.cs`,
+  `lyricStr`); it must be "0 lyrics".
+- **A long text in the status lines of the lyrics window disappears completely.** Both `LyricFormStatusStrip` and
+  `LyricFormFoundStatusStrip` have a fixed width of 384 pixels (`AutoSize = false`, `Dock = None`), and their labels
+  size to the text; a label wider than a `StatusStrip` goes to its overflow, which a `StatusStrip` cannot show. That is
+  why the "skipped" note above was not seen. Fix (Bent, 2026-12-22): the status lines follow the width of the window
+  and wrap a long text, as the main window's status line has done since 1.4.1.
 
 ## Considered and rejected
 
