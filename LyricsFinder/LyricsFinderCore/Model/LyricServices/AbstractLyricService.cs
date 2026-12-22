@@ -581,6 +581,33 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
+        /// Gets the maximum number of lyrics the service fetches in a manual search, see
+        /// <see cref="MainDataType.MaxLyricsPerService"/>.
+        /// </summary>
+        /// <value>
+        /// The maximum number of lyrics, the default when the service has no data yet.
+        /// </value>
+        protected int MaxLyricsPerService => LyricsFinderData?.MainData?.MaxLyricsPerService ?? MainDataType.MaxLyricsPerServiceDefault;
+
+
+        /// <summary>
+        /// Takes the songs whose lyrics the search may fetch: in a manual search the first
+        /// <see cref="MaxLyricsPerService"/>, in an automatic search all, as it stops at the first lyric anyway.
+        /// </summary>
+        /// <typeparam name="T">The type of a found song.</typeparam>
+        /// <param name="songs">The songs in the order they are to be fetched, the best first.</param>
+        /// <param name="isGetAll">if set to <c>true</c> the user chooses among all the lyrics; else the first one is taken.</param>
+        /// <returns>The songs to fetch.</returns>
+        /// <exception cref="ArgumentNullException">songs</exception>
+        protected IEnumerable<T> TakeMaxLyrics<T>(IEnumerable<T> songs, bool isGetAll)
+        {
+            if (songs == null) throw new ArgumentNullException(nameof(songs));
+
+            return isGetAll ? songs.Take(MaxLyricsPerService) : songs;
+        }
+
+
+        /// <summary>
         /// Determines whether a found song must have the artist of the item, and not only the title.
         /// </summary>
         /// <param name="mcItem">The Media Center item.</param>
@@ -645,12 +672,13 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all the lyrics; else stop at the first one.</param>
         /// <exception cref="ArgumentNullException">songs</exception>
-        /// <remarks>Each page is reported to <see cref="PageProgress"/> before it is fetched, and the end once more as done.</remarks>
+        /// <remarks>Each page is reported to <see cref="PageProgress"/> before it is fetched, and the end once more as done.
+        /// A manual search fetches at most <see cref="MaxLyricsPerService"/> pages, the first ones.</remarks>
         protected async Task ExtractMatchingLyricTextsAsync(IEnumerable<(Uri Uri, bool IsArtistMatch)> songs, CancellationToken cancellationToken, bool isGetAll)
         {
             if (songs == null) throw new ArgumentNullException(nameof(songs));
 
-            var songList = songs.ToList();
+            var songList = TakeMaxLyrics(songs, isGetAll).ToList();
             var page = 0;
 
             while (page < songList.Count)

@@ -131,6 +131,18 @@ namespace MediaCenter.LyricsFinder.ServiceTests
                 await SearchAsync(new SimulatedCajunLyricsService(true, songs), "Vin Bruce", "Jolie Blonde", true));
         }
 
+
+        [TestMethod]
+        public async Task ManualSearch_FetchesAtMostMaxLyrics_TheRightArtistFirst()
+        {
+            var service = new SimulatedCajunLyricsService(false, ("Lee Benoit", "Jolie Blonde"), ("Jesse Legé", "Jolie Blonde"), ("Vin Bruce", "Jolie Blonde"));
+
+            service.LyricsFinderData.MainData.MaxLyricsPerService = 2;
+
+            CollectionAssert.AreEqual(new[] { "Vin Bruce: Jolie Blonde", "Lee Benoit: Jolie Blonde" },
+                await SearchAsync(service, "Vin Bruce", "Jolie Blonde", true));
+        }
+
     }
 
 }

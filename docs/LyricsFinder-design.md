@@ -305,6 +305,18 @@ opted out the same day; see Considered and rejected.
     `SelectMatchingSongs`; Musixmatch's artist search sends it as `page_size`. Its tooltip explains the cost of a high
     value (time, rate limits such as the 403 of lyrics.com, the daily limits). New optional element
     `MaxLyricsPerService` in `MainData`, ignored by older versions, 10 when missing; no migration.
+  - **Built 2026-12-22.** The cap sits in `AbstractLyricService.TakeMaxLyrics`, called by
+    `ExtractMatchingLyricTextsAsync` (CajunLyrics, Musixmatch, STANDS4) and by LRCLIB after `LrclibMatcher.Sort`, not
+    in `SelectMatchingSongs` as planned: LRCLIB sorts its matches afterwards, so a cap there could drop its best match.
+    The progress "page x of y" counts the capped pages. Musixmatch sends `page_size` in a manual search only: the
+    artist search asks for the max., the title search for at most 5. An automatic search is unchanged, as it stops at
+    the first lyric. A value outside 1-100 in the data file gives the default.
+  - **The automatic search keeps the default page of 10** (Bent, 2026-12-22). Measured with Musixmatch alone in a
+    "Search all", logging the position of the track that gave the lyric: about 1 in 10 lyrics came from below
+    position 1, and most of those from below position 3. They were cover versions by less known artists, which
+    Musixmatch ranks below the original or popular versions even when searching by artist. A page of 3 would have
+    lost those lyrics while saving well under half of the returned tracks, and the daily limit of 500 lyrics is spent
+    by the lyric requests, which a smaller page does not reduce. The temporary logging is removed again.
 - **Log every HTTP request** (Bent, 2026-12-22) at debug level: start, address with keys redacted, status code and
   duration. Today the failures are only collected and shown when the search is over, so a search that hangs or is
   canceled leaves nothing in the log.
@@ -390,7 +402,7 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   and wrap a long text, as the main window's status line has done since 1.4.1.
   - **Progress while searching** (agreed with Bent, 2026-12-22): a manual search can run for minutes, so the status line
     shows "page x of y" while the lyric pages are fetched, and ends with the number found: "0 lyrics", "1 lyric",
-    "2 lyrics" (Bent, 2026-12-22). One line per service, as they search at the same time, ending with "..." while
+    "2 lyrics" (Bent, 2026-12-22), and likewise "1 second", otherwise "seconds" (Bent). One line per service, as they search at the same time, ending with "..." while
     it searches and "." when it is done, e.g. "STANDS4 page 7 of 18..." above "Musixmatch page 5 of 5." (Bent).
 - **The order of the manual search results** (Bent, 2026-12-22): kept as in 1.4.1, the right artist first from all the
   services, then the other artists, so browsing switches between the services. As it confuses (Bent forgot it himself),

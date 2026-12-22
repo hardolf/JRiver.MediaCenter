@@ -184,7 +184,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
                 var matches = SelectMatchingSongs(records.Where(r => r != null), r => (r.ArtistName, r.TrackName), mcItem, isGetAll);
 
-                foreach (var (record, isArtistMatch) in LrclibMatcher.Sort(matches, mcItem))
+                foreach (var (record, isArtistMatch) in TakeMaxLyrics(LrclibMatcher.Sort(matches, mcItem), isGetAll))
                 {
                     var foundLyric = await AddFoundLyric(record.PlainLyrics, new Uri($"{serviceUrl}/get/{record.Id}")).ConfigureAwait(false);
 

@@ -24,8 +24,24 @@ namespace MediaCenter.LyricsFinder.Model
     public class MainDataType
     {
 
+        /// <summary>
+        /// The default of <see cref="MaxLyricsPerService"/>.
+        /// </summary>
+        public const int MaxLyricsPerServiceDefault = 10;
+
+        /// <summary>
+        /// The highest value of <see cref="MaxLyricsPerService"/>.
+        /// </summary>
+        public const int MaxLyricsPerServiceMaximum = 100;
+
+        /// <summary>
+        /// The lowest value of <see cref="MaxLyricsPerService"/>.
+        /// </summary>
+        public const int MaxLyricsPerServiceMinimum = 1;
+
         private Size _itemInfoFormSize;
         private Size _lyricFormSize;
+        private int _maxLyricsPerService;
 
 
         /// <summary>
@@ -154,6 +170,26 @@ namespace MediaCenter.LyricsFinder.Model
         public int MaxMcWsConnectAttempts { get; set; }
 
         /// <summary>
+        /// Gets or sets the maximum number of lyrics each lyric service fetches in a manual search.
+        /// </summary>
+        /// <value>
+        /// The maximum number of lyrics per service, <see cref="MaxLyricsPerServiceMinimum"/> to
+        /// <see cref="MaxLyricsPerServiceMaximum"/> (default: <see cref="MaxLyricsPerServiceDefault"/>). A value outside
+        /// that range, e.g. 0 from an edited data file, gives the default.
+        /// </value>
+        /// <remarks>
+        /// Each lyric costs a request, and a service may limit the requests per minute or per day. Older versions skip
+        /// the element when they read the data file, and a data file without it gets the default.
+        /// </remarks>
+        [XmlElement]
+        public int MaxLyricsPerService
+        {
+            get => (_maxLyricsPerService < MaxLyricsPerServiceMinimum || _maxLyricsPerService > MaxLyricsPerServiceMaximum)
+                ? MaxLyricsPerServiceDefault : _maxLyricsPerService;
+            set => _maxLyricsPerService = value;
+        }
+
+        /// <summary>
         /// Gets or sets the maximum length of the queue during automatic search all.
         /// </summary>
         /// <value>
@@ -255,6 +291,7 @@ namespace MediaCenter.LyricsFinder.Model
         public MainDataType()
         {
             // Set defaults
+            MaxLyricsPerService = MaxLyricsPerServiceDefault;
             MaxQueueLength = 10;
             MaxMcWsConnectAttempts = 10;
             McAccessKey = string.Empty;

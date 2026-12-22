@@ -1199,6 +1199,21 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Gets a duration as whole seconds, "1 second" in the singular and "seconds" otherwise, also for 0.
+        /// </summary>
+        /// <param name="duration">The duration.</param>
+        /// <returns>The duration text, e.g. "2 seconds".</returns>
+        private static string GetSecondsText(TimeSpan duration)
+        {
+            // Round as the number is shown, so the form agrees with it: 0.6 seconds is "1 second"
+            var seconds = Math.Round(duration.TotalSeconds, MidpointRounding.AwayFromZero);
+            var secondStr = (seconds == 1) ? "second" : "seconds";
+
+            return $"{seconds:###,##0} {secondStr}";
+        }
+
+
+        /// <summary>
         /// Gets the service count.
         /// </summary>
         /// <param name="serviceName">Name of the service.</param>
@@ -1211,7 +1226,7 @@ namespace MediaCenter.LyricsFinder.Forms
             var lyricStr = (count == 1) ? "lyric" : "lyrics";
             var duration = _serviceDurations.First(s => s.Key == serviceName).Value;
             var otherArtistStr = isOtherArtist ? " - other artist" : string.Empty;
-            var ret = $"Source: {serviceName}{otherArtistStr} ({count} {lyricStr} found in {duration.TotalSeconds:###,##0.} seconds)";
+            var ret = $"Source: {serviceName}{otherArtistStr} ({count} {lyricStr} found in {GetSecondsText(duration)})";
 
             return ret;
         }
@@ -1347,7 +1362,7 @@ namespace MediaCenter.LyricsFinder.Forms
             var end = DateTime.Now;
             var lyricStr = (_foundLyricList.Count == 1) ? "lyric" : "lyrics";
 
-            LyricFormStatusLabel.Text = $"{_foundLyricList.Count} {lyricStr} found total in {(end - begin).TotalSeconds:###,##0.} seconds";
+            LyricFormStatusLabel.Text = $"{_foundLyricList.Count} {lyricStr} found total in {GetSecondsText(end - begin)}";
 
             foreach (var service in LyricsFinderData.ActiveLyricServices.Where(s => s.MissingSettingText != null))
             {

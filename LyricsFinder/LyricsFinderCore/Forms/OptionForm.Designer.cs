@@ -60,6 +60,8 @@ namespace MediaCenter.LyricsFinder.Forms
             this.SerialServiceRequestsDuringAutomaticSearchCheckBox = new System.Windows.Forms.CheckBox();
             this.StrictSearchOnlyLabel = new System.Windows.Forms.Label();
             this.StrictSearchOnlyCheckBox = new System.Windows.Forms.CheckBox();
+            this.MaxLyricsPerServiceLabel = new System.Windows.Forms.Label();
+            this.MaxLyricsPerServiceUpDown = new System.Windows.Forms.NumericUpDown();
             this.CloseButton = new System.Windows.Forms.Button();
             this.CollectPlaylistInfoOnMcReconnectPluginLabel = new System.Windows.Forms.Label();
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox = new System.Windows.Forms.CheckBox();
@@ -75,6 +77,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.OptionLayoutPanel.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.MaxMcWsConnectAttemptsUpDown)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.MaxQueueLengthUpDown)).BeginInit();
+            ((System.ComponentModel.ISupportInitialize)(this.MaxLyricsPerServiceUpDown)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.UpdateCheckIntervalDaysUpDown)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.DelayMilliSecondsBetweenSearchesUpDown)).BeginInit();
             this.SuspendLayout();
@@ -122,20 +125,22 @@ namespace MediaCenter.LyricsFinder.Forms
             this.OptionLayoutPanel.Controls.Add(this.SerialServiceRequestsDuringAutomaticSearchCheckBox, 1, 12);
             this.OptionLayoutPanel.Controls.Add(this.StrictSearchOnlyLabel, 0, 13);
             this.OptionLayoutPanel.Controls.Add(this.StrictSearchOnlyCheckBox, 1, 13);
-            this.OptionLayoutPanel.Controls.Add(this.DataFileLabel, 0, 16);
-            this.OptionLayoutPanel.Controls.Add(this.DataFileTextBox, 1, 16);
-            this.OptionLayoutPanel.Controls.Add(this.LogFileLabel, 0, 17);
-            this.OptionLayoutPanel.Controls.Add(this.LogFileTextBox, 1, 17);
-            this.OptionLayoutPanel.Controls.Add(this.OpenFolderButton, 0, 18);
-            this.OptionLayoutPanel.Controls.Add(this.CloseButton, 1, 18);
-            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPluginLabel, 0, 14);
-            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox, 1, 14);
-            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectStandaloneLabel, 0, 15);
-            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox, 1, 15);
+            this.OptionLayoutPanel.Controls.Add(this.MaxLyricsPerServiceLabel, 0, 14);
+            this.OptionLayoutPanel.Controls.Add(this.MaxLyricsPerServiceUpDown, 1, 14);
+            this.OptionLayoutPanel.Controls.Add(this.DataFileLabel, 0, 17);
+            this.OptionLayoutPanel.Controls.Add(this.DataFileTextBox, 1, 17);
+            this.OptionLayoutPanel.Controls.Add(this.LogFileLabel, 0, 18);
+            this.OptionLayoutPanel.Controls.Add(this.LogFileTextBox, 1, 18);
+            this.OptionLayoutPanel.Controls.Add(this.OpenFolderButton, 0, 19);
+            this.OptionLayoutPanel.Controls.Add(this.CloseButton, 1, 19);
+            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPluginLabel, 0, 15);
+            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox, 1, 15);
+            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectStandaloneLabel, 0, 16);
+            this.OptionLayoutPanel.Controls.Add(this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox, 1, 16);
             this.OptionLayoutPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.OptionLayoutPanel.Location = new System.Drawing.Point(0, 0);
             this.OptionLayoutPanel.Name = "OptionLayoutPanel";
-            this.OptionLayoutPanel.RowCount = 19;
+            this.OptionLayoutPanel.RowCount = 20;
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
@@ -154,8 +159,9 @@ namespace MediaCenter.LyricsFinder.Forms
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
+            this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
             this.OptionLayoutPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 40F));
-            this.OptionLayoutPanel.Size = new System.Drawing.Size(549, 535);
+            this.OptionLayoutPanel.Size = new System.Drawing.Size(549, 560);
             this.OptionLayoutPanel.TabIndex = 0;
             // 
             // HeaderTextBox
@@ -487,6 +493,41 @@ namespace MediaCenter.LyricsFinder.Forms
         "ame is sufficient");
             this.StrictSearchOnlyCheckBox.UseVisualStyleBackColor = true;
             // 
+            // MaxLyricsPerServiceLabel
+            // 
+            this.MaxLyricsPerServiceLabel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
+            | System.Windows.Forms.AnchorStyles.Left)));
+            this.MaxLyricsPerServiceLabel.AutoSize = true;
+            this.MaxLyricsPerServiceLabel.Location = new System.Drawing.Point(3, 391);
+            this.MaxLyricsPerServiceLabel.Name = "MaxLyricsPerServiceLabel";
+            this.MaxLyricsPerServiceLabel.Size = new System.Drawing.Size(212, 25);
+            this.MaxLyricsPerServiceLabel.TabIndex = 27;
+            this.MaxLyricsPerServiceLabel.Text = "Max. lyrics per service in a manual search";
+            this.MaxLyricsPerServiceLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
+            // 
+            // MaxLyricsPerServiceUpDown
+            // 
+            this.MaxLyricsPerServiceUpDown.Location = new System.Drawing.Point(251, 394);
+            this.MaxLyricsPerServiceUpDown.Maximum = new decimal(new int[] {
+            100,
+            0,
+            0,
+            0});
+            this.MaxLyricsPerServiceUpDown.Minimum = new decimal(new int[] {
+            1,
+            0,
+            0,
+            0});
+            this.MaxLyricsPerServiceUpDown.Name = "MaxLyricsPerServiceUpDown";
+            this.MaxLyricsPerServiceUpDown.Size = new System.Drawing.Size(80, 20);
+            this.MaxLyricsPerServiceUpDown.TabIndex = 28;
+            this.OptionToolTip.SetToolTip(this.MaxLyricsPerServiceUpDown, "Maximum number of lyrics fetched from each lyric service in a manual search,\r\nthe right artist's first. Each lyric is a request to the service.\r\nA high value makes the search slower and can hit a service's limits:\r\nlyrics.com refuses requests that come too fast,\r\nand Musixmatch counts every song it returns against its daily limit.");
+            this.MaxLyricsPerServiceUpDown.Value = new decimal(new int[] {
+            10,
+            0,
+            0,
+            0});
+            // 
             // CloseButton
             // 
             this.CloseButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
@@ -508,7 +549,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.CollectPlaylistInfoOnMcReconnectPluginLabel.Location = new System.Drawing.Point(3, 391);
             this.CollectPlaylistInfoOnMcReconnectPluginLabel.Name = "CollectPlaylistInfoOnMcReconnectPluginLabel";
             this.CollectPlaylistInfoOnMcReconnectPluginLabel.Size = new System.Drawing.Size(215, 25);
-            this.CollectPlaylistInfoOnMcReconnectPluginLabel.TabIndex = 27;
+            this.CollectPlaylistInfoOnMcReconnectPluginLabel.TabIndex = 29;
             this.CollectPlaylistInfoOnMcReconnectPluginLabel.Text = "Collect playlist info on MC reconnect, plug-in";
             this.CollectPlaylistInfoOnMcReconnectPluginLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
@@ -520,7 +561,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.Location = new System.Drawing.Point(251, 394);
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.Name = "CollectPlaylistInfoOnMcReconnectPlugingCheckBox";
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.Size = new System.Drawing.Size(15, 19);
-            this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.TabIndex = 28;
+            this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.TabIndex = 30;
             this.OptionToolTip.SetToolTip(this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox, "The collection of MC playlist info takes a long time and is CPU intensive.");
             this.CollectPlaylistInfoOnMcReconnectPlugingCheckBox.UseVisualStyleBackColor = true;
             // 
@@ -532,7 +573,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.Location = new System.Drawing.Point(3, 416);
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.Name = "CollectPlaylistInfoOnMcReconnectStandaloneLabel";
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.Size = new System.Drawing.Size(236, 25);
-            this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.TabIndex = 29;
+            this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.TabIndex = 31;
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.Text = "Collect playlist info on MC reconnect, standalone";
             this.CollectPlaylistInfoOnMcReconnectStandaloneLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
@@ -544,7 +585,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.Location = new System.Drawing.Point(251, 419);
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.Name = "CollectPlaylistInfoOnMcReconnectStandaloneCheckBox";
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.Size = new System.Drawing.Size(15, 19);
-            this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.TabIndex = 30;
+            this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.TabIndex = 32;
             this.OptionToolTip.SetToolTip(this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox, "The collection of MC playlist info takes a long time and is CPU intensive.");
             this.CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.UseVisualStyleBackColor = true;
             //
@@ -615,7 +656,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.AutoSize = true;
             this.CancelButton = this.CloseButton;
-            this.ClientSize = new System.Drawing.Size(549, 535);
+            this.ClientSize = new System.Drawing.Size(549, 560);
             this.Controls.Add(this.OptionPanel);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
@@ -635,6 +676,7 @@ namespace MediaCenter.LyricsFinder.Forms
             this.OptionLayoutPanel.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.MaxMcWsConnectAttemptsUpDown)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.MaxQueueLengthUpDown)).EndInit();
+            ((System.ComponentModel.ISupportInitialize)(this.MaxLyricsPerServiceUpDown)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.UpdateCheckIntervalDaysUpDown)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.DelayMilliSecondsBetweenSearchesUpDown)).EndInit();
             this.ResumeLayout(false);
@@ -680,6 +722,8 @@ namespace MediaCenter.LyricsFinder.Forms
         private System.Windows.Forms.CheckBox SerialServiceRequestsDuringAutomaticSearchCheckBox;
         private System.Windows.Forms.Label StrictSearchOnlyLabel;
         private System.Windows.Forms.CheckBox StrictSearchOnlyCheckBox;
+        private System.Windows.Forms.Label MaxLyricsPerServiceLabel;
+        private System.Windows.Forms.NumericUpDown MaxLyricsPerServiceUpDown;
         private System.Windows.Forms.Label CollectPlaylistInfoOnMcReconnectPluginLabel;
         private System.Windows.Forms.CheckBox CollectPlaylistInfoOnMcReconnectPlugingCheckBox;
         private System.Windows.Forms.Label CollectPlaylistInfoOnMcReconnectStandaloneLabel;

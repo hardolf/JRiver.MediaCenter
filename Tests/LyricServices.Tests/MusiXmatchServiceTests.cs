@@ -121,8 +121,35 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
             Assert.HasCount(2, service.SearchQueries);
             Assert.IsTrue(service.SearchQueries.All(q => q.Contains("f_has_lyrics=1")), "Both searches");
-            Assert.IsFalse(service.SearchQueries[0].Contains("page_size"), "The search by the artist keeps the default page");
+            Assert.Contains("page_size=10", service.SearchQueries[0], "The search by the artist asks for the max. lyrics per service");
             Assert.Contains("page_size=5", service.SearchQueries[1]);
+        }
+
+
+        [TestMethod]
+        [DataRow(3, 3, 3)]
+        [DataRow(20, 20, 5)]
+        public async Task ManualSearch_AsksForAtMostMaxLyrics(int maxLyrics, int artistPage, int titlePage)
+        {
+            var service = new SimulatedMusiXmatchService(200, 200, ("Artist", "Title", 1), ("Artist", "Title", 1), ("Artist", "Title", 1), ("Artist", "Title", 1));
+
+            service.LyricsFinderData.MainData.MaxLyricsPerService = maxLyrics;
+            await SearchAsync(service, isGetAll: true);
+
+            Assert.Contains($"page_size={artistPage}", service.SearchQueries[0]);
+            Assert.Contains($"page_size={titlePage}", service.SearchQueries[1]);
+            Assert.IsTrue(service.LyricCount <= maxLyrics, $"{service.LyricCount} lyric requests");
+        }
+
+
+        [TestMethod]
+        public async Task AutomaticSearch_KeepsTheDefaultPage()
+        {
+            var service = new SimulatedMusiXmatchService(200, 200, ("Artist", "Title", 1));
+
+            await SearchAsync(service);
+
+            Assert.DoesNotContain("page_size", service.SearchQueries.Single());
         }
 
 

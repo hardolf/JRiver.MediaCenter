@@ -188,6 +188,17 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
 
         [TestMethod]
+        public async Task ManualSearch_TakesAtMostMaxLyrics()
+        {
+            var service = Service(Record(1, "First lyric"), Record(2, "Second lyric"), Record(3, "Third lyric"));
+
+            service.LyricsFinderData.MainData.MaxLyricsPerService = 2;
+
+            Assert.HasCount(2, await SearchAsync(service, Item(), isGetAll: true));
+        }
+
+
+        [TestMethod]
         public async Task InstrumentalTrack_IsNotFound()
         {
             var service = Service(Record(1, null), Record(2, ""));

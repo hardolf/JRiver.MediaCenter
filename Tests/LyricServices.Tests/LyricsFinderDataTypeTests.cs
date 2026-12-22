@@ -109,6 +109,25 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
 
         [TestMethod]
+        [DataRow(null, 10)]
+        [DataRow(25, 25)]
+        [DataRow(0, 10)]
+        [DataRow(101, 10)]
+        public void MaxLyricsPerService_IsTheDefault_WhenMissingOrOutOfRange(int? saved, int expected)
+        {
+            var element = (saved == null) ? string.Empty : $"<MaxLyricsPerService>{saved}</MaxLyricsPerService>";
+            var serializer = new System.Xml.Serialization.XmlSerializer(typeof(MainDataType));
+
+            using (var reader = new StringReader($"<MainDataType>{element}</MainDataType>"))
+            {
+                var mainData = (MainDataType)serializer.Deserialize(reader);
+
+                Assert.AreEqual(expected, mainData.MaxLyricsPerService);
+            }
+        }
+
+
+        [TestMethod]
         public async Task RetiredService_IsRemoved()
         {
             await WriteDataFileAsync();

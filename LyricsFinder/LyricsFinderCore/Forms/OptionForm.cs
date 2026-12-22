@@ -140,6 +140,7 @@ namespace MediaCenter.LyricsFinder.Forms
                             _lyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectStandalone = CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.Checked;
                             _lyricsFinderData.MainData.DelayMilliSecondsBetweenSearches = (int)DelayMilliSecondsBetweenSearchesUpDown.Value;
                             // _lyricsFinderData.MainData.LastUpdateCheck = DateTime.Parse(LastUpdateCheckTextBox.Text, CultureInfo.InvariantCulture); // Readonly!
+                            _lyricsFinderData.MainData.MaxLyricsPerService = (int)MaxLyricsPerServiceUpDown.Value;
                             _lyricsFinderData.MainData.MaxQueueLength = (int)MaxQueueLengthUpDown.Value;
                             _lyricsFinderData.MainData.McAccessKey = McAccessKeyTextBox.Text;
                             _lyricsFinderData.MainData.MaxMcWsConnectAttempts = (int)MaxMcWsConnectAttemptsUpDown.Value;
@@ -193,6 +194,9 @@ namespace MediaCenter.LyricsFinder.Forms
                 CollectPlaylistInfoOnMcReconnectStandaloneCheckBox.Checked = _lyricsFinderData.MainData.CollectPlaylistInfoOnMcReconnectStandalone;
                 DelayMilliSecondsBetweenSearchesUpDown.Value = _lyricsFinderData.MainData.DelayMilliSecondsBetweenSearches;
                 LastUpdateCheckTextBox.Text = _lyricsFinderData.MainData.LastUpdateCheck.ToString(CultureInfo.CurrentCulture);
+                MaxLyricsPerServiceUpDown.Minimum = MainDataType.MaxLyricsPerServiceMinimum;
+                MaxLyricsPerServiceUpDown.Maximum = MainDataType.MaxLyricsPerServiceMaximum;
+                MaxLyricsPerServiceUpDown.Value = _lyricsFinderData.MainData.MaxLyricsPerService;
                 MaxQueueLengthUpDown.Value = _lyricsFinderData.MainData.MaxQueueLength;
                 McAccessKeyTextBox.Text = _lyricsFinderData.MainData.McAccessKey;
                 MaxMcWsConnectAttemptsUpDown.Value = _lyricsFinderData.MainData.MaxMcWsConnectAttempts;
@@ -318,6 +322,7 @@ namespace MediaCenter.LyricsFinder.Forms
                         e.Cancel = false;
                         break;
 
+                    case nameof(MaxLyricsPerServiceUpDown):
                     case nameof(MaxQueueLengthUpDown):
                     case nameof(MaxMcWsConnectAttemptsUpDown):
                     case nameof(UpdateCheckIntervalDaysUpDown):
