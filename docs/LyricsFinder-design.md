@@ -300,6 +300,11 @@ opted out the same day; see Considered and rejected.
     after less than a minute (its rate limit), with 5 seconds between requests the search ran for minutes and was given
     up with Esc. With "Strict search only" the same search was quick (STANDS4 then also requires the album, so it found
     nothing). The limit must therefore also cap the pages fetched per service, the right artist's first.
+  - **Decided 2026-12-22 (Bent), to be built right after Bent's own finds and before Richard's report:** one setting for
+    all services in Tools > Options, "Max. lyrics per service in a manual search", 1-100, default 10, applied in
+    `SelectMatchingSongs`; Musixmatch's artist search sends it as `page_size`. Its tooltip explains the cost of a high
+    value (time, rate limits such as the 403 of lyrics.com, the daily limits). New optional element
+    `MaxLyricsPerService` in `MainData`, ignored by older versions, 10 when missing; no migration.
 - **Log every HTTP request** (Bent, 2026-12-22) at debug level: start, address with keys redacted, status code and
   duration. Today the failures are only collected and shown when the search is over, so a search that hangs or is
   canceled leaves nothing in the log.
@@ -340,7 +345,8 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   - `DailyQuota`, `QuotaResetTime` and the service time zone from `Stands4Service`, its display properties and its
     `App.config`, and the `IsQuotaExceededAsync` override.
   - The "Next quota reset time" column of the Lyric Services window. "Req. today" stays, as it counts for all services.
-  - The text when STANDS4 rejects becomes "reports that its daily limit is reached", without a number.
+  - The text when STANDS4 rejects loses the number: "is exceeding the daily limit of 0 requests per day" becomes
+    "is exceeding the daily limit" (Bent, 2026-12-22, after STANDS4 really answered `DAILY USAGE EXCEEDED` in a test).
   - No schema migration: `XmlSerializer` skips the old elements on reading (`OnUnknownElement` does nothing), they
     disappear at the next save, and 1.4.1 reading a new file gets the defaults. Therefore 1.4.2, not 1.5.0 (Bent).
 - **The standalone main window and its fonts shrink when the lyrics window opens.** Reproduced by Bent on 2026-12-22
@@ -382,6 +388,14 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   size to the text; a label wider than a `StatusStrip` goes to its overflow, which a `StatusStrip` cannot show. That is
   why the "skipped" note above was not seen. Fix (Bent, 2026-12-22): the status lines follow the width of the window
   and wrap a long text, as the main window's status line has done since 1.4.1.
+  - **Progress while searching** (agreed with Bent, 2026-12-22): a manual search can run for minutes, so the status line
+    shows "page x of y" while the lyric pages are fetched, and ends with the number found: "0 lyrics", "1 lyric",
+    "2 lyrics" (Bent, 2026-12-22). One line per service, as they search at the same time, ending with "..." while
+    it searches and "." when it is done, e.g. "STANDS4 page 7 of 18..." above "Musixmatch page 5 of 5." (Bent).
+- **The order of the manual search results** (Bent, 2026-12-22): kept as in 1.4.1, the right artist first from all the
+  services, then the other artists, so browsing switches between the services. As it confuses (Bent forgot it himself),
+  the "Source:" line says " - other artist" on such a lyric, and the wiki page on the manual search must explain the
+  order at the 1.4.2 release. No dialog after the search.
 
 ## Considered and rejected
 
@@ -405,3 +419,6 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
 Bent's answer of 2026-12-15 says that 1.4.1 is planned for December 2026 with LRCLIB added,
 the three dead services removed, and the "Search all", CajunLyrics and item information
 fixes. It also mentions lyrics.ovh for 1.4.2.
+
+- **The 1.4.2 announcement must say that lyrics.ovh was opted out** (Bent, 2026-12-22), as the forum still expects it.
+  The reason is already in the 1.4.1 release notes ("Considered, but not included").

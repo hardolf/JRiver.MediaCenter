@@ -47,9 +47,9 @@
             this.CloseButton = new System.Windows.Forms.Button();
             this.LyricFormToolStripContainer = new System.Windows.Forms.ToolStripContainer();
             this.LyricFormFoundStatusStrip = new System.Windows.Forms.StatusStrip();
-            this.LyricFormFoundStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
+            this.LyricFormFoundStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.LyricFormStatusStrip = new System.Windows.Forms.StatusStrip();
-            this.LyricFormStatusLabel = new System.Windows.Forms.ToolStripStatusLabel();
+            this.LyricFormStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.LyricFormPanel = new System.Windows.Forms.Panel();
             this.LyricParmsPanel = new System.Windows.Forms.TableLayoutPanel();
             this.ArtistLabel = new System.Windows.Forms.Label();
@@ -234,13 +234,14 @@
             // 
             // LyricFormFoundStatusLabel
             // 
+            this.LyricFormFoundStatusLabel.AutoSize = false;
             this.LyricFormFoundStatusLabel.Name = "LyricFormFoundStatusLabel";
-            this.LyricFormFoundStatusLabel.Size = new System.Drawing.Size(0, 17);
+            this.LyricFormFoundStatusLabel.Size = new System.Drawing.Size(369, 17);
+            this.LyricFormFoundStatusLabel.Spring = true;
             this.LyricFormFoundStatusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // LyricFormStatusStrip
             // 
-            this.LyricFormStatusStrip.AutoSize = false;
             this.LyricFormStatusStrip.Dock = System.Windows.Forms.DockStyle.None;
             this.LyricFormStatusStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.LyricFormStatusLabel});
@@ -251,8 +252,10 @@
             // 
             // LyricFormStatusLabel
             // 
+            this.LyricFormStatusLabel.AutoSize = false;
             this.LyricFormStatusLabel.Name = "LyricFormStatusLabel";
-            this.LyricFormStatusLabel.Size = new System.Drawing.Size(0, 17);
+            this.LyricFormStatusLabel.Size = new System.Drawing.Size(369, 17);
+            this.LyricFormStatusLabel.Spring = true;
             this.LyricFormStatusLabel.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             // 
             // LyricFormPanel
@@ -740,7 +743,7 @@
         private System.Windows.Forms.Button SearchButton;
         private System.Windows.Forms.Button CloseButton;
         private System.Windows.Forms.StatusStrip LyricFormStatusStrip;
-        private System.Windows.Forms.ToolStripStatusLabel LyricFormStatusLabel;
+        private MediaCenter.LyricsFinder.WrappingStatusLabel LyricFormStatusLabel;
         private System.Windows.Forms.MenuStrip LyricFormMenuStrip;
         private System.Windows.Forms.ToolStripMenuItem EditMenuItem;
         private System.Windows.Forms.ToolStripMenuItem ToolsMenuItem;
@@ -776,7 +779,7 @@
         private System.Windows.Forms.ToolStripMenuItem EditReplaceMenuItem;
         private System.Windows.Forms.ToolStripMenuItem EditFindReplaceNextMenuItem;
         private System.Windows.Forms.StatusStrip LyricFormFoundStatusStrip;
-        private System.Windows.Forms.ToolStripStatusLabel LyricFormFoundStatusLabel;
+        private MediaCenter.LyricsFinder.WrappingStatusLabel LyricFormFoundStatusLabel;
         private System.Windows.Forms.ToolStripMenuItem EditRemoveExcessSpacesAndLineEndingsMenuItem;
         internal StartStopToolStripButton ToolsPlayStartStopButton;
         private System.Windows.Forms.ToolStripSeparator ToolsSeparator0;

@@ -123,6 +123,7 @@
     <Compile Include="Model\LyricSearch.cs" />
     <Compile Include="Model\LyricServices\DisplayProperty.cs" />
     <Compile Include="Model\LyricServices\ILyricService.cs" />
+    <Compile Include="Model\LyricServices\LyricPageProgress.cs" />
     <Compile Include="Model\LyricServices\LyricServiceExceptions.cs" />
     <Compile Include="Model\MainDataType.cs" />
     <Compile Include="Forms\OptionForm.cs">

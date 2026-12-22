@@ -349,6 +349,23 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         [XmlIgnore]
         public virtual string SuspendedReason { get; set; }
 
+        [NonSerialized]
+        private IProgress<LyricPageProgress> _pageProgress;
+
+        /// <summary>
+        /// Gets or sets where the service reports the lyric page it is fetching, see <see cref="ExtractMatchingLyricTextsAsync"/>.
+        /// </summary>
+        /// <value>
+        /// The receiver of the progress; <c>null</c> for none. Set by <see cref="LyricSearch"/> on the search clone, never copied
+        /// or saved.
+        /// </value>
+        [XmlIgnore]
+        public IProgress<LyricPageProgress> PageProgress
+        {
+            get => _pageProgress;
+            set => _pageProgress = value;
+        }
+
         /// <summary>
         /// Gets or sets the timeout in milliseconds.
         /// </summary>
@@ -628,12 +645,20 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all the lyrics; else stop at the first one.</param>
         /// <exception cref="ArgumentNullException">songs</exception>
+        /// <remarks>Each page is reported to <see cref="PageProgress"/> before it is fetched, and the end once more as done.</remarks>
         protected async Task ExtractMatchingLyricTextsAsync(IEnumerable<(Uri Uri, bool IsArtistMatch)> songs, CancellationToken cancellationToken, bool isGetAll)
         {
             if (songs == null) throw new ArgumentNullException(nameof(songs));
 
-            foreach (var (uri, isArtistMatch) in songs)
+            var songList = songs.ToList();
+            var page = 0;
+
+            while (page < songList.Count)
             {
+                var (uri, isArtistMatch) = songList[page++];
+
+                PageProgress?.Report(new LyricPageProgress(Credit.ServiceName, page, songList.Count));
+
                 var oldCount = FoundLyricList.Count;
                 var lyricText = await ExtractOneLyricTextAsync(uri, cancellationToken).ConfigureAwait(false);
 
@@ -643,6 +668,9 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 if (!isGetAll && !lyricText.IsNullOrEmptyTrimmed())
                     break;
             }
+
+            if (page > 0)
+                PageProgress?.Report(new LyricPageProgress(Credit.ServiceName, page, songList.Count, isDone: true));
         }
 
 

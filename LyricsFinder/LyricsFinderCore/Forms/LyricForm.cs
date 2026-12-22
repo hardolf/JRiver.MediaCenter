@@ -602,7 +602,7 @@ namespace MediaCenter.LyricsFinder.Forms
                 LyricTextBox.SelectionLength = 0;
 
                 Lyric = LyricTextBox.Text;
-                LyricFormFoundStatusLabel.Text = GetServiceText(serviceName);
+                LyricFormFoundStatusLabel.Text = GetServiceText(serviceName, foundLyric.IsOtherArtist);
             }
             catch (Exception ex)
             {
@@ -992,6 +992,15 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
+                // No search window opens when no lyric service can be used
+                var unusableText = LyricSearch.UnusableServicesText(LyricsFinderData);
+
+                if (unusableText != null)
+                {
+                    MessageBox.Show(this, unusableText, "No lyric service to search", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 // Create a pseudo MC playlist item for the search
                 var row = LyricCell.OwningRow;
 
@@ -1193,13 +1202,16 @@ namespace MediaCenter.LyricsFinder.Forms
         /// Gets the service count.
         /// </summary>
         /// <param name="serviceName">Name of the service.</param>
+        /// <param name="isOtherArtist">if set to <c>true</c> the lyric shown is by another artist, which the text says, as
+        /// the lyrics by the right artist come first, from all the services, and then those by other artists.</param>
         /// <returns>Hit count of the specified service.</returns>
-        private string GetServiceText(string serviceName)
+        private string GetServiceText(string serviceName, bool isOtherArtist)
         {
             var count = _serviceCounts.First(s => s.Key == serviceName).Value;
-            var lyricStr = (count > 1) ? "lyrics" : "lyric";
+            var lyricStr = (count == 1) ? "lyric" : "lyrics";
             var duration = _serviceDurations.First(s => s.Key == serviceName).Value;
-            var ret = $"Source: {serviceName} ({count} {lyricStr} found in {duration.TotalSeconds:###,##0.} seconds)";
+            var otherArtistStr = isOtherArtist ? " - other artist" : string.Empty;
+            var ret = $"Source: {serviceName}{otherArtistStr} ({count} {lyricStr} found in {duration.TotalSeconds:###,##0.} seconds)";
 
             return ret;
         }
@@ -1278,8 +1290,35 @@ namespace MediaCenter.LyricsFinder.Forms
             // Clear list and search for all the lyrics in each lyric service
             _foundLyricList.Clear();
 
+            // The page each service is fetching, in the order they first reported. Progress<T> calls back on the UI thread,
+            // as it is created there; a report still queued when the search is over is ignored, so it cannot hide the result.
+            var pageProgresses = new List<LyricPageProgress>();
+            var isSearching = true;
+            var pageProgress = new Progress<LyricPageProgress>(p =>
+            {
+                if (!isSearching) return;
+
+                var index = pageProgresses.FindIndex(x => x.ServiceName == p.ServiceName);
+
+                if (index < 0)
+                    pageProgresses.Add(p);
+                else
+                    pageProgresses[index] = p;
+
+                LyricFormStatusLabel.Text = LyricPageProgress.Text(pageProgresses);
+            });
+
             _cancellationTokenSource = new CancellationTokenSource();
-            var resultServices = await LyricSearch.SearchAsync(LyricsFinderData, _mcItem, lyricExceptions, _cancellationTokenSource.Token, true).ConfigureAwait(true);
+            List<AbstractLyricService> resultServices;
+
+            try
+            {
+                resultServices = await LyricSearch.SearchAsync(LyricsFinderData, _mcItem, lyricExceptions, _cancellationTokenSource.Token, true, null, pageProgress).ConfigureAwait(true);
+            }
+            finally
+            {
+                isSearching = false;
+            }
 
             // Process the results
             foreach (var service in resultServices)
@@ -1306,7 +1345,7 @@ namespace MediaCenter.LyricsFinder.Forms
             LyricFormTrackBar_ScrollAsync(this, new EventArgs());
 
             var end = DateTime.Now;
-            var lyricStr = (_foundLyricList.Count > 1) ? "lyrics" : "lyric";
+            var lyricStr = (_foundLyricList.Count == 1) ? "lyric" : "lyrics";
 
             LyricFormStatusLabel.Text = $"{_foundLyricList.Count} {lyricStr} found total in {(end - begin).TotalSeconds:###,##0.} seconds";
 

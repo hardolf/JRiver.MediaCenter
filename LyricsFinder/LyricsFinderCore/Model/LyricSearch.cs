@@ -46,6 +46,38 @@ namespace MediaCenter.LyricsFinder.Model
 
 
         /// <summary>
+        /// Gets the message that tells why no lyric service can be used, if so; checked before every search, manual and
+        /// "Search all", so that no search starts without a service to ask.
+        /// </summary>
+        /// <param name="lyricsFinderData">The lyrics finder data.</param>
+        /// <returns>
+        /// <c>null</c> if at least one service can be used; otherwise the message: no service is active, or each active
+        /// service with what it lacks or why it is suspended, and what to do.
+        /// </returns>
+        /// <exception cref="ArgumentNullException">lyricsFinderData</exception>
+        public static string UnusableServicesText(LyricsFinderDataType lyricsFinderData)
+        {
+            if (lyricsFinderData == null) throw new ArgumentNullException(nameof(lyricsFinderData));
+
+            if (AvailableServices(lyricsFinderData).Count > 0)
+                return null;
+
+            // ActiveLyricServices leaves the suspended services out, so they are found here
+            var active = lyricsFinderData.LyricServices.Where(s => s.IsImplemented && s.IsActive).ToList();
+
+            var head = (active.Count == 0)
+                ? "No lyric service is active."
+                : "None of the active lyric services can be used:" + Constants.DoubleNewLine
+                    + string.Join(Constants.NewLine, active.Select(s => $"- {s.Credit.ServiceName}: "
+                        + (s.IsSuspended ? $"suspended for this session: {s.SuspendedReason}" : s.MissingSettingText)));
+
+            return head + Constants.DoubleNewLine
+                + "Activate a service or enter what is missing in Tools > Lyric Services." + Constants.NewLine
+                + "The search is not started.";
+        }
+
+
+        /// <summary>
         /// Gets the result for an item from the results of the services that were asked.
         /// </summary>
         /// <param name="services">The service clones from <see cref="SearchAsync"/>.</param>
@@ -78,6 +110,7 @@ namespace MediaCenter.LyricsFinder.Model
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <param name="isGetAll">if set to <c>true</c> get all the lyrics from all the services; else stop at the first lyric found.</param>
         /// <param name="failures">The failures during this automatic search of many items; <c>null</c> for a single search.</param>
+        /// <param name="pageProgress">Receives the lyric page each service is fetching, see <see cref="AbstractLyricService.PageProgress"/>; <c>null</c> for none.</param>
         /// <returns>
         /// List of service clones.
         /// </returns>
@@ -98,7 +131,7 @@ namespace MediaCenter.LyricsFinder.Model
         /// <paramref name="exceptions"/>, the same way whether the services were called serially or in parallel. A service
         /// that is canceled because another one found a lyric has not failed.</para>
         /// </remarks>
-        public static async Task<List<AbstractLyricService>> SearchAsync(LyricsFinderDataType lyricsFinderData, McMplItem mcItem, IList<Exception> exceptions, CancellationToken cancellationToken, bool isGetAll = false, SearchFailures failures = null)
+        public static async Task<List<AbstractLyricService>> SearchAsync(LyricsFinderDataType lyricsFinderData, McMplItem mcItem, IList<Exception> exceptions, CancellationToken cancellationToken, bool isGetAll = false, SearchFailures failures = null, IProgress<LyricPageProgress> pageProgress = null)
         {
             var ret = new List<AbstractLyricService>(); // List of service clones
             var services = new List<AbstractLyricService>(); // List of services in LyricsFinderData
@@ -120,6 +153,8 @@ namespace MediaCenter.LyricsFinder.Model
                     // Reset before the search starts, or a fast first request could be counted and then reset away.
                     // The ...Today counters are kept on purpose: a quota check in the clone counts on them.
                     await serviceClone.ResetTotalCountersAsync();
+
+                    serviceClone.PageProgress = pageProgress;
 
                     var task = serviceClone.ProcessAsyncWrapper(mcItem, searchSource.Token, isGetAll);
 

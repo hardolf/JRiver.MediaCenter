@@ -1285,8 +1285,13 @@ namespace MediaCenter.LyricsFinder
             {
                 if (_isDesignTime) return;
 
-                // Asked before the search starts, while the user is still there
-                if (!ConfirmSkippedServices())
+                // Checked and asked before the search starts, while the user is still there
+                var unusableText = LyricSearch.UnusableServicesText(LyricsFinderData);
+
+                if (unusableText != null)
+                    MessageBox.Show(this, unusableText, "No lyric service to search", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                if ((unusableText != null) || !ConfirmSkippedServices())
                 {
                     SearchAllStartStopButton.SetRunningState(false);
                     ToolsSearchAllStartStopButton.SetRunningState(false);
