@@ -20,7 +20,7 @@ user report on 1.4.0. The architecture itself is described in `solution-overview
 | Lololyrics | API gives 404 also for a real lookup, main site is alive | Remove in 1.4.1 |
 | CajunLyrics | Works, but rate limited (see 1.4.1) | Keep and fix in 1.4.1 |
 | Musixmatch | Works. No free plan on the price page; the cheapest is $49 a month. | Keep, correct the texts |
-| STANDS4 | Blocked by bot protection on their side; support has been contacted. 2026-12-21: the API answers again (no WAF challenge, and Richard Martin used up his daily limit), but Bent got 403 Forbidden from both `abbreviations.com/services/v2` and `lyrics.com/lyric/…` during a search, while curl got 200 at once | Keep, await their answer |
+| STANDS4 | Blocked by bot protection on their side; support has been contacted. 2026-12-21: the API answers again (no WAF challenge, and Richard Martin used up his daily limit), but Bent got 403 Forbidden from both `abbreviations.com/services/v2` and `lyrics.com/lyric/…` during a search, while curl got 200 at once. 2026-12-22: the 403s were their rate limit, hit by the many lyric pages of a manual search (see "Limit the hits per search"); .NET's own `HttpClient` gets 200 too | Keep, await their answer |
 | LRCLIB | Free, no key, documented JSON API | Add in 1.4.1 |
 | lyrics.ovh | Free, no key; one lookup took 5 seconds and no uptime promise was found | Opted out 2026-12-19, see Considered and rejected |
 | Genius | The API returns a link to the song page, not the lyric | Not used |
@@ -293,6 +293,25 @@ opted out the same day; see Considered and rejected.
   - a parameter of Musixmatch in the Lyric Services window;
   - one setting for all services in Tools > Options, which would also limit the hits of the manual search.
   Either way it adds to the XML data file, so the schema change needs Bent's ok.
+  - **Also the lyric pages of a manual search** (Bent, 2026-12-22). A manual search fetches the page of every song with
+    the title, also by other artists unless "Strict search only" is set (`SelectMatchingSongs` and
+    `ExtractMatchingLyricTextsAsync` in `AbstractLyricService`), with no upper limit. STANDS4 always searches the title
+    alone, so a well-known title such as "Da Doo Ron Ron" gives many pages: with the default delay lyrics.com answered 403
+    after less than a minute (its rate limit), with 5 seconds between requests the search ran for minutes and was given
+    up with Esc. With "Strict search only" the same search was quick (STANDS4 then also requires the album, so it found
+    nothing). The limit must therefore also cap the pages fetched per service, the right artist's first.
+- **Log every HTTP request** (Bent, 2026-12-22) at debug level: start, address with keys redacted, status code and
+  duration. Today the failures are only collected and shown when the search is over, so a search that hangs or is
+  canceled leaves nothing in the log.
+- **An honest User-Agent for all lyric services** (Bent, 2026-12-22). LRCLIB already sends
+  `LyricsFinder v<version> (https://github.com/hardolf/JRiver.MediaCenter)`, read from the assembly; CajunLyrics,
+  Musixmatch and STANDS4 still get the fake IE11 string of `Utility.cs` (misspelled "Trident / 7.0; rv: 11.0"). The
+  version stays in the string (Bent): bans go by IP or key, a filter matches the name prefix, as asked of STANDS4, and
+  the version lets a service block one faulty version only. Built as `AbstractLyricService.UserAgent`, the default of
+  `RequestHeaders`. The fake IE11 string is gone from `Utility`: Utility 2.3.0 has `DefaultUserAgent`, its own honest
+  string until the application sets one; LyricsFinder sets it to its own at start (MCWS and the update check), the
+  MCReporting add-in to `DiscogsClient.UserAgent`. Tested live 2026-12-22: all four services, exe and plug-in,
+  MCReporting prices and Refresh Data.
 - **Title of the Options dialog** (Bent, 2026-12-20): "LyricsFinder Options", not "LyricsFinder setup"
   (`LyricsFinderCore.cs`, `new OptionForm("LyricsFinder setup", …)`).
 - **Playback from another playlist than "Playing Now".** Found by Bent 2026-12-18, 1.4.2 or later, not reported by users.
@@ -324,12 +343,16 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   - The text when STANDS4 rejects becomes "reports that its daily limit is reached", without a number.
   - No schema migration: `XmlSerializer` skips the old elements on reading (`OnUnknownElement` does nothing), they
     disappear at the next save, and 1.4.1 reading a new file gets the defaults. Therefore 1.4.2, not 1.5.0 (Bent).
-- **The standalone main window and its fonts shrink when the lyrics window opens.** Not seen on Bent's PC. Probable
-  cause: `LyricForm` hosts a WPF `ElementHost`, and the exe declares no DPI awareness; WPF, loaded for the first time,
+- **The standalone main window and its fonts shrink when the lyrics window opens.** Reproduced by Bent on 2026-12-22
+  with the released 1.4.1, main display at 125% after a new sign-in: the main window shrank from about 1230 to 990
+  pixels wide with smaller text, stayed so after the lyrics window was closed, and the play controls in its menu bar
+  (play button, slider, "0:00 / 2:44 - 1 of 695") disappeared. At 100% on the main display nothing shows, which is why
+  it was not seen before. Cause: `LyricForm` hosts a WPF `ElementHost`, and the exe declares no DPI awareness; WPF, loaded for the first time,
   makes the process DPI aware, and at a display scale above 100% Windows stops scaling the windows already open. The
   plug-in is not affected, as Media Center is DPI aware itself. Fix (Bent, 2026-12-21): declare `PerMonitorV2` from the
   start in the exe's `App.config` (with `EnableWindowsFormsHighDpiAutoResizing`), and test every form at 125% and
-  150%, not the smaller `DisableDpiAwareness` attribute.
+  150%, not the smaller `DisableDpiAwareness` attribute. The test must include the play controls of the main window
+  and moving a window between screens with different scales.
 - **Remember the last playlist** and load it at the start. Adds an optional element to the XML data file, which an older
   version ignores; agreed for 1.4.2 (Bent).
 - **Own icons for "Start search all" and "Start play".** The three start/stop buttons share one `ImageStart` image in

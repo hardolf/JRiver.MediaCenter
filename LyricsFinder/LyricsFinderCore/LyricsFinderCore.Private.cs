@@ -460,6 +460,10 @@ namespace MediaCenter.LyricsFinder
                 await StatusMessageAsync("Warning");
             }
 
+            // Before any request, so that the MCWS calls and the update check also name LyricsFinder
+            SharedComponents.Utility.DefaultUserAgent = AbstractLyricService.UserAgent;
+            await Logging.LogAsync(_progressPercentage, $"User-Agent: \"{SharedComponents.Utility.DefaultUserAgent}\".", true);
+
             // Lyric services and the local data file
             try
             {

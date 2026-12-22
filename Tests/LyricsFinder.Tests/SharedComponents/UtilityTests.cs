@@ -343,6 +343,32 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             Assert.AreEqual(expected, uri.IsHttpVersionOf(new Uri(httpsAddress)));
         }
 
+
+        [TestMethod]
+        public void DefaultUserAgent_IsUtilitysOwn_UntilTheApplicationSetsIt()
+        {
+            var old = Utility.DefaultUserAgent;
+
+            try
+            {
+                Utility.DefaultUserAgent = null;
+                var own = Utility.DefaultUserAgent;
+
+                Assert.StartsWith("JRiver.MediaCenter Utility v", own);
+                Assert.DoesNotContain("Mozilla", own);
+
+                Utility.DefaultUserAgent = "  Test v1.0  ";
+                Assert.AreEqual("Test v1.0", Utility.DefaultUserAgent);
+
+                Utility.DefaultUserAgent = " ";
+                Assert.AreEqual(own, Utility.DefaultUserAgent);
+            }
+            finally
+            {
+                Utility.DefaultUserAgent = old;
+            }
+        }
+
     }
 
 }

@@ -272,13 +272,27 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         protected virtual string QuotaExceededText => $"Lyric service \"{Credit.ServiceName}\" is exceeding its quota.";
 
         /// <summary>
-        /// Gets the HTTP headers to send with every request, e.g. a User-Agent naming LyricsFinder.
+        /// Gets the User-Agent that LyricsFinder sends to every lyric service.
         /// </summary>
         /// <value>
-        /// The headers; <c>null</c> to send the default ones only.
+        /// The name, the version and a link, e.g. "LyricsFinder v1.4.2 (https://github.com/hardolf/JRiver.MediaCenter)".
+        /// </value>
+        /// <remarks>
+        /// The version stays in the string: a service blocks by IP or key, a filter on the User-Agent matches the
+        /// "LyricsFinder" prefix, and the version lets a service block one faulty version only. LRCLIB asks for this form.
+        /// </remarks>
+        public static string UserAgent { get; } =
+            $"LyricsFinder v{typeof(AbstractLyricService).Assembly.GetName().Version.ToString(3)} (https://github.com/hardolf/JRiver.MediaCenter)";
+
+        /// <summary>
+        /// Gets the HTTP headers to send with every request.
+        /// </summary>
+        /// <value>
+        /// The headers; by default only the <see cref="UserAgent"/>. An override adds its own headers to these.
         /// </value>
         [XmlIgnore]
-        protected virtual IReadOnlyDictionary<string, string> RequestHeaders => null;
+        protected virtual IReadOnlyDictionary<string, string> RequestHeaders
+            => new Dictionary<string, string> { { "User-Agent", UserAgent } };
 
         /// <summary>
         /// Gets or sets the request count today.
@@ -661,13 +675,28 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             {
                 ret = await throttle.RunAsync(async () =>
                 {
+                    var clock = Stopwatch.StartNew();
+                    var outcome = "failed";
+
                     try
                     {
-                        return await SendHttpGetAsync(requestUri, cancellationToken).ConfigureAwait(false);
+                        var text = await SendHttpGetAsync(requestUri, cancellationToken).ConfigureAwait(false);
+
+                        outcome = $"OK, {(text?.Length ?? 0).ToString(CultureInfo.InvariantCulture)} characters";
+
+                        return text;
+                    }
+                    catch (Exception ex)
+                    {
+                        outcome = GetRequestOutcome(ex, cancellationToken);
+                        throw;
                     }
                     finally
                     {
                         await IncrementRequestCountersAsync().ConfigureAwait(false); // Every attempt counts
+
+                        // Each attempt is logged when it ends, so a search that is canceled or hangs still shows its requests
+                        await Logging.LogAsync(0, $"{Credit.ServiceName} request {outcome} after {clock.ElapsedMilliseconds.ToString(CultureInfo.InvariantCulture)} ms: {requestUri.RedactQuery()}", true).ConfigureAwait(false);
                     }
                 }, pause, cancellationToken).ConfigureAwait(false);
             }
@@ -710,6 +739,30 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         protected virtual Task<string> SendHttpGetAsync(Uri requestUri, CancellationToken cancellationToken)
         {
             return SharedComponents.Utility.HttpGetStringAsync(requestUri, RequestHeaders, TimeoutMilliSeconds, cancellationToken);
+        }
+
+
+        /// <summary>
+        /// Gets a short text telling how a failed request ended, for the request log.
+        /// </summary>
+        /// <param name="exception">The exception the request ended with.</param>
+        /// <param name="cancellationToken">The cancellation token of the search.</param>
+        /// <returns>E.g. "canceled", "timed out", "HTTP 403" or "failed (IOException)".</returns>
+        protected static string GetRequestOutcome(Exception exception, CancellationToken cancellationToken)
+        {
+            switch (exception)
+            {
+                case OperationCanceledException _ when cancellationToken.IsCancellationRequested:
+                    return "canceled";
+                case HttpBotChallengeException ex:
+                    return $"met a bot challenge, HTTP {(int)ex.StatusCode}";
+                case HttpStatusException ex:
+                    return $"HTTP {(int)ex.StatusCode}";
+                case System.Net.Http.HttpRequestException ex when ex.InnerException is OperationCanceledException:
+                    return "timed out";
+                default:
+                    return $"failed ({exception?.GetType().Name})";
+            }
         }
 
 

@@ -32,10 +32,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         private const int _pauseMilliSeconds = 700;
         private const int _pauseWithAppIdMilliSeconds = 350;
 
-        // LRCLIB requires the name and version of the application and a link to it
-        private static readonly string _userAgent =
-            $"LyricsFinder v{typeof(LrclibService).Assembly.GetName().Version.ToString(3)} (https://github.com/hardolf/JRiver.MediaCenter)";
-
 
         /// <summary>
         /// Gets or sets the optional application ID from https://lrclib.net/developers.
@@ -51,12 +47,14 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         protected override int MinimumPauseMilliSeconds => AppId.IsNullOrEmptyTrimmed() ? _pauseMilliSeconds : _pauseWithAppIdMilliSeconds;
 
         /// <inheritdoc />
+        /// <remarks>LRCLIB requires the name and version of the application and a link to it, which the
+        /// <see cref="AbstractLyricService.UserAgent"/> holds.</remarks>
         [XmlIgnore]
         protected override IReadOnlyDictionary<string, string> RequestHeaders
         {
             get
             {
-                var ret = new Dictionary<string, string> { { "User-Agent", _userAgent } };
+                var ret = base.RequestHeaders.ToDictionary(h => h.Key, h => h.Value);
 
                 if (!AppId.IsNullOrEmptyTrimmed())
                     ret.Add("Lrclib-App-Id", AppId.Trim());

@@ -101,9 +101,33 @@ namespace MediaCenter.SharedComponents
                 // { "Accept-Charset", "ISO-8859-1" }, // Avoid this, obsolete
                 // { "Accept", "text/html,application/xhtml+xml,application/xml" }, // Not used yet...
                 { "Accept-Encoding", "gzip, deflate" }, // Only use this if also using AutomaticDecompression on the handler, as it will otherwise make problems with some lyric services, e.g. CajunLyricsService
-                { "User-Agent", "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident / 7.0; rv: 11.0) like Gecko"} // Internet Explorer 11 on Wondows 10
-                // { "User-Agent", "Mozilla/5.0 (Windows NT 6.2; WOW64; rv:19.0) Gecko/20100101 Firefox/19.0" } // Not used, as it is browser version dependent
+                // The User-Agent is not among these, as the application may set it after the clients are created, see DefaultUserAgent
             };
+
+        // Utility's own User-Agent, until the application sets its own
+        private static readonly string _ownUserAgent =
+            $"JRiver.MediaCenter Utility v{typeof(Utility).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>()?.Version ?? "0"} (https://github.com/hardolf/JRiver.MediaCenter)";
+
+        private static string _defaultUserAgent = _ownUserAgent;
+
+
+        /// <summary>
+        /// Gets or sets the User-Agent sent with every HTTP request that does not set its own.
+        /// </summary>
+        /// <value>
+        /// Set it once at start to the application's name, version and link, e.g.
+        /// "LyricsFinder v1.4.2 (https://github.com/hardolf/JRiver.MediaCenter)"; empty or <c>null</c> restores Utility's
+        /// own, "JRiver.MediaCenter Utility v&lt;version&gt; (…)".
+        /// </value>
+        /// <remarks>
+        /// The application sets it rather than Utility finding it, as a plug-in or an add-in runs inside another program
+        /// (Media Center, Excel), which would otherwise be named.
+        /// </remarks>
+        public static string DefaultUserAgent
+        {
+            get => Volatile.Read(ref _defaultUserAgent);
+            set => Volatile.Write(ref _defaultUserAgent, value.IsNullOrEmptyTrimmed() ? _ownUserAgent : value.Trim());
+        }
 
 
         /// <summary>
@@ -661,6 +685,9 @@ namespace MediaCenter.SharedComponents
                 {
                     request.Headers.TryAddWithoutValidation(header.Key, header.Value);
                 }
+
+                if (!request.Headers.Contains("User-Agent"))
+                    request.Headers.TryAddWithoutValidation("User-Agent", DefaultUserAgent);
 
                 timeoutSource.CancelAfter(timeout);
 

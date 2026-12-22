@@ -33,6 +33,10 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
             protected override int MinimumPauseMilliSeconds => 0;
 
+            public IReadOnlyDictionary<string, string> Headers => RequestHeaders;
+
+            public static string Outcome(Exception exception, CancellationToken cancellationToken) => GetRequestOutcome(exception, cancellationToken);
+
 
             public SimulatedStands4Service(bool isStrict, params (string Artist, string Album, string Song)[] songs)
             {
@@ -82,6 +86,37 @@ namespace MediaCenter.LyricsFinder.ServiceTests
         {
             CollectionAssert.AreEqual(new[] { "Lyric 3", "Lyric 1", "Lyric 0" }, await SearchAsync(true, false));
             CollectionAssert.AreEqual(new[] { "Lyric 3" }, await SearchAsync(true, true));
+        }
+
+
+        [TestMethod]
+        public void RequestHeaders_NameLyricsFinder_WithoutAnOverride()
+        {
+            var service = new SimulatedStands4Service(false);
+
+            Assert.AreEqual(AbstractLyricService.UserAgent, service.Headers["User-Agent"]);
+            Assert.StartsWith("LyricsFinder v", AbstractLyricService.UserAgent);
+            Assert.DoesNotContain("Trident", AbstractLyricService.UserAgent);
+        }
+
+
+        [TestMethod]
+        public void GetRequestOutcome_TellsHowTheRequestEnded()
+        {
+            using (var canceled = new CancellationTokenSource())
+            {
+                canceled.Cancel();
+
+                Assert.AreEqual("canceled", SimulatedStands4Service.Outcome(new OperationCanceledException(), canceled.Token));
+            }
+
+            Assert.AreEqual("HTTP 403", SimulatedStands4Service.Outcome(
+                new SharedComponents.HttpStatusException("x", System.Net.HttpStatusCode.Forbidden), CancellationToken.None));
+            Assert.AreEqual("met a bot challenge, HTTP 202", SimulatedStands4Service.Outcome(
+                new SharedComponents.HttpBotChallengeException("x", System.Net.HttpStatusCode.Accepted, "AWS WAF"), CancellationToken.None));
+            Assert.AreEqual("timed out", SimulatedStands4Service.Outcome(
+                new System.Net.Http.HttpRequestException("x", new OperationCanceledException()), CancellationToken.None));
+            Assert.AreEqual("failed (IOException)", SimulatedStands4Service.Outcome(new System.IO.IOException(), CancellationToken.None));
         }
 
     }
