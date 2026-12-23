@@ -213,6 +213,11 @@ namespace MediaCenter.LyricsFinder
 
             InitializeComponent();
 
+            // The column headers follow the grid's font, which follows a move to a display with another scale; the
+            // header style's own copy of the font did not (1a6b10)
+            // net48 DPI workaround: the header style keeps its own unscaled copy of the font
+            MainGridView.ColumnHeadersDefaultCellStyle.Font = null;
+
             if (!_isDesignTime)
                 RegisterGlobalExceptionHandlers();
         }
@@ -827,7 +832,7 @@ namespace MediaCenter.LyricsFinder
             try
             {
                 // Save the columns' widths, unless the columns only follow the width of the window
-                var columnWidths = GridColumnWidths.ToText(MainGridView);
+                var columnWidths = GridColumnWidths.ToText(MainGridView, DeviceDpi);
 
                 if (columnWidths == LyricsFinderData.MainData.MainGridColumnWidths) return;
 

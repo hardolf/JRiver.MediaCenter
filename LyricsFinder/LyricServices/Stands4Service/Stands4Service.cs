@@ -31,24 +31,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
     {
 
         /// <summary>
-        /// Gets or sets the daily quota.
-        /// </summary>
-        /// <value>
-        /// The daily quota.
-        /// </value>
-        [XmlElement]
-        public virtual int DailyQuota { get; set; }
-
-        /// <summary>
-        /// Gets or sets the quota reset time, with time zone of the lyric server.
-        /// </summary>
-        /// <value>
-        /// The quota reset time.
-        /// </value>
-        [XmlElement]
-        public virtual ServiceDateTimeWithZone QuotaResetTime { get; set; }
-
-        /// <summary>
         /// Gets or sets the token.
         /// </summary>
         /// <value>
@@ -80,7 +62,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             : base()
         {
             IsImplemented = true;
-            QuotaResetTime = new ServiceDateTimeWithZone(DateTime.Now.Date, TimeZoneInfo.Local); // Default is midnight in the client time zone
         }
 
 
@@ -93,8 +74,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         {
             if (source is null) throw new ArgumentNullException(nameof(source));
 
-            DailyQuota = source.DailyQuota;
-            QuotaResetTime = source.QuotaResetTime;
             Token = source.Token;
             UserId = source.UserId;
         }
@@ -126,49 +105,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         {
             base.CreateDisplayProperties();
 
-            const string defTz = "UTC";
-            var errMsg = string.Empty;
-
             DisplayProperties.Add(nameof(Token), Token, null, isEditAllowed: true);
             DisplayProperties.Add(nameof(UserId), UserId, "User ID", isEditAllowed: true);
-            DisplayProperties.Add(nameof(DailyQuota), DailyQuota.ToString(Constants.IntegerFormat, CultureInfo.CurrentCulture), 
-                "Max. daily number of requests", "The quota for maximum daily number of requests to the lyric service", true, 0);
-
-            try
-            {
-                DisplayProperties.Add("QuotaResetTimeZone", "QuotaResetTime", "TimeZoneId", QuotaResetTime.ServiceTimeZone.StandardName, 
-                    "Service time zone", "The display name for the lyric server time zone's standard time. " + Constants.NewLine +
-                    "See the Name column on https://en.wikipedia.org/wiki/List_of_time_zone_abbreviations", true, defTz);
-            }
-            catch (TimeZoneNotFoundException ex)
-            {
-                errMsg = $"{ex.Message} Please set the proper time zone name, e.g. \"{defTz}\".";
-                QuotaResetTime = new ServiceDateTimeWithZone(DateTime.UtcNow, TimeZoneInfo.Utc);
-                DisplayProperties.Add("QuotaResetTimeZone", "QuotaResetTime", "TimeZoneId", QuotaResetTime.ServiceTimeZone.StandardName, 
-                    "Service time zone", "The display name for the lyric server time zone's standard time. " + Constants.NewLine +
-                    "See the Name column on https://en.wikipedia.org/wiki/List_of_time_zone_abbreviations", true, defTz);
-            }
-
-            try
-            {
-                DisplayProperties.Add("QuotaResetTimeService", "QuotaResetTime", "ServiceLocalTime", QuotaResetTime.ServiceLocalTime.AddDays(1).ToString(Constants.DateTimeFormat, CultureInfo.CurrentCulture),
-                    "Next quota reset local time, service", "The next quota reset, local time for the lyric service", true,
-                    DateTime.Now.ToLocalTime().AddDays(1).ToString(Constants.DateTimeFormat, CultureInfo.CurrentCulture));
-            }
-            catch (TimeZoneNotFoundException ex)
-            {
-                errMsg = $"{ex.Message}.";
-                QuotaResetTime = new ServiceDateTimeWithZone(DateTime.UtcNow, TimeZoneInfo.Utc);
-                DisplayProperties.Add("QuotaResetTimeZone", "QuotaResetTime", "TimeZoneId", QuotaResetTime.ServiceTimeZone.StandardName, 
-                    "Service time zone", "The display name for the lyric server time zone's standard time. " + Constants.NewLine +
-                    "See the Name column on https://en.wikipedia.org/wiki/List_of_time_zone_abbreviations", true, defTz);
-            }
-
-            DisplayProperties.Add("QuotaResetTimeClient", QuotaResetTime.ClientLocalTime.AddDays(1).ToString(Constants.DateTimeFormat, CultureInfo.CurrentCulture), 
-                "Next quota reset local time, this client", "The next quota reset, local time for the client machine", false);
-
-            if (!errMsg.IsNullOrEmptyTrimmed())
-                throw new Exception(errMsg);
         }
 
 
@@ -232,39 +170,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
-        /// Gets value indicating whether this service's quota is exceeded.
-        /// </summary>
-        /// <returns>
-        ///   <c>true</c> if this service's quota is exceeded; otherwise, <c>false</c>.
-        /// </returns>
-        public override async Task<bool> IsQuotaExceededAsync()
-        {
-            var ret = await base.IsQuotaExceededAsync().ConfigureAwait(false);
-
-            // UTC date / time calculations for the quota
-            var nowDate = DateTime.UtcNow.Date;
-            var quotaDate = QuotaResetTime.UniversalTime.Date;
-            var quotaDiffDays = (int)Math.Ceiling(nowDate.Subtract(quotaDate).TotalDays);
-
-            if (quotaDiffDays > 0)
-            {
-                QuotaResetTime.AddDays(quotaDiffDays);
-                await ResetTodayCountersAsync().ConfigureAwait(false);
-                await Logging.LogAsync(0, $"A new quota-day has begun for lyric service \"{Credit.ServiceName}\", request counters are reset.").ConfigureAwait(false);
-            }
-
-            ret = (DailyQuota > 0) && (RequestCountToday > DailyQuota);
-
-            // For now, we will not return the calculation result.
-            // Instead we let the lyric service tell us in its response, when the quota has been exceeded.
-            // Look for "<ERROR>DAILY USAGE EXCEEDED</ERROR>" in the ProcessAsync method.
-            ret = false;
-
-            return ret;
-        }
-
-
-        /// <summary>
         /// Processes the specified MediaCenter item.
         /// </summary>
         /// <param name="mcItem">The current Media Center item.</param>
@@ -274,8 +179,8 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         ///   <see cref="AbstractLyricService" /> descendant object of type <see cref="Stands4Service" />.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
-        /// <exception cref="LyricsQuotaExceededException">The service is exceeding the daily limit of <see cref="DailyQuota"/> requests;
-        /// it is suspended for the rest of the session.</exception>
+        /// <exception cref="LyricsQuotaExceededException">STANDS4 answers that the daily limit is exceeded;
+        /// the service is suspended for the rest of the session.</exception>
         /// <exception cref="LyricServiceCommunicationException"></exception>
         /// <exception cref="LyricServiceBaseException"></exception>
         /// <exception cref="NullReferenceException">Response is null</exception>
@@ -372,7 +277,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// Gets the text telling that this service is exceeding its daily request limit.
         /// </summary>
         protected override string QuotaExceededText
-            => $"Lyric service \"{Credit.ServiceName}\" is exceeding the daily limit of {DailyQuota} requests per day.";
+            => $"Lyric service \"{Credit.ServiceName}\" is exceeding the daily limit.";
 
 
         /// <summary>
@@ -381,13 +286,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         public override async Task RefreshServiceSettingsAsync()
         {
             await base.RefreshServiceSettingsAsync().ConfigureAwait(false);
-
-            if (IsConfigurationFileUsed)
-            {
-                var quotaResetTimeZone = TimeZoneInfo.FindSystemTimeZoneById(ServiceSettingsValue("QuotaResetTimeZone"));
-
-                QuotaResetTime = new ServiceDateTimeWithZone(DateTime.Parse(ServiceSettingsValue("QuotaResetTime"), CultureInfo.CurrentCulture), quotaResetTimeZone);
-            }
 
             CreateDisplayProperties();
         }
@@ -404,13 +302,7 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
             var dps = new Dictionary<string, DisplayProperty>
             {
                 { nameof(Token), Token },
-                { nameof(UserId), UserId },
-                { nameof(DailyQuota), DailyQuota.ToString(Constants.IntegerFormat, CultureInfo.CurrentCulture) },
-
-                { "QuotaResetTimeZone", "QuotaResetTime", "TimeZoneId", QuotaResetTime.ServiceTimeZone.StandardName, null },
-
-                { "QuotaResetTimeService", QuotaResetTime.ServiceLocalTime.AddDays(1).ToString(Constants.DateTimeFormat, CultureInfo.CurrentCulture) },
-                { "QuotaResetTimeClient", QuotaResetTime.ClientLocalTime.AddDays(1).ToString(Constants.DateTimeFormat, CultureInfo.CurrentCulture) }
+                { nameof(UserId), UserId }
             };
         }
 

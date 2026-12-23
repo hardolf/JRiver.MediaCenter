@@ -44,7 +44,6 @@ namespace MediaCenter.LyricsFinder.ServiceTests
                 Credit.ServiceName = "STANDS4";
                 Credit.ServiceUrl = new Uri("https://stands4.invalid/lyrics.php");
                 Token = UserId = "test";
-                DailyQuota = 100;
                 IsActive = true;
                 LyricsFinderData = new LyricsFinderDataType();
                 LyricsFinderData.MainData.DelayMilliSecondsBetweenSearches = 0;

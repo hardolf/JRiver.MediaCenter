@@ -32,6 +32,7 @@ namespace MediaCenter.LyricsFinder.Forms
         private ErrorForm()
         {
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
 
             AllowTransparency = false;
             ErrorTextBox.SizeChanged += (sender, e) => UpdateScrollBars();
@@ -58,7 +59,7 @@ namespace MediaCenter.LyricsFinder.Forms
             {
                 var size = TextRenderer.MeasureText(ErrorTextBox.Text, ErrorTextBox.Font, new Size(int.MaxValue, int.MaxValue), TextMeasureFlags);
 
-                return size + TextSlack;
+                return size + LogicalToDeviceUnits(TextSlack);
             }
         }
 
@@ -221,6 +222,28 @@ namespace MediaCenter.LyricsFinder.Forms
             {
                 await ErrorHandling.ShowAndLogErrorHandlerAsync($"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event..", ex);
             }
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            this.ApplyDisplayDpi();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display.</remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
         }
 
     }

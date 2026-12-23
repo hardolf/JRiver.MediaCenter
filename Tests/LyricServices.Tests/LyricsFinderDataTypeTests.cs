@@ -128,6 +128,32 @@ namespace MediaCenter.LyricsFinder.ServiceTests
 
 
         [TestMethod]
+        public async Task RemovedQuotaElements_OfAnOlderVersion_AreSkipped()
+        {
+            SetKnownTypes(typeof(Stands4Service));
+
+            var data = new LyricsFinderDataType(_path);
+
+            data.LyricServices.Add(new Stands4Service { Token = "secret", UserId = "user" });
+            await data.SaveAsync();
+
+            // As 1.4.1 wrote them
+            var xml = File.ReadAllText(_path);
+            var old = "<Token>secret</Token><DailyQuota>100</DailyQuota>"
+                + "<QuotaResetTime><DateTime>2026-12-22T04:00:00</DateTime><TimeZoneId>Eastern Standard Time</TimeZoneId></QuotaResetTime>";
+
+            Assert.Contains("<Token>secret</Token>", xml);
+            File.WriteAllText(_path, xml.Replace("<Token>secret</Token>", old));
+
+            var service = LyricsFinderDataType.Load(_path).LyricServices.Single() as Stands4Service;
+
+            Assert.IsNotNull(service);
+            Assert.AreEqual("secret", service.Token);
+            Assert.AreEqual("user", service.UserId);
+        }
+
+
+        [TestMethod]
         public async Task RetiredService_IsRemoved()
         {
             await WriteDataFileAsync();

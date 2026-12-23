@@ -38,6 +38,11 @@ namespace MediaCenter.LyricsFinder.Forms
         private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private readonly string _initLyric = string.Empty;
         private readonly bool _isSearch = false;
+        private readonly bool _isHandleCreatedBeforeLocation; // Diagnosis of point 5, temporary
+        private readonly bool _isMovedWhenShown;
+        private readonly Point _preferredLocation;
+        private readonly Size _minimumSizeAtLogicalDpi;
+        private readonly Size _maximumSizeAtLogicalDpi;
         private string _finalLyric = string.Empty;
         private LyricForm _searchForm = null;
         private readonly List<FoundLyricType> _foundLyricList = new List<FoundLyricType>();
@@ -94,6 +99,15 @@ namespace MediaCenter.LyricsFinder.Forms
         protected LyricForm()
         {
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)
+            _minimumSizeAtLogicalDpi = MinimumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+            _maximumSizeAtLogicalDpi = MaximumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+
+            // net48 workaround: the form's size grip reads the mouse position unsigned, so on a display left of or above
+            // the primary one the whole bottom border resizes like the bottom-right corner (1a8t)
+            SizeGripStyle = SizeGripStyle.Hide;
 
             AllowTransparency = false;
         }
@@ -140,12 +154,20 @@ namespace MediaCenter.LyricsFinder.Forms
             if (size != null)
                 Size = size.Value;
 
+            if (isSearch)
+                location.Offset(-Size.Width + 10, 0);
+
+            // Before anything below can create the window: on a display with another scale than the one Windows Forms
+            // expects, the window is created elsewhere and moved there when it is shown (1a)
+            _isHandleCreatedBeforeLocation = IsHandleCreated;
+            _preferredLocation = location;
+            _isMovedWhenShown = this.PlaceForDisplayDpi(location);
+
             // Create a pseudo MC playlist item for the search
             var row = lyricCell.OwningRow;
 
             if (isSearch)
             {
-                location.Offset(-Size.Width + 10, 0);
                 ArtistTextBox.ReadOnly = true;
                 AlbumTextBox.ReadOnly = true;
                 TrackTextBox.ReadOnly = true;
@@ -205,7 +227,6 @@ namespace MediaCenter.LyricsFinder.Forms
             AlbumTextBox.Text = _mcItem.Album;
             TrackTextBox.Text = _mcItem.Name;
 
-            Location = location;
             LyricCell = lyricCell;
             LyricTextBox.SelectionStart = 0;
             LyricTextBox.SelectionLength = 0;
@@ -291,7 +312,7 @@ namespace MediaCenter.LyricsFinder.Forms
 
                 _callback(this);
 
-                LyricsFinderData.MainData.LyricFormSize = Size;
+                LyricsFinderData.MainData.LyricFormSize = Size.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi); // Saved at 100 %
                 await LyricsFinderData.SaveAsync();
             }
             catch (Exception ex)
@@ -477,6 +498,64 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Logs what happens to the window, with its bounds and DPI, at debug level (diagnosis of 1a7, temporary).
+        /// </summary>
+        /// <param name="what">What happened, e.g. "visible changed".</param>
+        private void LogDiagnosis(string what)
+        {
+            var handle = IsHandleCreated ? Handle.ToInt64() : 0;
+
+            _ = Logging.LogAsync(0, $"{(_isSearch ? "Search" : "Lyrics")} window 0x{handle:X} {what}: bounds {Bounds}, "
+                + $"visible {Visible}, DPI {DeviceDpi} (temporary diagnosis)", true);
+        }
+
+
+        /// <inheritdoc />
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            LogDiagnosis("visible changed"); // 1a7a, temporary
+            base.OnVisibleChanged(e);
+        }
+
+
+        /// <inheritdoc />
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            LogDiagnosis("location changed"); // 1a7a, temporary
+            base.OnLocationChanged(e);
+        }
+
+
+        /// <inheritdoc />
+        protected override void OnSizeChanged(EventArgs e)
+        {
+            LogDiagnosis("size changed"); // 1a7a, temporary
+            base.OnSizeChanged(e);
+        }
+
+
+        /// <inheritdoc />
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            LogDiagnosis("closing"); // 1a7a, temporary
+            base.OnFormClosing(e);
+        }
+
+
+        /// <inheritdoc />
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            LogDiagnosis("closed"); // 1a7a, temporary
+
+            // net48 DPI workaround: hidden before it is destroyed, as a dialog is, since a visible window shows the DPI
+            // changes it gets while its WPF part is torn down, a flicker of wrong sizes (1a7g)
+            Hide();
+
+            base.OnFormClosed(e);
+        }
+
+
+        /// <summary>
         /// Handles the Load event of the LyricForm control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -488,15 +567,19 @@ namespace MediaCenter.LyricsFinder.Forms
             try
             {
                 msg = $"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event. ";
-                var requestedBounds = new Rectangle(Location, Size);
+                // The saved size is at 100 %; now the window knows the DPI of the display it is on (point 5)
+                if (!_isSearch)
+                    Size = LyricsFinderData.MainData.LyricFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi);
+                else if (_isMovedWhenShown && (OwnerForm != null))
+                    Size = OwnerForm.Size.ScaleForDpi(OwnerForm.DeviceDpi, DeviceDpi); // Until the move scales it back (1a10a)
 
-                if (_isSearch && (OwnerForm != null))
-                    PlaceBesideOwner();
-                else
-                    this.SetFormLocationAndSize(Location, Size);
+                var requestedBounds = new Rectangle(_preferredLocation, Size);
+
+                if (!_isMovedWhenShown)
+                    PlaceWindow();
 
                 BringToFront();
-                await LogWindowStateAsync($"loaded, requested {requestedBounds}");
+                await LogWindowStateAsync($"loaded, requested {requestedBounds}, window created before its location was set: {_isHandleCreatedBeforeLocation}, moved when shown: {_isMovedWhenShown}");
                 Shown += async (s, ev) => await LogWindowStateAsync("shown");
 
                 if (_isSearch)
@@ -1264,17 +1347,82 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
+        /// Places the window where it was the last time, or the search window beside its owner, the same size.
+        /// </summary>
+        private void PlaceWindow()
+        {
+            if (_isSearch && (OwnerForm != null))
+            {
+                Size = OwnerForm.Size; // Both windows the same size (1a10b)
+                PlaceBesideOwner();
+            }
+            else
+                this.SetFormLocationAndSize(Location, Size);
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// A window created on another display than its own is moved there now, when it is visible: Windows then sends the
+        /// real DPI messages, and Windows Forms and WPF scale it (1a).
+        /// </remarks>
+        // net48 DPI workaround: the window is moved to its display when it is visible, see PlaceForDisplayDpi
+        protected override void OnShown(EventArgs e)
+        {
+            if (_isMovedWhenShown)
+            {
+                Location = _preferredLocation;
+
+                // The saved size again, as the scaling on the move may be a pixel or two off
+                if (!_isSearch)
+                    Size = LyricsFinderData.MainData.LyricFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi);
+
+                PlaceWindow();
+            }
+
+            base.OnShown(e);
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Scales the size limits before Windows Forms sets the new size, as it does not scale them itself (1a8),
+        /// and places the play control again after Windows Forms has scaled the window to the new display.
+        /// </remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            if (e is null) throw new ArgumentNullException(nameof(e));
+
+            // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
+
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
+
+            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            PositionAndResizeMcPlayControl();
+
+            // Once more after the menu has been laid out with its new font
+            if (IsHandleCreated)
+                BeginInvoke(new Action(PositionAndResizeMcPlayControl));
+        }
+
+
+        /// <summary>
         /// Resizes the Media Center play control.
         /// </summary>
         public void PositionAndResizeMcPlayControl()
         {
             if (LyricsFinderCore.McPlayControl == null) return;
 
-            const int margin = 40;
+            var margin = LogicalToDeviceUnits(4);
 
             var refCtl = HelpMenuItem;
             // var refScreenLocation = refCtl.PointToScreen(refCtl.Location);
-            var leftOffset = refCtl.Bounds.X + margin;
+            var leftOffset = refCtl.Bounds.Right + margin; // From the right edge, which follows the font of the menu
             //var left = refScreenLocation.X + leftOffset;
             //var top = refScreenLocation.Y;
             var left = leftOffset;

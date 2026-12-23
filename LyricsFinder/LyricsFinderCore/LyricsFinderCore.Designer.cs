@@ -27,6 +27,7 @@ namespace MediaCenter.LyricsFinder
                 try { if (_bitmapForm != null) _bitmapForm.Close(); } catch { /* Ignore */ }
                 try { if (_lyricForm != null) _lyricForm.Close(); } catch { /* Ignore */ }
                 try { if (McPlayControl != null) McPlayControl.Dispose(); } catch { /* Ignore */ }
+                try { if (_mainMcPlayControl != null) _mainMcPlayControl.Dispose(); } catch { /* Ignore */ }
                 try { if (_noLyricsSearchList != null) _noLyricsSearchList.Clear(); } catch { /* Ignore */ }
                 try { if (CurrentSortedMcPlaylists != null) CurrentSortedMcPlaylists.Clear(); } catch { /* Ignore */ }
                 try { if (_cancellationTokenSource != null) _cancellationTokenSource.Dispose(); } catch { /* Ignore */ }
@@ -127,7 +128,7 @@ namespace MediaCenter.LyricsFinder
             this.HelpSepMenuItem2 = new System.Windows.Forms.ToolStripSeparator();
             this.HelpAboutMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.TopSubMenu = new System.Windows.Forms.MenuStrip();
-            this.TopSubMenuTextBox = new System.Windows.Forms.ToolStripTextBox();
+            this.TopSubMenuTextBox = new System.Windows.Forms.ToolStripLabel();
             this.MainContextMenu = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.ContextClearLyricMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.ContextEditMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -770,12 +771,9 @@ namespace MediaCenter.LyricsFinder
             // 
             // TopSubMenuTextBox
             // 
-            this.TopSubMenuTextBox.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TopSubMenuTextBox.Font = new System.Drawing.Font("Segoe UI", 9F);
             this.TopSubMenuTextBox.Name = "TopSubMenuTextBox";
-            this.TopSubMenuTextBox.ReadOnly = true;
-            this.TopSubMenuTextBox.Size = new System.Drawing.Size(120, 20);
-            this.TopSubMenuTextBox.Text = "Current playlist items:";
+            this.TopSubMenuTextBox.Text = "Current playlist items";
             this.TopSubMenuTextBox.Click += new System.EventHandler(this.MenuItem_ClickAsync);
             // 
             // MainContextMenu
@@ -908,7 +906,7 @@ namespace MediaCenter.LyricsFinder
         private StartStopToolStripButton ToolsSearchAllStartStopButton;
         private System.Windows.Forms.ToolStripSeparator ToolSepMenuItem4;
         private System.Windows.Forms.MenuStrip TopSubMenu;
-        private System.Windows.Forms.ToolStripTextBox TopSubMenuTextBox;
+        private System.Windows.Forms.ToolStripLabel TopSubMenuTextBox;
         private System.Windows.Forms.ToolStripMenuItem ToolsLyricServicesMenuItem;
         private System.Windows.Forms.ToolStripMenuItem HelpMenuItem;
         private System.Windows.Forms.ToolStripMenuItem HelpAboutMenuItem;

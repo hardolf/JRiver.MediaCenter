@@ -56,6 +56,7 @@ namespace MediaCenter.LyricsFinder.Forms
         public ItemInfoForm()
         {
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
         }
 
 
@@ -127,7 +128,7 @@ namespace MediaCenter.LyricsFinder.Forms
             {
                 LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormShowCalculatedProperties = IncludeCalculatedCheckBox.Checked;
                 LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation = Location;
-                LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize = Size;
+                LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize = Size.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi); // Saved at 100 %
                 await LyricsFinderCore.LyricsFinderData.SaveAsync();
             }
             catch (Exception ex)
@@ -146,7 +147,10 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             try
             {
-                PlaceForm(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation, LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize);
+                // The size is saved at 100 %, and the designer's column width too
+                MainDataGridView.ScaleColumnsForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi);
+                PlaceForm(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation,
+                    LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
 
                 IncludeCalculatedCheckBox.Checked = LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormShowCalculatedProperties;
 
@@ -213,6 +217,29 @@ namespace MediaCenter.LyricsFinder.Forms
         /**************************/
         /***** Misc. routines *****/
         /**************************/
+
+        /// <inheritdoc />
+        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            this.ApplyDisplayDpi();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            MainDataGridView.ScaleColumnsForDpi(e?.DeviceDpiOld ?? 0, e?.DeviceDpiNew ?? 0);
+            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+        }
+
 
         /// <summary>
         /// Places the form where it was the last time, if that is on the screen of LyricsFinder.

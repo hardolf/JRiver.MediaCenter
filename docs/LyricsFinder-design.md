@@ -356,7 +356,12 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   services; Musixmatch never had such a check. Remove:
   - `DailyQuota`, `QuotaResetTime` and the service time zone from `Stands4Service`, its display properties and its
     `App.config`, and the `IsQuotaExceededAsync` override.
-  - The "Next quota reset time" column of the Lyric Services window. "Req. today" stays, as it counts for all services.
+  - The "Next quota reset time" column of the Lyric Services window, and its "Quota" column too (Bent, 2026-12-22), as
+    it only ever showed `DailyQuota`. "Req. today" stays, as it counts for all services.
+  - `IsQuotaExceededAsync` as a whole (Bent, 2026-12-22): from `ILyricService` and `AbstractLyricService`, with its
+    checks in `ProcessAsync` and `HttpGetStringAsync`. Without the STANDS4 override it answered `false` for every
+    service, and it never had anything to do with a 429, which `HttpGetStringAsync` handles after the request. Removing
+    an interface member only matters to lyric services built outside the repository; none is known.
   - The text when STANDS4 rejects loses the number: "is exceeding the daily limit of 0 requests per day" becomes
     "is exceeding the daily limit" (Bent, 2026-12-22, after STANDS4 really answered `DAILY USAGE EXCEEDED` in a test).
   - No schema migration: `XmlSerializer` skips the old elements on reading (`OnUnknownElement` does nothing), they
@@ -371,15 +376,81 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   start in the exe's `App.config` (with `EnableWindowsFormsHighDpiAutoResizing`), and test every form at 125% and
   150%, not the smaller `DisableDpiAwareness` attribute. The test must include the play controls of the main window
   and moving a window between screens with different scales.
+  - **Built 2026-12-22**, after Microsoft's page on high DPI in Windows Forms (.NET Framework 4.8): `DpiAwareness =
+    PerMonitorV2` in `System.Windows.Forms.ApplicationConfigurationSection` of the exe's `App.config`;
+    `EnableWindowsFormsHighDpiAutoResizing` is on by default with it, so it is left out. A new `app.manifest` in
+    LyricsFinderExe declares Windows 10 compatibility (Windows 11 shares the ID), without which .NET does not detect
+    Windows 10 and PerMonitorV2 has no effect, and `asInvoker`, which ends UAC virtualization (Bent); LyricsFinder
+    writes only to Documents and AppData. No DPI element in the manifest, as it would override `App.config`. No WPF
+    switch: targeting 4.8, WPF scales per monitor by default. The plug-in is untouched: it runs in Media Center's
+    process with its configuration.
+  - Release notes say "Tested on Windows 11 only" (Bent, 2026-12-22); the installer keeps its minimum of Windows 7 SP1.
+  - **What Windows Forms does not scale** (found in Bent's test at 125 %, 2026-12-22; fixed for all windows, Bent):
+    saved window sizes, fixed pixel numbers in code, ToolStrip items and DataGridView column widths and row heights.
+    - The saved sizes of the lyrics window, Item information and the standalone main window, and the main grid's
+      column widths, are kept at 100 % (`Utility.LogicalDpi`, 96) and scaled with `Utility.ScaleForDpi` on reading
+      and writing. Values saved before were mostly saved at 100 %, so they need no conversion.
+    - Pixel numbers in code go through `LogicalToDeviceUnits`: the play control's margins in the main and the lyrics
+      window, the details of the Lyric Services window, the slack of the error window, and the widths of the menu
+      bar's data-changed text box; "Current playlist items" became a self-sizing label, without the colon (Bent).
+    - `Utility.ScaleColumnsForDpi` scales the fixed and minimum column widths and the row heights of the main grid,
+      the Lyric Services grid and the Item information grid when they open, and again on a move to another display
+      (`OnDpiChanged`, and `OnDpiChangedAfterParent` for the main window's user control, which also places the play
+      control again).
+    - Unlike the configuration, this code also runs in the plug-in, where Media Center decides the DPI; at 100 % it
+      changes nothing.
+  - **A window opened on a display with another scale** (Bent, 2026-12-23): .NET Framework gives a new window the DPI
+    of the primary display at sign-in, and a window created on a display with another scale gets no DPI message, so
+    Windows Forms scales it only halfway. Imitating the messages (`ApplyDisplayDpi`) left holes: TableLayoutPanel rows
+    and grid header styles were not scaled. Instead the window is created on a display with the
+    expected DPI, the primary one if possible (`Utility.PlaceForDisplayDpi`), and moved to its place in `OnShown`;
+    Windows then sends the real messages, as on a move by the user, which was tested OK. A scale changed while the
+    window is open is the same path. The search window is then set to its owner's size again, before it is placed
+    beside it. `SetFormLocationAndSize` now also keeps a window wholly on its screen, which a larger scale can prevent.
+    First built in the lyrics window only (2026-12-23); the other windows follow when it is tested.
+    - The window shows for a moment on the primary display before the move (Bent: does not bother). It cannot be
+      hidden: Windows sends no DPI message to a hidden window. Tried and dropped: creating it just outside all displays.
+      Windows gave it the owner's DPI at once, before the text boxes existed, so their fonts were not scaled.
+  - **The play control** (2026-12-23): the main window used to make a new one each time a lyrics window closed, a
+    leftover from when it was a window of its own (2020), and only hid the old one, which stayed in the window. The main
+    window now keeps its own, hidden while a lyrics window is open, and a lyrics window gets one that is disposed with
+    it. A control is added to its window before it is placed: Windows Forms scales a control when it is added to a
+    window above 100 %, which scaled the main window's new play control twice.
+  - **The column headers of the main grid** kept 8.25 pt on every display: the header style holds its own copy of the
+    font, which Windows Forms does not scale. It is set to `null`, so the headers follow the grid's font (2026-12-23).
+  - **A window's `MinimumSize` and `MaximumSize`** stay in 100 % pixels when it changes DPI, so the lyrics window could
+    not be made taller than 1000 pixels at 150 %. Scaling them from the old DPI to the new went wrong, as the DPI
+    messages a new window gets do not match the DPI its limits are in. `Utility.ScaleSizeLimitsForDpi` therefore sets
+    them from the limits at 100 % in `OnDpiChanged`, before and after Windows Forms' own handling (2026-12-23).
+  - **The whole bottom border resized like the bottom-right corner** on a display left of or above the primary one,
+    in the lyrics window and the main window, also in 1.4.1. Not a DPI matter: the form's size grip reads the mouse
+    position as unsigned numbers, so negative screen coordinates land in the grip. `SizeGripStyle` is `Hide` in both;
+    the window's own corner still resizes (2026-12-23).
+  - **The search window flickered in wrong sizes when it was closed** on a display above 100 %: a window gets four DPI
+    changes when its WPF part is set up or torn down, and the search window, shown with `Show`, was still visible
+    while it was torn down. It is now hidden in `OnFormClosed`, as Windows Forms does with a dialog (2026-12-23).
+  - **The lyric text was scaled twice** on every display above 100 %, also on a move by the user: `ElementHost` passes
+    its Windows Forms font, already scaled to the display, on to WPF, which scales it once more. `SpellBox` now maps the
+    font itself and gives WPF its size at 100 % (2026-12-23).
 - **Remember the last playlist** and load it at the start. Adds an optional element to the XML data file, which an older
-  version ignores; agreed for 1.4.2 (Bent).
+  version ignores; agreed for 1.4.2 (Bent). To be solved together with the playback from another playlist than
+  "Playing Now" (above), as both are about the playlist LyricsFinder shows versus the one Media Center plays (Bent,
+  2026-12-22).
 - **Own icons for "Start search all" and "Start play".** The three start/stop buttons share one `ImageStart` image in
   `LyricsFinderCore.resx`.
 - **"Start search all" and "Save items to MediaCenter" as buttons on the toolbar**, between Help and the play controls.
-  The Save button is only enabled when there is something to save. Rejected (Bent): letting the "Start search all"
+  The Save button is only enabled when there is something to save. To decide when it is built (2026-12-22): the play
+  controls sit on the row of "Current playlist items", above the File/Tools/Help menu, so "between Help and the play
+  controls" means either that row, between the label and the play button, or the menu row after Help; the 20-pixel gap
+  after the label (Bent) then counts from the last button. Rejected (Bent): letting the "Start search all"
   button turn into Save after a search; the status area at the bottom left already shows that items need saving.
-- **Alt+L is the shortcut of both "Clear lyrics" and "Edit / search lyrics"** in the context menu of the grid
-  (`LyricsFinderCore.Designer.cs`); one of them must get another key.
+- **The shortcut keys of the context menu of the songs in the grid must be put right** (Bent, 2026-12-23; also found
+  by Richard). In `LyricsFinderCore.Designer.cs`:
+  - Alt+L is the shortcut of both "Clear lyrics" and "Edit / search lyrics"; one of them must get another key.
+  - Alt+P does not work: it puts the focus on the File menu without opening it. The designer gives "Play / pause"
+    Ctrl+P, not Alt+P, so the first step is to see which key the menu shows; Alt plus a letter is also the menu
+    bar's access key, which is why the focus goes to File.
+  - Go through the other keys of the menu at the same time ("Item information" is Alt+I).
 - Playback from another playlist than "Playing Now" (above) is mentioned in the answer to Richard.
 
 ### Found by Bent while testing the report, 2026-12-22
@@ -408,6 +479,35 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   services, then the other artists, so browsing switches between the services. As it confuses (Bent forgot it himself),
   the "Source:" line says " - other artist" on such a lyric, and the wiki page on the manual search must explain the
   order at the 1.4.2 release. No dialog after the search.
+
+## Future
+
+- **Modern .NET and a GUI done properly** (Bent, 2026-12-23), in a later version, perhaps 1.5.0. The cause of the 1.4.2
+  scaling work is that Windows Forms on .NET Framework 4.8 supports per-monitor DPI only partly, and .NET Framework
+  gets no new versions after 4.8.1.
+  - **Target:** the newest LTS of modern .NET at the time, `net10.0-windows` (supported until November 2028) or .NET 12
+    if the work starts after November 2027, with `UseWindowsForms`.
+  - **The plug-in is the open question.** `LyricsFinderCore` is a Windows Forms user control that Media Center opens
+    through COM (`ProgId("MediaCenter.LyricsFinder.LyricsFinderCore")`). As far as known, modern .NET does not support
+    hosting a Windows Forms control as an ActiveX control in a host that is not .NET itself, and a process can load
+    only one modern .NET runtime, which other Media Center plug-ins could also need. A small prototype must settle it
+    before the version is planned. The alternatives:
+    - A thin .NET Framework 4.8 plug-in that starts the LyricsFinder program and talks to it. **Bent leans to this
+      one**, to be examined when the time comes.
+    - The plug-in stays on .NET Framework 4.8, and only the program moves.
+    - The plug-in is dropped.
+  - `SharedComponents` must target both `net48` and modern .NET as long as MCReporting stays on .NET Framework.
+  - **Installation: framework-dependent** (Bent, 2026-12-23). Modern .NET is not part of Windows, which brings only
+    .NET Framework 4.8/4.8.1, and the Windows Desktop Runtime of the right major version cannot be expected on the
+    users' PCs. The installer checks for it and installs it when missing (about 55 MB); LyricsFinder itself stays small,
+    and the runtime gets its security fixes through Microsoft Update. Inno Setup has no check of its own for modern
+    .NET, so it takes a registry check or a known helper script. Rejected: self-contained, which needs no runtime but
+    makes the installer about 70-150 MB and a new LyricsFinder release for every .NET security fix. A thin .NET
+    Framework plug-in, if chosen, needs no runtime at all.
+  - **The DPI workarounds of 1.4.2** are each marked with the comment `// net48 DPI workaround:` (Bent, 2026-12-23):
+    search for `net48 DPI workaround` to find them, and their callers by the helpers' names. Each is tested on modern
+    .NET before it is removed, as not all of them are necessarily fixed there. A workaround for a .NET Framework bug
+    that has nothing to do with DPI is marked `// net48 workaround:`, so searching for `net48` finds both kinds.
 
 ## Considered and rejected
 

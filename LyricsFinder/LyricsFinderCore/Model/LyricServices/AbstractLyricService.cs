@@ -718,9 +718,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         /// </remarks>
         protected virtual async Task<string> HttpGetStringAsync(Uri requestUri, CancellationToken cancellationToken)
         {
-            if (IsActive && await IsQuotaExceededAsync())
-                QuotaError();
-
             var ret = string.Empty;
 
             var throttle = Throttle;
@@ -860,17 +857,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
 
         /// <summary>
-        /// Gets value indicating whether this service's quota is exceeded.
-        /// </summary>
-        /// <returns>
-        ///   <c>true</c> if this service's quota is exceeded; otherwise, <c>false</c>.
-        /// </returns>
-#pragma warning disable CS1998 // Async method lacks 'await' operators and will run synchronously
-        public virtual async Task<bool> IsQuotaExceededAsync() => false;
-#pragma warning restore CS1998 // Async method lacks 'await' operators and will run synchronously
-
-
-        /// <summary>
         /// Processes the specified MediaCenter item.
         /// </summary>
         /// <param name="mcItem">The current Media Center item.</param>
@@ -880,20 +866,18 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
         ///   <see cref="AbstractLyricService" /> descendant object.
         /// </returns>
         /// <exception cref="ArgumentNullException">item</exception>
-        /// <exception cref="LyricsQuotaExceededException">The service is exceeding its quota; it is suspended for the rest of the session.</exception>
-        /// <exception cref="System.ArgumentNullException">item</exception>
-        public virtual async Task<AbstractLyricService> ProcessAsync(McMplItem mcItem, CancellationToken cancellationToken, bool isGetAll = false)
+        /// <remarks>
+        /// A service learns that its quota is used up from the service's own answer, see
+        /// <see cref="HttpGetStringAsync"/> and <see cref="QuotaError"/>; LyricsFinder keeps no quota of its own.
+        /// </remarks>
+        public virtual Task<AbstractLyricService> ProcessAsync(McMplItem mcItem, CancellationToken cancellationToken, bool isGetAll = false)
         {
             if (mcItem == null) throw new ArgumentNullException(nameof(mcItem));
 
             InternalFoundLyricList.Clear();
             LyricResult = LyricsResultEnum.NotFound;
 
-            // Skip if we are over the quota limit
-            if (IsActive && await IsQuotaExceededAsync())
-                QuotaError(mcItem, isGetAll);
-
-            return this;
+            return Task.FromResult(this);
         }
 
 
@@ -1006,9 +990,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
                 await ResetTodayCountersAsync();
 
             CreateDisplayProperties();
-
-            // No quota check here: ProcessAsync and HttpGetStringAsync check the quota before every request, so an
-            // exceeded quota is reported at the first search and suspends the service there.
         }
 
 

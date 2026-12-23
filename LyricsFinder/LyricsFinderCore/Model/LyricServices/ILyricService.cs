@@ -74,8 +74,6 @@ namespace MediaCenter.LyricsFinder.Model.LyricServices
 
         Task IncrementRequestCountersAsync(int count = 1);
 
-        Task<bool> IsQuotaExceededAsync();
-
         Task<AbstractLyricService> ProcessAsync(McMplItem item, CancellationToken cancellationToken, bool isGetAll = false);
 
         Task RefreshServiceSettingsAsync();

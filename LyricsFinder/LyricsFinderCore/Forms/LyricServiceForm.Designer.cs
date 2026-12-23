@@ -32,7 +32,6 @@
         {
             this.components = new System.ComponentModel.Container();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle1 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle2 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle3 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle4 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle5 = new System.Windows.Forms.DataGridViewCellStyle();
@@ -44,12 +43,10 @@
             this.LyricServiceListDataGridView = new System.Windows.Forms.DataGridView();
             this.Active = new System.Windows.Forms.DataGridViewCheckBoxColumn();
             this.Service = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.RequestsMaximum = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.RequestsToday = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.RequestsTotal = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.HitsToday = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.HitsTotal = new System.Windows.Forms.DataGridViewTextBoxColumn();
-            this.QuotaResetTime = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.LyricServiceListRightToolbar = new System.Windows.Forms.ToolStrip();
             this.MoveUpButton = new System.Windows.Forms.ToolStripButton();
             this.MoveDownButton = new System.Windows.Forms.ToolStripButton();
@@ -129,12 +126,10 @@
             this.LyricServiceListDataGridView.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.Active,
             this.Service,
-            this.RequestsMaximum,
             this.RequestsToday,
             this.RequestsTotal,
             this.HitsToday,
-            this.HitsTotal,
-            this.QuotaResetTime});
+            this.HitsTotal});
             this.LyricServiceListDataGridView.Dock = System.Windows.Forms.DockStyle.Fill;
             this.LyricServiceListDataGridView.Location = new System.Drawing.Point(0, 0);
             this.LyricServiceListDataGridView.MultiSelect = false;
@@ -170,20 +165,6 @@
             this.Service.ReadOnly = true;
             this.Service.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             this.Service.ToolTipText = "Lyrics service name";
-            // 
-            // RequestsMaximum
-            // 
-            this.RequestsMaximum.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.None;
-            dataGridViewCellStyle2.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleRight;
-            dataGridViewCellStyle2.Format = "N0";
-            this.RequestsMaximum.DefaultCellStyle = dataGridViewCellStyle2;
-            this.RequestsMaximum.HeaderText = "Quota";
-            this.RequestsMaximum.MinimumWidth = 50;
-            this.RequestsMaximum.Name = "RequestsMaximum";
-            this.RequestsMaximum.ReadOnly = true;
-            this.RequestsMaximum.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            this.RequestsMaximum.ToolTipText = "Maximum allowed quota for this service";
-            this.RequestsMaximum.Width = 50;
             // 
             // RequestsToday
             // 
@@ -241,16 +222,6 @@
             this.HitsTotal.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
             this.HitsTotal.ToolTipText = "Total number of successful search results ";
             this.HitsTotal.Width = 60;
-            // 
-            // QuotaResetTime
-            // 
-            this.QuotaResetTime.HeaderText = "Next quota reset time";
-            this.QuotaResetTime.MinimumWidth = 125;
-            this.QuotaResetTime.Name = "QuotaResetTime";
-            this.QuotaResetTime.ReadOnly = true;
-            this.QuotaResetTime.SortMode = System.Windows.Forms.DataGridViewColumnSortMode.NotSortable;
-            this.QuotaResetTime.ToolTipText = "Local time (client) of next quota reset";
-            this.QuotaResetTime.Width = 125;
             // 
             // LyricServiceListRightToolbar
             // 
@@ -400,12 +371,10 @@
         private System.Windows.Forms.ToolTip LyricServiceFormToolTip;
         private System.Windows.Forms.DataGridViewCheckBoxColumn Active;
         private System.Windows.Forms.DataGridViewTextBoxColumn Service;
-        private System.Windows.Forms.DataGridViewTextBoxColumn RequestsMaximum;
         private System.Windows.Forms.DataGridViewTextBoxColumn RequestsToday;
         private System.Windows.Forms.DataGridViewTextBoxColumn RequestsTotal;
         private System.Windows.Forms.DataGridViewTextBoxColumn HitsToday;
         private System.Windows.Forms.DataGridViewTextBoxColumn HitsTotal;
-        private System.Windows.Forms.DataGridViewTextBoxColumn QuotaResetTime;
     }
 
 }

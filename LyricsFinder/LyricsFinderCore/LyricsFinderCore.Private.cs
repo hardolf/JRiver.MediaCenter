@@ -58,6 +58,7 @@ namespace MediaCenter.LyricsFinder
         private bool _isOnHandleDestroyedDone = false;
         private readonly bool _isStandAlone = true;
 
+        private int _gridDpi = SharedComponents.Utility.LogicalDpi; // The DPI the grid's sizes are scaled to, see ScaleForDpi
         private int _currentMouseColumnIndex = -1;
         private int _currentMouseRowIndex = -1;
         private int _playingIndex = -1;
@@ -74,6 +75,7 @@ namespace MediaCenter.LyricsFinder
 
         private BitmapForm _bitmapForm = null;
         private LyricForm _lyricForm = null;
+        private McPlayControl _mainMcPlayControl = null; // The main window's own, see ShowMcPlayControl
         private readonly List<string> _noLyricsSearchList = new List<string>();
         private readonly McRestServiceClient _mcRestServiceClient = new McRestServiceClient();
         private McPlayListsResponse _currentUnsortedMcPlaylistsResponse = null;
@@ -723,9 +725,12 @@ namespace MediaCenter.LyricsFinder
             //Properties.Settings.Default.Reload();
             _lastUpdateCheck = LyricsFinderData.MainData.LastUpdateCheck;
 
+            // The sizes set in the designer are at 100 %, the saved widths too
+            ScaleForDpi();
+
             // Restore the columns' widths
             seq = LyricsFinderData.MainData.MainGridColumnWidths;
-            GridColumnWidths.Restore(MainGridView, seq);
+            GridColumnWidths.Restore(MainGridView, seq, DeviceDpi);
 
             // The ColumnWidthChanged event may have stored the widths when only some of them were restored
             LyricsFinderData.MainData.MainGridColumnWidths = seq;
@@ -916,13 +921,53 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Scales the sizes that Windows Forms does not scale itself to the DPI of the display LyricsFinder is on: the
+        /// grid's column widths and row heights, and the data-changed text box on the menu bar. "Current playlist items"
+        /// is a label, which sizes itself to its text.
+        /// </summary>
+        /// <remarks>Called once with the sizes at 100 % from the designer, then whenever LyricsFinder is moved to a display
+        /// with another scale.</remarks>
+        private void ScaleForDpi()
+        {
+            var dpi = DeviceDpi;
+
+            MainGridView.ScaleColumnsForDpi(_gridDpi, dpi);
+            _gridDpi = dpi;
+
+            DataChangedTextBox.Width = LogicalToDeviceUnits(130);
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales what Windows Forms leaves out, and places the play control again.</remarks>
+        // net48 DPI workaround: scales what Windows Forms leaves out in the user control
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            var oldDpi = _gridDpi;
+
+            base.OnDpiChangedAfterParent(e);
+
+            if (_isDesignTime) return;
+
+            ScaleForDpi();
+            Logging.ScaleFontsAfterDpiChange(this, fonts, oldDpi, DeviceDpi);
+            PositionAndResizeMcPlayControl();
+
+            // Once more after the menu bar has been laid out with its new fonts
+            if (IsHandleCreated)
+                BeginInvoke(new Action(PositionAndResizeMcPlayControl));
+        }
+
+
+        /// <summary>
         /// Resizes the Media Center play control.
         /// </summary>
         internal void PositionAndResizeMcPlayControl()
         {
             if (McPlayControl == null) return;
 
-            const int margin = 10;
+            var margin = LogicalToDeviceUnits(20); // Between "Current playlist items" and the play button (Bent, 2026-12-22)
 
             var refCtl = MainContainer.TopToolStripPanel;
             // var refScreenLocation = refCtl.PointToScreen(refCtl.Location);
@@ -1208,7 +1253,8 @@ namespace MediaCenter.LyricsFinder
                 throw new ArgumentException($"Column {colIdx} is not a DataGridViewTextBoxCell.");
 
             var location = (isAutoOpen) ? new Point(MousePosition.X, MousePosition.Y) : LyricsFinderData.MainData.LyricFormLocation;
-            var size = LyricsFinderData.MainData.LyricFormSize;
+            // Saved at 100 %
+            var size = LyricsFinderData.MainData.LyricFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi);
 
             if (isAutoOpen)
                 location.Offset(-size.Width - 10, -Convert.ToInt32(size.Height / 2));
@@ -1260,7 +1306,7 @@ namespace MediaCenter.LyricsFinder
                 }
 
                 LyricsFinderData.MainData.LyricFormLocation = lyricForm.Location;
-                LyricsFinderData.MainData.LyricFormSize = lyricForm.Size;
+                LyricsFinderData.MainData.LyricFormSize = lyricForm.Size.ScaleForDpi(lyricForm.DeviceDpi, SharedComponents.Utility.LogicalDpi);
                 await LyricsFinderData.SaveAsync();
 
                 ShowMcPlayControl(this);
@@ -1281,6 +1327,11 @@ namespace MediaCenter.LyricsFinder
         /// Shows the Media Center play control.
         /// </summary>
         /// <param name="owner">The owner control.</param>
+        /// <remarks>
+        /// The main window keeps its own play control, made once and hidden while a lyrics window is open; a lyrics
+        /// window gets one of its own, which is disposed with the window (1a6b7, 2026-12-23). A control is added to its
+        /// window before it is placed, as Windows Forms scales a control on adding it to a window above 100 %.
+        /// </remarks>
         internal void ShowMcPlayControl(Control owner)
         {
             if (owner is null) throw new ArgumentNullException(nameof(owner));
@@ -1288,26 +1339,27 @@ namespace MediaCenter.LyricsFinder
 
             SuspendLayout();
 
-            if (McPlayControl != null)
+            if (owner is LyricsFinderCore)
             {
-                // _mcPlayControl.Close();
-                McPlayControl.Visible = false;
-                McPlayControl = null;
+                if ((_mainMcPlayControl == null) || _mainMcPlayControl.IsDisposed)
+                {
+                    _mainMcPlayControl = new McPlayControl(this, this) { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+                    Controls.Add(_mainMcPlayControl);
+                }
+
+                McPlayControl = _mainMcPlayControl;
+                PositionAndResizeMcPlayControl();
+            }
+            else if (owner is LyricForm form)
+            {
+                if (_mainMcPlayControl != null)
+                    _mainMcPlayControl.Visible = false;
+
+                McPlayControl = new McPlayControl(form, this) { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+                form.Controls.Add(McPlayControl);
+                form.PositionAndResizeMcPlayControl();
             }
 
-            // _mcPlayControl = new McPlayControlForm(owner, this);
-            McPlayControl = new McPlayControl(owner, this);
-
-            if (owner is LyricsFinderCore)
-                PositionAndResizeMcPlayControl();
-            else if (owner is LyricForm form)
-                form.PositionAndResizeMcPlayControl();
-
-            McPlayControl.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-
-            owner.Controls.Add(McPlayControl);
-
-            // _mcPlayControl.Show(owner);
             McPlayControl.Visible = (McPlayControl.MaxItems > 0);
             McPlayControl.BringToFront();
 

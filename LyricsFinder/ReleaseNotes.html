@@ -105,12 +105,14 @@
             <li>Fixed: When STANDS4 reached its daily limit, the message said "the daily limit of 0 requests". Now it says that STANDS4 is exceeding the daily limit, without the wrong number.</li>
             <li>Fixed: "Clear lyrics" and "Edit / search lyrics" in the context menu of the list had the same shortcut, Alt+L.</li>
             <li>Fixed: When no active lyric service could be used, e.g. because its API key was missing, a manual search opened an empty window without telling why. Now a message tells why before any search, also before "Search all", and the search is not started.</li>
+            <li>Fixed: In the standalone version, the main window and its text shrank and the play controls disappeared when the lyrics window was opened on a display scaled above 100 %. LyricsFinder now follows the scaling of each display, also when a window is moved to another display: the windows open at the right size, and the play controls, the menu bar and the columns of the lists are scaled too. Tested on Windows 11 only.</li>
             <li>Fixed: The lyrics window said "0 lyric found" instead of "0 lyrics found".</li>
             <li>Fixed: A long text in the status lines of the lyrics window was not shown at all. Now the status lines follow the width of the window and wrap a long text.</li>
+            <li>Fixed: On a display placed left of or above the main display, the whole bottom border of the main window and the lyrics window resized the window like the bottom-right corner.</li>
         </ul>
 
         <ul>
-            <li>Removed: LyricsFinder's own daily request limit for STANDS4: "Max. daily number of requests", the service time zone and the next quota reset times in the Lyric Services window. LyricsFinder relies on what the lyric services themselves report, as it already did for Musixmatch.</li>
+            <li>Removed: LyricsFinder's own daily request limit for STANDS4: "Max. daily number of requests" and the service time zone in its settings, and the "Quota" and "Next quota reset time" columns of the Lyric Services window. LyricsFinder relies on what the lyric services themselves report, as it already did for Musixmatch.</li>
         </ul>
     </div>
 

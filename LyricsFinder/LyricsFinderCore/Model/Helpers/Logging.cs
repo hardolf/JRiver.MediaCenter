@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -37,6 +38,37 @@ namespace MediaCenter.LyricsFinder.Model.Helpers
         {
             _log = LogManager.GetLogger(loggerName);
             log4net.Config.XmlConfigurator.ConfigureAndWatch(xmlConfigfileInfo);
+        }
+
+
+        /// <summary>
+        /// Scales the fonts that Windows Forms left out when a window moved to a display with another scale, and logs
+        /// what happened to each font as a debug line (the logging is temporary, point 5).
+        /// </summary>
+        /// <param name="root">The form or user control.</param>
+        /// <param name="fonts">The fonts from <see cref="SharedComponents.Utility.GetFontsForDpiChange"/>, taken before the change.</param>
+        /// <param name="fromDpi">The DPI before the change.</param>
+        /// <param name="toDpi">The DPI after the change.</param>
+        // net48 DPI workaround: scales what Windows Forms leaves out, and logs the fonts (temporary diagnosis)
+        internal static void ScaleFontsAfterDpiChange(Control root, Dictionary<object, Font> fonts, int fromDpi, int toDpi)
+        {
+            if ((root == null) || (fonts == null)) return;
+
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(root, fromDpi, toDpi);
+
+            var lines = SharedComponents.Utility.DescribeFontsAfterDpiChange(root, fonts);
+
+            var handle = root.IsHandleCreated ? $" 0x{root.Handle.ToInt64():X}" : string.Empty; // 1a7b
+            _ = LogAsync(0, $"DPI change of {root.Name}{handle} from {fromDpi} to {toDpi}, bounds {root.Bounds} (temporary diagnosis):"
+                + Environment.NewLine + "    " + string.Join(Environment.NewLine + "    ", lines), true);
+        }
+
+
+        /// <inheritdoc cref="ScaleFontsAfterDpiChange(Control, Dictionary{object, Font}, int, int)"/>
+        internal static void ScaleFontsAfterDpiChange(Control root, Dictionary<object, Font> fonts, DpiChangedEventArgs e)
+        {
+            if (e != null)
+                ScaleFontsAfterDpiChange(root, fonts, e.DeviceDpiOld, e.DeviceDpiNew);
         }
 
 

@@ -66,6 +66,7 @@ namespace MediaCenter.LyricsFinder.Forms
         public LyricServiceForm()
         {
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
 
             AllowTransparency = false;
         }
@@ -222,8 +223,31 @@ namespace MediaCenter.LyricsFinder.Forms
         }
 
 
+        /// <inheritdoc />
+        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            this.ApplyDisplayDpi();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            LyricServiceListDataGridView.ScaleColumnsForDpi(e?.DeviceDpiOld ?? 0, e?.DeviceDpiNew ?? 0);
+            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+        }
+
+
         /// <summary>
-        /// Handles the LoadAsync event of the LyricServiceForm control.
+        /// Handles the LoadAsync event of the LyricServiceForm control (the grid columns are scaled first).
         /// </summary>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
@@ -231,22 +255,18 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             var dgv = LyricServiceListDataGridView;
 
+            dgv.ScaleColumnsForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi); // The designer's column widths are at 100 %
+
             // Fill the datagrid
             try
             {
                 foreach (var service in _lyricsFinderData.LyricServices)
                 {
-                    var value = service.DisplayProperties.GetPropertyValue("DailyQuota", true);
-                    var dailyQuota = (value == null) ? "-" : value.ToString();
-
-                    value = service.DisplayProperties.GetPropertyValue("QuotaResetTimeClient", true);
-                    var quotaResetTimeString = (value is null) ? "-" : value;
-
                     if (service.IsImplemented)
                     {
                         var isChecked = service.IsActive && !service.IsSuspended;
 
-                        dgv.Rows.Add(isChecked, service.Credit.ServiceName, dailyQuota, service.RequestCountToday, service.RequestCountTotal, service.HitCountToday, service.HitCountTotal, quotaResetTimeString);
+                        dgv.Rows.Add(isChecked, service.Credit.ServiceName, service.RequestCountToday, service.RequestCountTotal, service.HitCountToday, service.HitCountTotal);
                         ShowServiceStatus(dgv.Rows[dgv.Rows.Count - 1], service);
                     }
                 }
@@ -566,7 +586,7 @@ namespace MediaCenter.LyricsFinder.Forms
 
             txtValue.AutoSize = true;
             txtValue.BorderStyle = (isEditAllowed) ? BorderStyle.FixedSingle : BorderStyle.None;
-            txtValue.MinimumSize = new Size(250, 20);
+            txtValue.MinimumSize = LogicalToDeviceUnits(new Size(250, 20));
             txtValue.Multiline = true;
             txtValue.Name = $"ValueTextbox{rowIdx}";
             txtValue.ReadOnly = !isEditAllowed;
@@ -587,7 +607,7 @@ namespace MediaCenter.LyricsFinder.Forms
             //if (isEditAllowed)
             //    LyricServiceFormToolTip.SetToolTip(txtValue, $"{toolTip}. You can edit the value".TrimStart('.', ' '));
 
-            txtValue.AutoSizeTextBox(new Padding(0, 0, 50, 0));
+            txtValue.AutoSizeTextBox(new Padding(0, 0, LogicalToDeviceUnits(50), 0));
             txtValue.Text = value; // Do this after the text box resize to remove the space from above
 
             tlp.Controls.Add(lblPropertyName, 0, rowIdx);
@@ -855,7 +875,7 @@ namespace MediaCenter.LyricsFinder.Forms
                 var btnClose = new Button
                 {
                     Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
-                    Margin = new Padding(3, 15, 3, 3),
+                    Margin = new Padding(LogicalToDeviceUnits(3), LogicalToDeviceUnits(15), LogicalToDeviceUnits(3), LogicalToDeviceUnits(3)),
                     Name = "CloseButton",
                     TabStop = true,
                     Text = "&Close (Esc)",

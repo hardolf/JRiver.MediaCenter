@@ -369,6 +369,31 @@ namespace MediaCenter.LyricsFinder.Tests.SharedComponents
             }
         }
 
+
+        [TestMethod]
+        [DataRow(400, 96, 120, 500)]
+        [DataRow(500, 120, 96, 400)]
+        [DataRow(130, 96, 144, 195)]
+        [DataRow(45, 96, 120, 56)]   // 56.25
+        [DataRow(10, 96, 120, 13)]   // 12.5, rounded away from zero
+        [DataRow(400, 96, 96, 400)]
+        [DataRow(400, 0, 120, 400)]  // An unknown DPI leaves the value
+        public void ScaleForDpi_ScalesAndRounds(int value, int fromDpi, int toDpi, int expected)
+        {
+            Assert.AreEqual(expected, Utility.ScaleForDpi(value, fromDpi, toDpi));
+        }
+
+
+        [TestMethod]
+        public void ScaleForDpi_OfASize_ScalesBothDimensions_AndBack()
+        {
+            var saved = new System.Drawing.Size(400, 600);
+            var shown = saved.ScaleForDpi(Utility.LogicalDpi, 120);
+
+            Assert.AreEqual(new System.Drawing.Size(500, 750), shown);
+            Assert.AreEqual(saved, shown.ScaleForDpi(120, Utility.LogicalDpi));
+        }
+
     }
 
 }

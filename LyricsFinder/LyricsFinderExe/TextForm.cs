@@ -8,6 +8,8 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+using MediaCenter.SharedComponents;
+
 
 namespace MediaCenter.LyricsFinder
 {
@@ -42,6 +44,7 @@ namespace MediaCenter.LyricsFinder
         public TextForm()
         {
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
         }
 
 
@@ -69,6 +72,36 @@ namespace MediaCenter.LyricsFinder
         private void CloseButton_Click(object sender, EventArgs e)
         {
             Close();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            this.ApplyDisplayDpi();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display, and logs each font
+        /// (temporary, 2b2i4).</remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            if (e == null) return;
+
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
+
+            var lines = SharedComponents.Utility.DescribeFontsAfterDpiChange(this, fonts);
+
+            _ = LyricsFinder.Model.Helpers.Logging.LogAsync(0, $"DPI change of {Name} from {e.DeviceDpiOld} to {e.DeviceDpiNew} (temporary diagnosis):"
+                + Environment.NewLine + "    " + string.Join(Environment.NewLine + "    ", lines), true);
         }
 
     }

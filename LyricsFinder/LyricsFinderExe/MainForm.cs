@@ -48,6 +48,11 @@ namespace MediaCenter.LyricsFinder
             }
 
             InitializeComponent();
+            this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 workaround: the form's size grip reads the mouse position unsigned, so on a display left of or above
+            // the primary one the whole bottom border resizes like the bottom-right corner (1a8t)
+            SizeGripStyle = SizeGripStyle.Hide;
 
             _isDesignTime = (LicenseManager.UsageMode == LicenseUsageMode.Designtime);
 
@@ -114,7 +119,7 @@ namespace MediaCenter.LyricsFinder
                 }
 
                 Properties.Settings.Default.MainFormLocation = Location;
-                Properties.Settings.Default.MainFormSize = Size;
+                Properties.Settings.Default.MainFormSize = Size.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi); // Saved at 100 %
                 Properties.Settings.Default.Save();
             }
             catch (Exception ex)
@@ -138,7 +143,8 @@ namespace MediaCenter.LyricsFinder
                 var assy = Assembly.GetExecutingAssembly();
                 var ver = assy.GetName().Version;
 
-                this.SetFormLocationAndSize(Properties.Settings.Default.MainFormLocation, Properties.Settings.Default.MainFormSize);
+                this.SetFormLocationAndSize(Properties.Settings.Default.MainFormLocation,
+                    Properties.Settings.Default.MainFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
 
                 RotButton.Visible = Properties.Settings.Default.ShowRotButton;
                 Text = $"{Text} v{ver}";
@@ -206,6 +212,36 @@ namespace MediaCenter.LyricsFinder
             var msg = $"A Fatal error occurred: {Constants.NewLine}{ex}";
 
             MessageBox.Show(msg, "Fatal error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            this.ApplyDisplayDpi();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display, and logs each font
+        /// (temporary, 2b2i4).</remarks>
+        protected override void OnDpiChanged(DpiChangedEventArgs e)
+        {
+            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+
+            base.OnDpiChanged(e);
+
+            if (e == null) return;
+
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
+
+            var lines = SharedComponents.Utility.DescribeFontsAfterDpiChange(this, fonts);
+
+            _ = LyricsFinder.Model.Helpers.Logging.LogAsync(0, $"DPI change of {Name} from {e.DeviceDpiOld} to {e.DeviceDpiNew} (temporary diagnosis):"
+                + Environment.NewLine + "    " + string.Join(Environment.NewLine + "    ", lines), true);
         }
 
     }

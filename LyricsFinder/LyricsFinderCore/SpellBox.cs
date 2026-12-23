@@ -75,6 +75,12 @@ namespace MediaCenter.LyricsFinder
             _textBox.PreviewKeyDown += (s, e) => OnPreviewKeyDownWpf(e);
             _textBox.TextChanged += (s, e) => OnTextChangedWpf(EventArgs.Empty);
 
+            // Windows Forms scales the font to the display's DPI, and WPF scales by itself, so the default mapping of the
+            // font to WPF scaled the text twice on a display above 100 % (1a6b2)
+            // net48 DPI workaround: ElementHost passes the scaled font on to WPF, which scales it once more
+            PropertyMap.Remove(nameof(Font));
+            PropertyMap.Add(nameof(Font), (host, propertyName, value) => ApplyFontToWpf(value as System.Drawing.Font));
+
             _textBox.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = SystemColors.HighlightBrush;
             _textBox.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = SystemColors.HighlightTextBrush;
 
@@ -344,6 +350,34 @@ namespace MediaCenter.LyricsFinder
         /*******************/
         /***** Methods *****/
         /*******************/
+
+        /// <summary>
+        /// Gives the WPF text box the font, at its size at 100 %, as WPF scales it to the display itself.
+        /// </summary>
+        /// <param name="font">The Windows Forms font, scaled to the DPI of the display.</param>
+        private void ApplyFontToWpf(System.Drawing.Font font)
+        {
+            if (font == null) return;
+
+            const double wpfUnitsPerPoint = 96.0 / 72.0; // WPF measures in 1/96 inch
+
+            _textBox.FontFamily = new FontFamily(font.FontFamily.Name);
+            _textBox.FontSize = font.SizeInPoints * wpfUnitsPerPoint * SharedComponents.Utility.LogicalDpi / DeviceDpi;
+            _textBox.FontStyle = font.Italic ? FontStyles.Italic : FontStyles.Normal;
+            _textBox.FontWeight = font.Bold ? FontWeights.Bold : FontWeights.Normal;
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Gives WPF the font again, in case it was mapped before the control knew the new DPI.</remarks>
+        // net48 DPI workaround: the font again, in case it was passed on before the new DPI was known
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+
+            ApplyFontToWpf(Font);
+        }
+
 
         /// <summary>
         /// Clears information about the most recent operation from the undo buffer of the text box.
