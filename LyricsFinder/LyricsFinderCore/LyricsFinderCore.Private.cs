@@ -76,6 +76,10 @@ namespace MediaCenter.LyricsFinder
         private BitmapForm _bitmapForm = null;
         private LyricForm _lyricForm = null;
         private McPlayControl _mainMcPlayControl = null; // The main window's own, see ShowMcPlayControl
+        private Bitmap _contextPlayImage = null; // The icons of the context menu's play items, see ApplyButtonIcons
+        private Bitmap _contextPauseImage = null;
+        private Bitmap _contextStopImage = null;
+        private Font _dataChangedFont = null; // See ApplyDataChangedFont
 
         // The play keys of the main window; in the plug-in, Media Center takes Ctrl+P and plays its own selected song
         private string MainPlayKeys => (_isStandAlone) ? "Space, Ctrl+P" : "Space";
@@ -938,6 +942,44 @@ namespace MediaCenter.LyricsFinder
             _gridDpi = dpi;
 
             DataChangedTextBox.Width = LogicalToDeviceUnits(130);
+            DataChangedTextBox.Height = LogicalToDeviceUnits(16);
+            ApplyDataChangedFont();
+
+            // Once more after the layout, in case Windows Forms scales the text box's own font after this
+            if (IsHandleCreated)
+                BeginInvoke(new Action(ApplyDataChangedFont));
+        }
+
+
+        /// <summary>
+        /// Gives the data-changed text box the font of the bottom menu bar in bold.
+        /// </summary>
+        /// <remarks>
+        /// net48 DPI workaround: a <see cref="ToolStripTextBox"/> is both a tool-strip item and a control, and Windows Forms
+        /// scaled its own font wrongly, too large or too small after a change of scale (3i2u6, 2026-12-26). The bar's font is
+        /// scaled right, as the items next to it show.
+        /// </remarks>
+        private void ApplyDataChangedFont()
+        {
+            if (IsDisposed || DataChangedTextBox.IsDisposed) return;
+
+            var font = new Font(BottomMenu.Font, FontStyle.Bold);
+
+            // Control.Font ignores a font equal by value to its own and keeps the old object, so an old font may only be
+            // disposed when the text box no longer uses it
+            if (font.Equals(DataChangedTextBox.Font))
+            {
+                font.Dispose();
+                return;
+            }
+
+            var old = _dataChangedFont;
+
+            _dataChangedFont = font;
+            DataChangedTextBox.Font = font;
+
+            if ((old != null) && !ReferenceEquals(DataChangedTextBox.Font, old))
+                old.Dispose();
         }
 
 
@@ -954,11 +996,56 @@ namespace MediaCenter.LyricsFinder
 
             ScaleForDpi();
             SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, oldDpi, DeviceDpi);
+            ApplyButtonIcons();
             PositionAndResizeMcPlayControl();
 
             // Once more after the menu bar has been laid out with its new fonts
             if (IsHandleCreated)
                 BeginInvoke(new Action(PositionAndResizeMcPlayControl));
+        }
+
+
+        /// <summary>
+        /// Gives the start/stop buttons of the main window and its Tools menu their icons, drawn for the display's scale.
+        /// </summary>
+        private void ApplyButtonIcons()
+        {
+            var dpi = DeviceDpi;
+
+            ButtonIcons.Apply(SearchAllStartStopButton, ButtonIcons.Kind.SearchAllStart, ButtonIcons.Kind.SearchAllStop, dpi);
+            ButtonIcons.Apply(ToolsSearchAllStartStopButton, ButtonIcons.Kind.SearchAllStart, ButtonIcons.Kind.SearchAllStop, dpi);
+            ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Stop, dpi); // This one stops
+
+            // The play items of the grid's context menu; SetPlayingImagesAndMenusAsync picks the image with the text
+            var size = 16 * dpi / SharedComponents.Utility.LogicalDpi;
+            var oldImages = (_contextPlayImage, _contextPauseImage, _contextStopImage);
+
+            _contextPlayImage = ButtonIcons.Create(ButtonIcons.Kind.Play, size);
+            _contextPauseImage = ButtonIcons.Create(ButtonIcons.Kind.Pause, size);
+            _contextStopImage = ButtonIcons.Create(ButtonIcons.Kind.Stop, size);
+
+            ContextPlayPauseMenuItem.ImageScaling = ToolStripItemImageScaling.None;
+            ContextPlayStopMenuItem.ImageScaling = ToolStripItemImageScaling.None;
+            ContextPlayPauseMenuItem.Image = (ContextPlayPauseMenuItem.Text == "Pause") ? _contextPauseImage : _contextPlayImage;
+            ContextPlayStopMenuItem.Image = _contextStopImage;
+
+            oldImages.Item1?.Dispose();
+            oldImages.Item2?.Dispose();
+            oldImages.Item3?.Dispose();
+        }
+
+
+        /// <summary>
+        /// Disposes the images of the play items of the grid's context menu.
+        /// </summary>
+        private void DisposeContextPlayImages()
+        {
+            _contextPlayImage?.Dispose();
+            _contextPauseImage?.Dispose();
+            _contextStopImage?.Dispose();
+            _contextPlayImage = null;
+            _contextPauseImage = null;
+            _contextStopImage = null;
         }
 
 
@@ -1154,11 +1241,12 @@ namespace MediaCenter.LyricsFinder
                 await BlankPlayStatusBitmapsAsync();
 
             // Set the playing menus' states
-            ContextPlayStopMenuItem.Text = "Stop play";
+            ContextPlayStopMenuItem.Text = "Stop";
 
             if (mcInfo.Status?.StartsWith("Play", StringComparison.InvariantCultureIgnoreCase) ?? false)
             {
-                ContextPlayPauseMenuItem.Text = (_playingKey == selectedKey) ? "Pause play" : "Play";
+                ContextPlayPauseMenuItem.Text = (_playingKey == selectedKey) ? "Pause" : "Play";
+                ContextPlayPauseMenuItem.Image = (_playingKey == selectedKey) ? _contextPauseImage : _contextPlayImage;
                 ContextPlayStopMenuItem.Visible = true;
                 ToolsPlayStartStopButton.SetRunningState(true);
                 _lyricForm?.SetPlayingState(true);
@@ -1166,7 +1254,8 @@ namespace MediaCenter.LyricsFinder
             }
             else if (mcInfo.Status?.StartsWith("Pause", StringComparison.InvariantCultureIgnoreCase) ?? false)
             {
-                ContextPlayPauseMenuItem.Text = (_playingKey == selectedKey) ? "Continue play" : "Play";
+                ContextPlayPauseMenuItem.Text = (_playingKey == selectedKey) ? "Resume" : "Play";
+                ContextPlayPauseMenuItem.Image = _contextPlayImage;
                 ContextPlayStopMenuItem.Visible = false;
                 ToolsPlayStartStopButton.SetRunningState(false);
                 _lyricForm?.SetPlayingState(false);
@@ -1175,6 +1264,7 @@ namespace MediaCenter.LyricsFinder
             else
             {
                 ContextPlayPauseMenuItem.Text = "Play";
+                ContextPlayPauseMenuItem.Image = _contextPlayImage;
                 ContextPlayStopMenuItem.Visible = false;
                 ToolsPlayStartStopButton.SetRunningState(false);
                 _lyricForm?.SetPlayingState(false);

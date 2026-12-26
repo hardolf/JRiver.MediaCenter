@@ -307,6 +307,16 @@ namespace MediaCenter.LyricsFinder
         }
 
 
+        /// <inheritdoc />
+        /// <remarks>Draws the icon of the play button again for the new scale.</remarks>
+        protected override void OnDpiChangedAfterParent(EventArgs e)
+        {
+            base.OnDpiChangedAfterParent(e);
+
+            ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Pause, DeviceDpi);
+        }
+
+
         /// <summary>
         /// Handles the Load event of the McPlayControl control.
         /// </summary>
@@ -322,6 +332,8 @@ namespace MediaCenter.LyricsFinder
                 McPositionTrackBar.Top = 0;
 
                 TrackingLabel.Left = McPositionTrackBar.Width / 2 - TrackingLabel.Width / 2;
+
+                ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Pause, DeviceDpi);
             }
             catch (Exception ex)
             {

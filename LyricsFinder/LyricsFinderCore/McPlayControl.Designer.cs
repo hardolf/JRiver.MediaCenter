@@ -146,7 +146,7 @@
             this.ToolsPlayStartStopButton.TextImageRelation = System.Windows.Forms.TextImageRelation.Overlay;
             this.ToolsPlayStartStopButton.TextStart = "";
             this.ToolsPlayStartStopButton.TextStop = "";
-            this.ToolsPlayStartStopButton.ToolTipText = "Start / pause play of the current item (Ctrl+P)";
+            this.ToolsPlayStartStopButton.ToolTipText = "Play / Pause the current item (Ctrl+P)";
             // 
             // McPlayControl
             // 

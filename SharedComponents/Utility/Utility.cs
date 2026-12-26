@@ -1452,7 +1452,9 @@ namespace MediaCenter.SharedComponents
 
             foreach (var (element, _, font, isExplicit, isOwn) in GetFontElements(root).ToList())
             {
-                if (isOwn && isExplicit && (element is ToolStripItem item))
+                // An item showing a control, e.g. a ToolStripTextBox, shares its font with that control, which Windows Forms
+                // scales itself, so scaling it here too would scale it twice
+                if (isOwn && isExplicit && (element is ToolStripItem item) && !(item is ToolStripControlHost))
                     item.Font = new Font(font.FontFamily, font.Size * toDpi / fromDpi, font.Style, font.Unit);
             }
         }

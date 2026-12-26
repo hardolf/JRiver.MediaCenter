@@ -167,6 +167,7 @@ namespace MediaCenter.LyricsFinder
                 // In the plug-in, Media Center takes Ctrl+P and plays the song selected in Media Center, not this row
                 ContextPlayPauseMenuItem.ShortcutKeyDisplayString = MainPlayKeys;
                 ToolsPlayStartStopButton.ToolTipText = McPlayControl.WithPlayKeys(ToolsPlayStartStopButton.ToolTipText, MainPlayKeys);
+                ApplyButtonIcons();
 
                 msg = "initializing the start/stop button delegates";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);

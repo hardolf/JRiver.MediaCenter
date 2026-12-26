@@ -33,6 +33,8 @@ namespace MediaCenter.LyricsFinder
                 try { if (_cancellationTokenSource != null) _cancellationTokenSource.Dispose(); } catch { /* Ignore */ }
                 try { if (_emptyCoverImage != null) _emptyCoverImage.Dispose(); } catch { /* Ignore */ }
                 try { if (_emptyPlayPauseImage != null) _emptyPlayPauseImage.Dispose(); } catch { /* Ignore */ }
+                try { DisposeContextPlayImages(); } catch { /* Ignore */ }
+                try { if (_dataChangedFont != null) _dataChangedFont.Dispose(); } catch { /* Ignore */ }
 
                 try
                 {
@@ -814,7 +816,7 @@ namespace MediaCenter.LyricsFinder
             // 
             this.ContextPlayStopMenuItem.Name = "ContextPlayStopMenuItem";
             this.ContextPlayStopMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.ContextPlayStopMenuItem.Text = "Stop play";
+            this.ContextPlayStopMenuItem.Text = "Stop";
             // 
             // ContextSepMenuItem1
             // 

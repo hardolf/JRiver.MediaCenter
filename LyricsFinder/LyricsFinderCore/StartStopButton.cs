@@ -1,3 +1,4 @@
+// Authors: Bent, with Claude Opus 5.5 (Anthropic)
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -279,6 +280,28 @@ namespace MediaCenter.LyricsFinder
                 this.Image = this.ImageStart;
                 this.Text = this.TextStart;
             }
+        }
+
+
+        /// <summary>
+        /// Replaces the start and stop images, e.g. with icons drawn for the display's scale, and shows the one of the
+        /// current state. The images are shown at their own size, and the button disposes them.
+        /// </summary>
+        /// <param name="imageStart">The image shown when the button can start.</param>
+        /// <param name="imageStop">The image shown while it runs.</param>
+        internal void SetImages(Bitmap imageStart, Bitmap imageStop)
+        {
+            var oldStart = _imageStart;
+            var oldStop = _imageStop;
+
+            _imageStart = imageStart;
+            _imageStop = imageStop;
+
+            ImageScaling = ToolStripItemImageScaling.None;
+            Image = (_isRunning) ? _imageStop : _imageStart;
+
+            oldStart?.Dispose();
+            oldStop?.Dispose();
         }
 
 

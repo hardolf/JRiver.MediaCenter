@@ -135,6 +135,7 @@
     <Compile Include="Forms\ErrorForm.Designer.cs">
       <DependentUpon>ErrorForm.cs</DependentUpon>
     </Compile>
+    <Compile Include="ButtonIcons.cs" />
     <Compile Include="GlobalSuppressions.cs" />
     <Compile Include="LyricsFinderCore.cs">
       <SubType>UserControl</SubType>

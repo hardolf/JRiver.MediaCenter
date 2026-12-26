@@ -572,6 +572,9 @@ namespace MediaCenter.LyricsFinder.Forms
             try
             {
                 msg = $"Error in {SharedComponents.Utility.GetActualAsyncMethodName()} event. ";
+
+                ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Pause, DeviceDpi);
+
                 // The saved size is at 100 %; now the window knows the DPI of the display it is on (point 5)
                 if (!_isSearch)
                     Size = LyricsFinderData.MainData.LyricFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi);
@@ -1385,6 +1388,7 @@ namespace MediaCenter.LyricsFinder.Forms
 
             // net48 DPI workaround: the play menu item has a fixed size, which Windows Forms does not scale (1a25)
             ToolsPlayStartStopButton.Size = ToolsPlayStartStopButton.Size.ScaleForDpi(e.DeviceDpiOld, e.DeviceDpiNew);
+            ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Pause, e.DeviceDpiNew);
 
             PositionAndResizeMcPlayControl();
 

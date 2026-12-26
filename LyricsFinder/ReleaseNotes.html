@@ -91,7 +91,7 @@
         </ul>
 
         <ul>
-            <li>Improved: "Start search all" and "Start play" have each their own icon.</li>
+            <li>Improved: "Start search all" and "Start play" have each their own icon, and the play and search icons are sharp at any display scale, also in the context menu of the list.</li>
             <li>Improved: The new option "Max. lyrics per service in a manual search" in Tools &gt; Options (default 10) limits the lyrics each lyric service fetches in a manual search, those by the right artist first. A well-known title with many cover versions no longer takes minutes or runs into the rate limit of STANDS4, and Musixmatch returns fewer songs, which saves its daily limit.</li>
             <li>Improved: LyricsFinder tells all lyric services who it is, with its name and version, instead of posing as Internet Explorer.</li>
             <li>Improved: The log shows every request to a lyric service at debug level, also when a search is canceled.</li>
@@ -106,6 +106,7 @@
             <li>Fixed: When STANDS4 reached its daily limit, the message said "the daily limit of 0 requests". Now it says that STANDS4 is exceeding the daily limit, without the wrong number.</li>
             <li>Fixed: "Clear lyrics" and "Edit / search lyrics" in the context menu of the list had the same shortcut, Alt+L. Alt+L now opens the lyrics window, and "Clear lyrics" has no shortcut, so the lyrics cannot be cleared by accident; use the context menu or the lyrics window.</li>
             <li>Fixed: Alt+L in the list opened the lyrics window with a beep from Windows.</li>
+            <li>Fixed: "Stop" in the context menu or the Tools menu started the selected song instead, if another song was playing.</li>
             <li>Fixed: When no active lyric service could be used, e.g. because its API key was missing, a manual search opened an empty window without telling why. Now a message tells why before any search, also before "Search all", and the search is not started.</li>
             <li>Fixed: In the standalone version, the main window and its text shrank and the play controls disappeared when the lyrics window was opened on a display scaled above 100 %. LyricsFinder now follows the scaling of each display, also when a window is moved to another display: the windows open at the right size, and the play controls, the menu bar and the columns of the lists are scaled too. Tested on Windows 11 only.</li>
             <li>Fixed: The lyrics window said "0 lyric found" instead of "0 lyrics found".</li>

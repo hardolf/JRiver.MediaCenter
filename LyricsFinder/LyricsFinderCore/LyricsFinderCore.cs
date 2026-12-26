@@ -415,7 +415,7 @@ namespace MediaCenter.LyricsFinder
                 }
                 else if (e.KeyCode == Keys.Enter)
                 {
-                    ToolsPlayStartStopButton.PerformClick();
+                    await PlayOrStopSelectedAsync();
                 }
                 else if (e.KeyCode == Keys.Home)
                 {
@@ -623,7 +623,7 @@ namespace MediaCenter.LyricsFinder
                 if (_isDesignTime) return;
 
                 if (e.ColumnIndex != (int)GridColumnEnum.Lyrics)
-                    ToolsPlayStartStopButton.PerformClick();
+                    await PlayOrStopSelectedAsync();
             }
             catch (Exception ex)
             {
@@ -1189,6 +1189,19 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Stops the selected song if it is the one playing; else plays it, or resumes it if it is paused. Used by a
+        /// double-click and Enter in the grid, so they switch to another song instead of only stopping the playing one.
+        /// </summary>
+        private async Task PlayOrStopSelectedAsync()
+        {
+            if (ToolsPlayStartStopButton.IsRunning && (_playingKey == _selectedKey))
+                ToolsPlayStartStopButton.Stop();
+            else
+                await PlayOrPauseAsync();
+        }
+
+
+        /// <summary>
         /// Plays the item in the Playing Now list by the selected row index.
         /// </summary>
         public async Task PlayOrPauseAsync()
@@ -1376,12 +1389,8 @@ namespace MediaCenter.LyricsFinder
             {
                 if (_isDesignTime) return;
 
-                var isRestart = (_playingKey != _selectedKey);
-
+                // Always only stops; a double-click or Enter on another song switches song by PlayOrStopSelectedAsync
                 await PlayStopAsync();
-
-                if (isRestart)
-                    ToolsPlayStartStopButton.PerformClick();
             }
             catch (Exception ex)
             {

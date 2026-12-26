@@ -277,6 +277,12 @@ once the lyrics window is closed:
 - After that, a white rectangle stayed in the top right of the main window, right of the play control's slider,
   around "0:00 / 2:40 - 1 of 26": a surface that was not painted again.
 
+Found 2026-12-26 and fixed: "Playlist data changed", a `ToolStripTextBox`, got a wrong font after a change of scale,
+too large with `ScaleToolStripItemFontsForDpi` (now skips `ToolStripControlHost`) and too small without it, as Windows
+Forms scales such an item's font wrongly itself. It now takes the bottom bar's font in bold (`ApplyDataChangedFont`).
+Not seen in the many earlier scaling tests, as the box is only shown when there are unsaved changes: **in a scaling
+test, first change a lyric (one character is enough) or run a "Search all" that finds one, so every field is shown.**
+
 - **Convert the last projects to SDK-style:** `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`,
   `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
   installation of both setups.
@@ -530,6 +536,15 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   2026-12-22).
 - **Own icons for "Start search all" and "Start play".** The three start/stop buttons share one `ImageStart` image in
   `LyricsFinderCore.resx`.
+  - Done 2026-12-26, tested by Bent in both versions. Coloured icons drawn with GDI+ at the display's scale
+    (`ButtonIcons`), so they are sharp at any scale and alike on Windows 10 and 11: "Search all" a blue magnifier with a
+    small green play triangle, while running with a red stop square (Bent); play green, pause orange, stop red. Also on
+    the play items of the grid's context menu (Bent). The bitmaps in the resx files stay as the designer's images.
+  - The context menu keeps its changing texts (Bent), now "Play", "Pause", "Resume" and "Stop". The play control's
+    tooltip is "Play / Pause the current item"; Tools > Start play keeps "Start / stop", as it stops.
+  - "Stop" on another song than the playing one started that song: the stop handler restarted with the selected song,
+    meant for a double-click or Enter on another song. Now stop only stops, and a double-click or Enter calls
+    `PlayOrStopSelectedAsync`, which stops the selected song if it plays and else plays or resumes it.
 - **"Start search all" and "Save items to MediaCenter" as buttons on the toolbar**, between Help and the play controls.
   The Save button is only enabled when there is something to save. To decide when it is built (2026-12-22): the play
   controls sit on the row of "Current playlist items", above the File/Tools/Help menu, so "between Help and the play
