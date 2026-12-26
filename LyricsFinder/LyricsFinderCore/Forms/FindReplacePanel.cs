@@ -35,8 +35,8 @@ namespace MediaCenter.LyricsFinder.Forms
         private readonly TableLayoutPanel _layoutPanel = new TableLayoutPanel();
         private readonly Label _findLabel = new Label();
         private readonly Label _replaceLabel = new Label();
-        private readonly TextBox _findTextBox = new TextBox();
-        private readonly TextBox _replaceTextBox = new TextBox();
+        private readonly TextBox _findTextBox = new TextBox { Name = "FindTextBox" };
+        private readonly TextBox _replaceTextBox = new TextBox { Name = "ReplaceTextBox" };
         private readonly CheckBox _matchCaseCheckBox = new CheckBox();
         private readonly Button _findPreviousButton = new Button();
         private readonly Button _findNextButton = new Button();

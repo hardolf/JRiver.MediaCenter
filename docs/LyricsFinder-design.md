@@ -424,6 +424,10 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
     `Utility.RefreshTextMeasurement` and places the window once more at its scaled size (1a19). Tested OK in Options
     with the main window in all four corners of a 150 % display; rolled out to the other dialogs (1a21), where the
     old hidden-move helper `MoveToDisplayDpiWhenShown` made the text boxes too small and is removed.
+    In Item Info, opened directly on a 150 % display, the DPI changes back and forth left the grid's default cell
+    style, which the rows use, one change behind (8.25 pt while the grid had 12.375 pt), as both Windows Forms and
+    `ScaleCellStyleFontsForDpi` scale it; it now gets the grid's own font in `OnLoad` and after each DPI change
+    (`SetRowFontFromGrid`, 2026-12-26).
     - The window shows for a moment on the primary display before the move (Bent: does not bother). It cannot be
       hidden: Windows sends no DPI message to a hidden window. Tried and dropped: creating it just outside all displays.
       Windows gave it the owner's DPI at once, before the text boxes existed, so their fonts were not scaled.
@@ -469,7 +473,9 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
       `BeginChange`, `EndChange`). The find logic is `Utility`'s `TextSearch`, with tests in `TextSearchTests`.
       With a button of the panel focused, Ctrl+Z (Edit > Undo) undoes in the lyric, as in Visual Studio Code; in the
       panel's text boxes it undoes their own typing (Bent, 2026-12-25). Ctrl+Y (Edit > Redo) likewise redoes in the
-      lyric from a button of the panel, and does nothing in its text boxes, as a Windows Forms text box has no redo.
+      lyric from a button of the panel. A Windows Forms text box has no redo, but after an undo its buffer holds the
+      undone change, so in the panel's text boxes Ctrl+Y undoes once more while the text is as the undo left it, and
+      a second Ctrl+Z in a row still does nothing (Bent, 2026-12-26).
       A find from the panel gives the lyric the focus while it selects the occurrence (host `Select()`, then the WPF
       focus) and puts the cursor back in the panel: the WPF text box shows its selection without the focus only if it
       lost the focus with a selection, so Ctrl+F, a text and Enter in a newly opened window found the text invisibly

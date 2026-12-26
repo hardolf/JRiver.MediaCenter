@@ -242,8 +242,23 @@ namespace MediaCenter.LyricsFinder.Forms
             // labels measure their text again with the scaled font, and the window is placed again with its saved size at
             // the scaled DPI, inside the working area (1a19)
             this.RefreshTextMeasurement();
+            SetRowFontFromGrid();
             PlaceForm(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation,
                 LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
+        }
+
+
+        /// <summary>
+        /// Gives the rows the grid's own font.
+        /// </summary>
+        /// <remarks>Opened on a display with another scale, the window changes scale several times while it is placed, and
+        /// the grid's default cell style can end a change behind, as both Windows Forms and ScaleCellStyleFontsForDpi scale
+        /// it; the grid's font always follows the window (2026-12-26).</remarks>
+        // net48 DPI workaround: the rows' font does not reliably follow a DPI change
+        private void SetRowFontFromGrid()
+        {
+            if (!Equals(MainDataGridView.DefaultCellStyle.Font, MainDataGridView.Font))
+                MainDataGridView.DefaultCellStyle.Font = MainDataGridView.Font;
         }
 
 
@@ -263,6 +278,7 @@ namespace MediaCenter.LyricsFinder.Forms
             MainDataGridView.ScaleColumnsForDpi(e.DeviceDpiOld, e.DeviceDpiNew);
             MainDataGridView.ScaleCellStyleFontsForDpi(e.DeviceDpiOld, e.DeviceDpiNew); // net48 DPI workaround (1a23)
             SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
+            SetRowFontFromGrid();
         }
 
 

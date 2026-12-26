@@ -42,6 +42,8 @@ namespace MediaCenter.LyricsFinder.Forms
         private readonly Point _preferredLocation;
         private readonly Size _minimumSizeAtLogicalDpi;
         private readonly Size _maximumSizeAtLogicalDpi;
+        private string _undoneTextBoxName; // The name of the text box of the last undo, and its text after it, for redo
+        private string _undoneText;
         private string _finalLyric = string.Empty;
         private LyricForm _searchForm = null;
         private readonly List<FoundLyricType> _foundLyricList = new List<FoundLyricType>();
@@ -775,8 +777,8 @@ namespace MediaCenter.LyricsFinder.Forms
                         && FindReplacePanel.ContainsFocus && !(focusedControl is TextBox))
                     {
                         // With a button of the find panel focused, e.g. "Replace", undo and redo work in the lyric, as in
-                        // Visual Studio Code; in the panel's text boxes undo takes back their own typing, as below, and redo
-                        // does nothing, as a Windows Forms text box has none (2026-12-25)
+                        // Visual Studio Code; in the panel's text boxes undo and redo work on their own typing, as below
+                        // (2026-12-25)
                         if (menuName == nameof(EditUndoMenuItem))
                         {
                             if (LyricTextBox.CanUndo)
@@ -815,8 +817,13 @@ namespace MediaCenter.LyricsFinder.Forms
                                 break;
 
                             case nameof(EditRedoMenuItem):
-                                //txt.Redo();
-                                //txt.ClearUndo(); // Clear the undo buffer to prevent last action from being redone 
+                                // A Windows Forms text box has no redo, but after an undo its buffer holds the undone
+                                // change, so one more undo redoes it; only while the text is as the undo left it (2026-12-26)
+                                if ((txt.Name == _undoneTextBoxName) && (txt.Text == _undoneText) && txt.CanUndo)
+                                {
+                                    txt.Undo();
+                                    _undoneTextBoxName = null;
+                                }
                                 break;
 
                             case nameof(EditSelectAllMenuItem):
@@ -828,10 +835,12 @@ namespace MediaCenter.LyricsFinder.Forms
                                 break;
 
                             case nameof(EditUndoMenuItem):
-                                if (txt.CanUndo)
+                                // A second undo does nothing, as before; the buffer is kept for redo (2026-12-26)
+                                if (txt.CanUndo && !((txt.Name == _undoneTextBoxName) && (txt.Text == _undoneText)))
                                 {
                                     txt.Undo();
-                                    txt.ClearUndo(); // Clear the undo buffer to prevent last action from being redone
+                                    _undoneTextBoxName = txt.Name;
+                                    _undoneText = txt.Text;
                                 }
                                 break;
 
