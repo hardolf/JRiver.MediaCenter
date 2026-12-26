@@ -28,6 +28,8 @@ namespace MediaCenter.LyricsFinder.Forms
     {
 
         private bool _isDataReady = false;
+        private readonly Size _minimumSizeAtLogicalDpi;
+        private readonly Size _maximumSizeAtLogicalDpi;
 
         const string _emptyPlayListCollection = "<Not collected yet, try again later...>";
 
@@ -57,6 +59,17 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 DPI workaround: created on a display with the expected scale, and placed in OnLoad (1a15)
+            this.PlaceOnOwnDpiDisplay();
+
+            // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)
+            _minimumSizeAtLogicalDpi = MinimumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+            _maximumSizeAtLogicalDpi = MaximumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+
+            // net48 workaround: the form's size grip reads the mouse position unsigned, so on a display left of or above
+            // the primary one the whole bottom border resizes like the bottom-right corner (1a8t)
+            SizeGripStyle = SizeGripStyle.Hide;
         }
 
 
@@ -219,25 +232,37 @@ namespace MediaCenter.LyricsFinder.Forms
         /**************************/
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        /// <remarks>Places the window again with its saved size at its scaled DPI, after the Load handler moved it there
+        /// from the display it was created on (1a15, 1a19).</remarks>
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
 
-            this.ApplyDisplayDpi();
+            // net48 DPI workaround: the Load handler moved the window from the display it was created on (1a15); the
+            // labels measure their text again with the scaled font, and the window is placed again with its saved size at
+            // the scaled DPI, inside the working area (1a19)
+            this.RefreshTextMeasurement();
+            PlaceForm(LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormLocation,
+                LyricsFinderCore.LyricsFinderData.MainData.ItemInfoFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
         }
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
+        /// <remarks>Scales the size limits, the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            if (e is null) throw new ArgumentNullException(nameof(e));
+
+            // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
             base.OnDpiChanged(e);
 
-            MainDataGridView.ScaleColumnsForDpi(e?.DeviceDpiOld ?? 0, e?.DeviceDpiNew ?? 0);
-            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
+
+            MainDataGridView.ScaleColumnsForDpi(e.DeviceDpiOld, e.DeviceDpiNew);
+            MainDataGridView.ScaleCellStyleFontsForDpi(e.DeviceDpiOld, e.DeviceDpiNew); // net48 DPI workaround (1a23)
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
         }
 
 

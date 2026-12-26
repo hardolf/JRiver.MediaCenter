@@ -380,6 +380,36 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Begins a change block: the changes until <see cref="EndChange"/> are undone as one step.
+        /// </summary>
+        public virtual void BeginChange()
+        {
+            _textBox.BeginChange();
+        }
+
+
+        /// <summary>
+        /// Ends a change block begun by <see cref="BeginChange"/>.
+        /// </summary>
+        public virtual void EndChange()
+        {
+            _textBox.EndChange();
+        }
+
+
+        /// <summary>
+        /// Replaces the selected text, as one step that undo can take back, and selects the new text.
+        /// </summary>
+        /// <param name="text">The new text.</param>
+        /// <remarks>Unlike setting <see cref="SelectedText"/>, which rebuilds the whole text, this keeps the undo history
+        /// (2026-12-25).</remarks>
+        public virtual void ReplaceSelection(string text)
+        {
+            _textBox.SelectedText = text ?? string.Empty;
+        }
+
+
+        /// <summary>
         /// Clears information about the most recent operation from the undo buffer of the text box.
         /// </summary>
         public virtual void ClearUndo()

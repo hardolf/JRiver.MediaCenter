@@ -33,6 +33,8 @@ namespace MediaCenter.LyricsFinder.Forms
         /***********************************/
 
         private bool _isListReady = false;
+        private readonly Size _minimumSizeAtLogicalDpi;
+        private readonly Size _maximumSizeAtLogicalDpi;
 
         /// <summary>
         /// The row whose check box was clicked while the row was not yet selected, or -1.
@@ -67,6 +69,17 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 DPI workaround: created on a display with the expected scale, and placed in OnLoad (1a15)
+            this.PlaceOnOwnDpiDisplay();
+
+            // net48 DPI workaround: an auto-sized form grows at each DPI change, and its docked main panel then keeps
+            // the width it once had, so the form is fitted to its details by FitToDetails instead (1a25, 1a30)
+            AutoSize = false;
+
+            // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)
+            _minimumSizeAtLogicalDpi = MinimumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+            _maximumSizeAtLogicalDpi = MaximumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
 
             AllowTransparency = false;
         }
@@ -224,25 +237,68 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        /// <remarks>Centres the window on LyricsFinder again at its scaled size, after the Load handler moved it there from
+        /// the display it was created on (1a15, 1a19).</remarks>
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
 
-            this.ApplyDisplayDpi();
+            // net48 DPI workaround: the Load handler moved the window from the display it was created on (1a15); the
+            // labels measure their text again with the scaled font, and the window is centred again at its scaled size,
+            // which also keeps it inside the working area (1a19)
+            this.RefreshTextMeasurement();
+            CenterFormInParent();
+
+            // net48 DPI workaround: fitted to its details now that it is scaled, and centred again at that size (1a30)
+            FitToDetails();
+            CenterFormInParent();
         }
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
+        /// <remarks>Scales the size limits, the grid's columns and the fonts, which Windows Forms leaves out, to the new display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            if (e is null) throw new ArgumentNullException(nameof(e));
+
+            // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
             base.OnDpiChanged(e);
 
-            LyricServiceListDataGridView.ScaleColumnsForDpi(e?.DeviceDpiOld ?? 0, e?.DeviceDpiNew ?? 0);
-            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
+
+            LyricServiceListDataGridView.ScaleColumnsForDpi(e.DeviceDpiOld, e.DeviceDpiNew);
+            LyricServiceListDataGridView.ScaleCellStyleFontsForDpi(e.DeviceDpiOld, e.DeviceDpiNew); // net48 DPI workaround (1a23)
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
+
+            // net48 DPI workaround: Windows Forms sets the size Windows suggests after this method, so the form is fitted
+            // to its details once that is done (1a30)
+            if (IsHandleCreated)
+                BeginInvoke(new Action(FitToDetails));
+        }
+
+
+        /// <summary>
+        /// Fits the form to the list's row and the size its details want, as an auto-sized form keeps a width it once
+        /// had (point 1a30, 2026-12-24).
+        /// </summary>
+        // net48 DPI workaround: replaces AutoSize, which keeps the docked main panel's width after a DPI change
+        private void FitToDetails()
+        {
+            var main = LyricServiceMainTableLayoutPanel;
+            var details = LyricServiceDetailsTableLayoutPanel;
+            var detailsSize = details.GetPreferredSize(Size.Empty);
+            var rowHeights = main.GetRowHeights();
+            var listHeight = (rowHeights.Length > 0) ? rowHeights[0] : 0;
+            var nonClient = Size - ClientSize;
+
+            var width = Math.Max(MinimumSize.Width - nonClient.Width,
+                detailsSize.Width + details.Margin.Horizontal + main.Padding.Horizontal);
+            var height = Math.Max(MinimumSize.Height - nonClient.Height,
+                listHeight + detailsSize.Height + details.Margin.Vertical + main.Padding.Vertical);
+
+            ClientSize = new Size(width, height);
         }
 
 
@@ -607,6 +663,10 @@ namespace MediaCenter.LyricsFinder.Forms
             //if (isEditAllowed)
             //    LyricServiceFormToolTip.SetToolTip(txtValue, $"{toolTip}. You can edit the value".TrimStart('.', ' '));
 
+            // net48 DPI workaround: an inherited font is not redrawn in a text box after a change of display scale,
+            // so it gets its own, as SetFontExplicitly gives the designer's text boxes (1a23)
+            txtValue.Font = new Font(Font, Font.Style); // The form's font, as the text box has no parent yet
+
             txtValue.AutoSizeTextBox(new Padding(0, 0, LogicalToDeviceUnits(50), 0));
             txtValue.Text = value; // Do this after the text box resize to remove the space from above
 
@@ -877,6 +937,7 @@ namespace MediaCenter.LyricsFinder.Forms
                     Anchor = AnchorStyles.Bottom | AnchorStyles.Right,
                     Margin = new Padding(LogicalToDeviceUnits(3), LogicalToDeviceUnits(15), LogicalToDeviceUnits(3), LogicalToDeviceUnits(3)),
                     Name = "CloseButton",
+                    Size = LogicalToDeviceUnits(new Size(75, 23)), // net48 DPI workaround: a new button is not scaled (1a30)
                     TabStop = true,
                     Text = "&Close (Esc)",
                 };
@@ -921,6 +982,8 @@ namespace MediaCenter.LyricsFinder.Forms
             }
 
             _initialText = tlp.GetAllControlText();
+
+            FitToDetails(); // net48 DPI workaround: in place of AutoSize (1a30)
 
             // Centered once on load; after that the form stays put unless the new height pushes it off screen
             KeepFormOnScreen();

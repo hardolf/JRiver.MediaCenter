@@ -38,7 +38,6 @@ namespace MediaCenter.LyricsFinder.Forms
         private CancellationTokenSource _cancellationTokenSource = new CancellationTokenSource();
         private readonly string _initLyric = string.Empty;
         private readonly bool _isSearch = false;
-        private readonly bool _isHandleCreatedBeforeLocation; // Diagnosis of point 5, temporary
         private readonly bool _isMovedWhenShown;
         private readonly Point _preferredLocation;
         private readonly Size _minimumSizeAtLogicalDpi;
@@ -55,8 +54,6 @@ namespace MediaCenter.LyricsFinder.Forms
         /**********************/
         /***** Properties *****/
         /**********************/
-
-        private FindReplaceForm FindOrReplaceForm { get; } = new FindReplaceForm();
 
         /// <summary>
         /// Gets the lyric.
@@ -110,6 +107,39 @@ namespace MediaCenter.LyricsFinder.Forms
             SizeGripStyle = SizeGripStyle.Hide;
 
             AllowTransparency = false;
+
+            // The window is laid out by docking, from the back of LyricFormPanel's controls to the front: the buttons at
+            // the bottom, the item fields at the top, the find panel below them when it is shown, and the lyric in the rest.
+            // The first row of the item fields is the room below the menu for Media Center's play control, see
+            // PositionAndResizeMcPlayControl (2026-12-25).
+            FindReplacePanel.Target = LyricTextBox;
+            FindReplacePanel.StatusMessage += FindReplacePanel_StatusMessage;
+            FindReplacePanel.Enter += NonSpellChecBox_EnterAsync;
+            FindReplacePanel.Leave += NonSpellChecBox_LeaveAsync;
+
+            // The play control is placed from the Help menu item, so it is placed again whenever the menu has been laid out;
+            // when the window opens, the menu is laid out only after the first placement (4n2g, 2026-12-25)
+            LyricFormMenuStrip.Layout += (s, e) => PositionAndResizeMcPlayControl();
+        }
+
+
+        private static readonly TimeSpan EscapeBounceTime = TimeSpan.FromMilliseconds(500);
+
+        private DateTime _escapeIgnoredUntil = DateTime.MinValue;
+        private string _findStatusText = string.Empty;
+
+
+        /// <summary>
+        /// Shows the find panel's messages in the status line, and clears only a message of its own.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="message">The message; empty to clear the last one.</param>
+        private void FindReplacePanel_StatusMessage(object sender, string message)
+        {
+            if ((message.Length > 0) || (LyricFormStatusLabel.Text == _findStatusText))
+                LyricFormStatusLabel.Text = message;
+
+            _findStatusText = message;
         }
 
 
@@ -159,7 +189,6 @@ namespace MediaCenter.LyricsFinder.Forms
 
             // Before anything below can create the window: on a display with another scale than the one Windows Forms
             // expects, the window is created elsewhere and moved there when it is shown (1a)
-            _isHandleCreatedBeforeLocation = IsHandleCreated;
             _preferredLocation = location;
             _isMovedWhenShown = this.PlaceForDisplayDpi(location);
 
@@ -349,12 +378,34 @@ namespace MediaCenter.LyricsFinder.Forms
                     case Keys.Escape:
                         _cancellationTokenSource.Cancel();
                         e.Handled = true;
-                        if (FindOrReplaceForm.Visible)
-                            FindOrReplaceForm.Hide();
+
+                        // After Esc has hidden the find panel, a bouncing key, a double press or a held key must not also
+                        // close the window: Esc is ignored until it has not come for a moment (2026-12-25)
+                        var now = DateTime.UtcNow;
+
+                        if (now < _escapeIgnoredUntil)
+                        {
+                            e.SuppressKeyPress = true;
+                            _escapeIgnoredUntil = now + EscapeBounceTime; // A held key keeps repeating
+                        }
+                        else if (FindReplacePanel.Visible && FindReplacePanel.ContainsFocus)
+                        {
+                            e.SuppressKeyPress = true; // No beep from the find text box
+                            FindReplacePanel.HidePanel();
+                            _escapeIgnoredUntil = now + EscapeBounceTime;
+                        }
                         else if (_searchForm?.Visible ?? false)
                             _searchForm.Close();
                         else
                             Close();
+                        break;
+
+                    case Keys.F3:
+                        if (!_isSearch && !e.Control && !e.Alt)
+                        {
+                            FindReplacePanel.FindNext(!e.Shift);
+                            e.Handled = true;
+                        }
                         break;
 
                     case Keys.Home:
@@ -403,13 +454,12 @@ namespace MediaCenter.LyricsFinder.Forms
                     case Keys.Tab:
                         if (e.Control)
                         {
-                            if (FindOrReplaceForm.CanFocus)
+                            if (FindReplacePanel.Visible)
                             {
-                                var x = LyricTextBox.Focused;
-                                var y = FindOrReplaceForm.Focused;
-                                FindOrReplaceForm.Focus();
-                                //if (CloseButton.CanFocus)
-                                //    CloseButton.Focus();
+                                if (FindReplacePanel.ContainsFocus)
+                                    LyricTextBox.Focus();
+                                else
+                                    FindReplacePanel.FocusFindText();
                                 e.Handled = true;
                             }
                             else if ((_searchForm != null) && _searchForm.CanFocus)
@@ -497,56 +547,9 @@ namespace MediaCenter.LyricsFinder.Forms
         }
 
 
-        /// <summary>
-        /// Logs what happens to the window, with its bounds and DPI, at debug level (diagnosis of 1a7, temporary).
-        /// </summary>
-        /// <param name="what">What happened, e.g. "visible changed".</param>
-        private void LogDiagnosis(string what)
-        {
-            var handle = IsHandleCreated ? Handle.ToInt64() : 0;
-
-            _ = Logging.LogAsync(0, $"{(_isSearch ? "Search" : "Lyrics")} window 0x{handle:X} {what}: bounds {Bounds}, "
-                + $"visible {Visible}, DPI {DeviceDpi} (temporary diagnosis)", true);
-        }
-
-
-        /// <inheritdoc />
-        protected override void OnVisibleChanged(EventArgs e)
-        {
-            LogDiagnosis("visible changed"); // 1a7a, temporary
-            base.OnVisibleChanged(e);
-        }
-
-
-        /// <inheritdoc />
-        protected override void OnLocationChanged(EventArgs e)
-        {
-            LogDiagnosis("location changed"); // 1a7a, temporary
-            base.OnLocationChanged(e);
-        }
-
-
-        /// <inheritdoc />
-        protected override void OnSizeChanged(EventArgs e)
-        {
-            LogDiagnosis("size changed"); // 1a7a, temporary
-            base.OnSizeChanged(e);
-        }
-
-
-        /// <inheritdoc />
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            LogDiagnosis("closing"); // 1a7a, temporary
-            base.OnFormClosing(e);
-        }
-
-
         /// <inheritdoc />
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
-            LogDiagnosis("closed"); // 1a7a, temporary
-
             // net48 DPI workaround: hidden before it is destroyed, as a dialog is, since a visible window shows the DPI
             // changes it gets while its WPF part is torn down, a flicker of wrong sizes (1a7g)
             Hide();
@@ -579,7 +582,7 @@ namespace MediaCenter.LyricsFinder.Forms
                     PlaceWindow();
 
                 BringToFront();
-                await LogWindowStateAsync($"loaded, requested {requestedBounds}, window created before its location was set: {_isHandleCreatedBeforeLocation}, moved when shown: {_isMovedWhenShown}");
+                await LogWindowStateAsync($"loaded, requested {requestedBounds}, moved when shown: {_isMovedWhenShown}");
                 Shown += async (s, ev) => await LogWindowStateAsync("shown");
 
                 if (_isSearch)
@@ -764,7 +767,25 @@ namespace MediaCenter.LyricsFinder.Forms
                 {
                     var focusedControl = SharedComponents.Utility.GetFocusedControl(this);
 
-                    if (focusedControl is TextBox)
+                    if ((menuName == nameof(EditFindMenuItem)) || (menuName == nameof(EditReplaceMenuItem)))
+                    {
+                        FindReplacePanel.ShowPanel(menuName == nameof(EditReplaceMenuItem));
+                    }
+                    else if (((menuName == nameof(EditUndoMenuItem)) || (menuName == nameof(EditRedoMenuItem)))
+                        && FindReplacePanel.ContainsFocus && !(focusedControl is TextBox))
+                    {
+                        // With a button of the find panel focused, e.g. "Replace", undo and redo work in the lyric, as in
+                        // Visual Studio Code; in the panel's text boxes undo takes back their own typing, as below, and redo
+                        // does nothing, as a Windows Forms text box has none (2026-12-25)
+                        if (menuName == nameof(EditUndoMenuItem))
+                        {
+                            if (LyricTextBox.CanUndo)
+                                LyricTextBox.Undo();
+                        }
+                        else if (LyricTextBox.CanRedo)
+                            LyricTextBox.Redo();
+                    }
+                    else if (focusedControl is TextBox)
                     {
                         var txt = focusedControl as TextBox;
 
@@ -785,11 +806,6 @@ namespace MediaCenter.LyricsFinder.Forms
                                 if (txt.SelectionLength < 1)
                                     txt.SelectionLength = 1;
                                 txt.Cut();
-                                break;
-
-                            case nameof(EditFindMenuItem):
-                            case nameof(EditFindReplaceNextMenuItem):
-                            case nameof(EditReplaceMenuItem):
                                 break;
 
                             case nameof(EditPasteMenuItem):
@@ -828,7 +844,6 @@ namespace MediaCenter.LyricsFinder.Forms
                         var txt = LyricTextBox;
 
                         // Store the state
-                        var isRestoreOk = true;
                         var selectionLength = txt.SelectionLength;
                         var selectionStart = txt.SelectionStart;
 
@@ -852,16 +867,6 @@ namespace MediaCenter.LyricsFinder.Forms
 
                             case nameof(EditDeleteMenuItem):
                                 txt.SetSelectionText(SelectionOperation.Cut);
-                                break;
-
-                            case nameof(EditFindMenuItem):
-                                FindReplace(true);
-                                isRestoreOk = false;
-                                break;
-
-                            case nameof(EditFindReplaceNextMenuItem):
-                                FindReplace(null);
-                                isRestoreOk = false;
                                 break;
 
                             case nameof(EditLowerCaseMenuItem):
@@ -888,10 +893,6 @@ namespace MediaCenter.LyricsFinder.Forms
                             case nameof(EditRemoveExcessSpacesAndLineEndingsMenuItem):
                                 if (DoTextOperationQuestion(true))
                                     txt.SetSelectionText(SelectionOperation.RemoveExcessSpacesAndLineEndings);
-                                break;
-
-                            case nameof(EditReplaceMenuItem):
-                                FindReplace(false);
                                 break;
 
                             case nameof(EditSelectAllMenuItem):
@@ -937,11 +938,8 @@ namespace MediaCenter.LyricsFinder.Forms
                         }
 
                         // Restore the state
-                        if (isRestoreOk)
-                        {
-                            txt.SelectionStart = selectionStart;
-                            txt.SelectionLength = selectionLength;
-                        }
+                        txt.SelectionStart = selectionStart;
+                        txt.SelectionLength = selectionLength;
                     }
                 }
 
@@ -1206,82 +1204,6 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <summary>
-        /// Finds/replaces text.
-        /// </summary>
-        /// <param name="isFind">if set to <c>true</c> find text; else replace text.</param>
-        private void FindReplace(bool? isFind = null)
-        {
-            if (!LyricTextBox.Focused) return;
-            if ((isFind != null) && FindOrReplaceForm.Visible)
-                FindOrReplaceForm.Hide();
-
-            FindOrReplaceForm.Show(this, isFind, LyricTextBox.SelectedText);
-        }
-
-
-        /// <summary>
-        /// Find/replace action method.
-        /// </summary>
-        /// <param name="isNext">if set to <c>true</c> this call is a next call; else the first call.</param>
-        /// <param name="findText">The find text.</param>
-        /// <param name="replaceText">The replace text.</param>
-        /// <param name="isAll">if set to <c>true</c> all occurrencies are replaced; else only the first/next.</param>
-        /// <exception cref="ArgumentOutOfRangeException"></exception>
-        /// <exception cref="ArgumentNullException">findText</exception>
-        internal void FindReplaceAction(bool isNext, string findText, string replaceText = null, bool isAll = false)
-        {
-            if (findText.IsNullOrEmptyTrimmed()) throw new ArgumentOutOfRangeException(nameof(findText));
-
-            if (LyricTextBox.SelectionStart <= LyricTextBox.Text.Length - findText.Length)
-            {
-                var startIdx = LyricTextBox.SelectionStart;
-                var nextStartIdx = startIdx + ((LyricTextBox.SelectionLength > 0) ? LyricTextBox.SelectionLength : 1);
-                var foundIdx = LyricTextBox.Text.IndexOf(findText, (isNext ? nextStartIdx : startIdx), StringComparison.InvariantCultureIgnoreCase);
-
-                if (foundIdx >= startIdx)
-                {
-                    if (replaceText == null)
-                    {
-                        // Find operation
-                        LyricTextBox.SelectionStart = foundIdx;
-                        LyricTextBox.SelectionLength = findText.Length;
-                    }
-                    else
-                    {
-                        // Find/replace operation
-                        var newText = LyricTextBox.Text.Remove(foundIdx, findText.Length).Insert(foundIdx, replaceText);
-
-                        LyricTextBox.Text = newText;
-                        LyricTextBox.SelectionStart = foundIdx;
-                        LyricTextBox.SelectionLength = replaceText.Length;
-
-                        if (isAll)
-                        {
-                            var foundAllIdx = LyricTextBox.Text.IndexOf(findText, foundIdx + replaceText.Length, StringComparison.InvariantCultureIgnoreCase);
-
-                            while (foundAllIdx >= 0)
-                            {
-                                newText = LyricTextBox.Text.Remove(foundAllIdx, findText.Length).Insert(foundAllIdx, replaceText);
-
-                                LyricTextBox.Text = newText;
-                                LyricTextBox.SelectionStart = foundAllIdx;
-                                LyricTextBox.SelectionLength = replaceText.Length;
-
-                                foundAllIdx = LyricTextBox.Text.IndexOf(findText, foundAllIdx + replaceText.Length, StringComparison.InvariantCultureIgnoreCase);
-                            }
-                        }
-                    }
-
-                    LyricTextBox.ScrollToCaret();
-                }
-            }
-
-            if (isAll)
-                FindOrReplaceForm.Hide();
-        }
-
-
-        /// <summary>
         /// Gets a duration as whole seconds, "1 second" in the singular and "seconds" otherwise, also for 0.
         /// </summary>
         /// <param name="duration">The duration.</param>
@@ -1393,16 +1315,68 @@ namespace MediaCenter.LyricsFinder.Forms
         {
             if (e is null) throw new ArgumentNullException(nameof(e));
 
+            // Every font and size change during a DPI change lays out the window and its panels again, which took over a
+            // second with the docked, content-sized layout: so the layout waits until the change is done, and the window
+            // and then each panel inside it are laid out once (1h5, 2026-12-26)
+            var containers = GetLayoutContainers(this);
+
+            foreach (var container in containers)
+                container.SuspendLayout();
+
+            try
+            {
+                OnDpiChangedCore(e);
+            }
+            finally
+            {
+                // Outer first: each panel then lays itself out once, in its final size
+                foreach (var container in containers)
+                    container.ResumeLayout(true);
+            }
+        }
+
+
+        /// <summary>
+        /// Gets a control and each control inside it that holds other controls, outer ones before the controls inside them.
+        /// </summary>
+        /// <param name="root">The control.</param>
+        /// <returns>The containers, the root first.</returns>
+        private static List<Control> GetLayoutContainers(Control root)
+        {
+            var ret = new List<Control>();
+            var queue = new Queue<Control>();
+
+            queue.Enqueue(root);
+
+            while (queue.Count > 0)
+            {
+                var control = queue.Dequeue();
+
+                if ((control == root) || (control.Controls.Count > 0))
+                    ret.Add(control);
+
+                foreach (Control child in control.Controls)
+                    queue.Enqueue(child);
+            }
+
+            return ret;
+        }
+
+
+        private void OnDpiChangedCore(DpiChangedEventArgs e)
+        {
             // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
             this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
-
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
 
             base.OnDpiChanged(e);
 
             this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
-            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
+
+            // net48 DPI workaround: the play menu item has a fixed size, which Windows Forms does not scale (1a25)
+            ToolsPlayStartStopButton.Size = ToolsPlayStartStopButton.Size.ScaleForDpi(e.DeviceDpiOld, e.DeviceDpiNew);
+
             PositionAndResizeMcPlayControl();
 
             // Once more after the menu has been laid out with its new font
@@ -1416,7 +1390,9 @@ namespace MediaCenter.LyricsFinder.Forms
         /// </summary>
         public void PositionAndResizeMcPlayControl()
         {
-            if (LyricsFinderCore.McPlayControl == null) return;
+            // Only this window's own play control; a search window has none, and LyricsFinderCore is not set before the
+            // constructor with parameters has run
+            if ((LyricsFinderCore?.McPlayControl == null) || (LyricsFinderCore.McPlayControl.Parent != this)) return;
 
             var margin = LogicalToDeviceUnits(4);
 
@@ -1571,11 +1547,17 @@ namespace MediaCenter.LyricsFinder.Forms
             SharedComponents.Utility.EnableOrDisableToolStripMenuItems(ToolsItemInfoMenuItem, true);
 
             SharedComponents.Utility.EnableOrDisableToolStripItems((focusedControl is SpellBox),
-                EditRedoMenuItem,
-                EditFindMenuItem, EditReplaceMenuItem, EditFindReplaceNextMenuItem,
                 EditAmpersandCorrectionMenuItem, EditProperCaseMenuItem, EditSentenceCaseMenuItem, EditTitleCaseMenuItem, EditLowerCaseMenuItem, EditUpperCaseMenuItem,
                 EditRemoveExcessSpacesAndLineEndingsMenuItem, EditTrimMenuItem,
                 EditToggleSpellCheckMenuItem, EditSpellCheckLanguageMenuItem);
+
+            // Find and replace also from the find panel, e.g. Ctrl+H to show its replace row
+            SharedComponents.Utility.EnableOrDisableToolStripItems(!_isSearch && ((focusedControl is SpellBox) || FindReplacePanel.ContainsFocus),
+                EditFindMenuItem, EditReplaceMenuItem);
+
+            // Redo also from the find panel, where a button passes it on to the lyric
+            SharedComponents.Utility.EnableOrDisableToolStripItems((focusedControl is SpellBox) || FindReplacePanel.ContainsFocus,
+                EditRedoMenuItem);
 
             ToolsPlayJumpAheadLargeMenuItem.ShowShortcutKeys = !_isSearch && !(focusedControl is SpellBox);
             ToolsPlayJumpBackLargeMenuItem.ShowShortcutKeys = !_isSearch && !(focusedControl is SpellBox);

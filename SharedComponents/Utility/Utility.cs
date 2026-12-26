@@ -1154,6 +1154,44 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
+        /// Scales the fonts of a grid's cell styles from one DPI to another, as Windows Forms scales only the grid's own
+        /// font (point 1a23, 2026-12-24).
+        /// </summary>
+        /// <param name="grid">The grid.</param>
+        /// <param name="fromDpi">The DPI before the change.</param>
+        /// <param name="toDpi">The DPI after the change.</param>
+        /// <exception cref="ArgumentNullException">grid</exception>
+        /// <remarks>Each style is scaled once, also when several columns share it; a style without its own font follows
+        /// the grid's font and is left alone.</remarks>
+        // net48 DPI workaround: the fonts of a grid's cell styles do not follow a DPI change
+        public static void ScaleCellStyleFontsForDpi(this DataGridView grid, int fromDpi, int toDpi)
+        {
+            if (grid is null) throw new ArgumentNullException(nameof(grid));
+            if ((fromDpi <= 0) || (toDpi <= 0) || (fromDpi == toDpi)) return;
+
+            var styles = new List<DataGridViewCellStyle>
+            {
+                grid.DefaultCellStyle,
+                grid.ColumnHeadersDefaultCellStyle,
+                grid.RowHeadersDefaultCellStyle,
+                grid.AlternatingRowsDefaultCellStyle,
+                grid.RowsDefaultCellStyle,
+                grid.RowTemplate?.DefaultCellStyle,
+            };
+
+            foreach (DataGridViewColumn column in grid.Columns)
+                styles.Add(column.HasDefaultCellStyle ? column.DefaultCellStyle : null);
+
+            foreach (var style in styles.Where(s => s?.Font != null).Distinct())
+            {
+                var font = style.Font;
+
+                style.Font = new Font(font.FontFamily, font.Size * toDpi / fromDpi, font.Style, font.Unit, font.GdiCharSet, font.GdiVerticalFont);
+            }
+        }
+
+
+        /// <summary>
         /// Scales the fixed column widths, the minimum column widths and the row heights of a grid from one DPI to
         /// another, as Windows Forms does not scale them itself.
         /// </summary>
@@ -1291,9 +1329,7 @@ namespace MediaCenter.SharedComponents
 
             if (!form.IsHandleCreated && (dpi > 0) && (dpi != formDpi))
             {
-                var birthScreen = Screen.AllScreens
-                    .OrderByDescending(s => s.Primary)
-                    .FirstOrDefault(s => GetDisplayDpi(s.WorkingArea.Location) == formDpi);
+                var birthScreen = GetScreenWithDpi(formDpi);
 
                 if (birthScreen != null)
                 {
@@ -1308,101 +1344,90 @@ namespace MediaCenter.SharedComponents
 
 
         /// <summary>
-        /// Scales the form to the DPI of the display it is on, if it was created there with another DPI.
+        /// Lets the labels of a control and its child controls measure their text again, and lays the control out anew
+        /// (point 1a19, 2026-12-24).
         /// </summary>
-        /// <param name="form">The form, with its handle created, typically when it is loaded.</param>
-        /// <exception cref="ArgumentNullException">form</exception>
-        /// <remarks>
-        /// In .NET Framework a form starts with the DPI of the primary display, and Windows only tells it about another
-        /// DPI when it moves to another display while it is visible. A form created on a display with another scale
-        /// therefore keeps the wrong DPI. This sends the form and its controls the messages Windows sends on such a move,
-        /// in the same order: first to the controls from the bottom up, then to the form, then to the controls from the
-        /// top down. So Windows Forms scales it the usual way: each control its own font, the form the rest. Nothing is
-        /// done before Windows 10 version 1607, which cannot tell the DPI.
-        /// </remarks>
-        // net48 DPI workaround: to be removed when all windows use PlaceForDisplayDpi
-        public static void ApplyDisplayDpi(this Form form)
-        {
-            if (form is null) throw new ArgumentNullException(nameof(form));
-            if (!form.IsHandleCreated) return;
-
-            int dpi;
-
-            try
-            {
-                dpi = (int)NativeMethods.GetDpiForWindow(form.Handle);
-            }
-            catch (EntryPointNotFoundException)
-            {
-                return;
-            }
-
-            if ((dpi <= 0) || (dpi == form.DeviceDpi)) return;
-
-            var bounds = form.Bounds;
-            var size = bounds.Size.ScaleForDpi(form.DeviceDpi, dpi);
-            var rect = new NativeMethods.Rect { Left = bounds.Left, Top = bounds.Top, Right = bounds.Left + size.Width, Bottom = bounds.Top + size.Height };
-
-            var controls = new List<Control>();
-
-            AddControlsTopDown(form, controls);
-
-            var fonts = controls.ToDictionary(c => c, c => c.Font);
-
-            for (var i = controls.Count - 1; i >= 0; i--)
-                NativeMethods.SendMessage(controls[i].Handle, NativeMethods.WM_DPICHANGED_BEFOREPARENT, 0, 0);
-
-            // A control's DPI is already right when it is created, so Windows Forms does not scale a font of its own on
-            // the message above; scale it here, unless it was. Inherited fonts follow the form's.
-            foreach (var control in controls)
-            {
-                if ((control is ToolStrip) || (control.Parent == null)) continue;
-
-                var font = control.Font;
-
-                if (!ReferenceEquals(font, control.Parent.Font) && ReferenceEquals(font, fonts[control]))
-                    control.Font = new Font(font.FontFamily, font.Size * dpi / form.DeviceDpi, font.Style, font.Unit);
-            }
-
-            NativeMethods.SendMessage(form.Handle, NativeMethods.WM_DPICHANGED, new IntPtr((dpi << 16) | dpi), ref rect);
-
-            foreach (var control in controls)
-                NativeMethods.SendMessage(control.Handle, NativeMethods.WM_DPICHANGED_AFTERPARENT, 0, 0);
-        }
-
-
-        /// <summary>
-        /// Adds the controls below the parent that have a window handle, each before its own child controls.
-        /// </summary>
-        private static void AddControlsTopDown(Control parent, List<Control> controls)
-        {
-            foreach (Control child in parent.Controls)
-            {
-                if (!child.IsHandleCreated) continue;
-
-                controls.Add(child);
-                AddControlsTopDown(child, controls);
-            }
-        }
-
-
-        /// <summary>
-        /// Gets the fonts of a control, its child controls, the items of its tool strips and the cell styles of its
-        /// grids, to compare with after a DPI change, see <see cref="DescribeFontsAfterDpiChange"/>.
-        /// </summary>
-        /// <param name="root">The form or user control.</param>
-        /// <returns>The font of each element, by reference.</returns>
+        /// <param name="root">The form or control, after a change of display scale.</param>
         /// <exception cref="ArgumentNullException">root</exception>
-        public static Dictionary<object, Font> GetFontsForDpiChange(Control root)
+        /// <remarks>
+        /// A label keeps its last measurement of its text, and Windows Forms can leave it at the size of the font before
+        /// the change, so that an auto-sized label is cut off. Setting the text anew makes the label measure it again;
+        /// the text is the same afterwards.
+        /// </remarks>
+        // net48 DPI workaround: an auto-sized label can keep the text size of its font before a change of display scale
+        public static void RefreshTextMeasurement(this Control root)
         {
             if (root is null) throw new ArgumentNullException(nameof(root));
 
-            var ret = new Dictionary<object, Font>();
+            root.SuspendLayout();
 
-            foreach (var (element, _, font, _, _) in GetFontElements(root))
-                ret[element] = font;
+            try
+            {
+                RefreshLabelTexts(root);
+            }
+            finally
+            {
+                root.ResumeLayout(true);
+            }
+        }
 
-            return ret;
+
+        private static void RefreshLabelTexts(Control parent)
+        {
+            foreach (Control control in parent.Controls)
+            {
+                if (control is Label label)
+                {
+                    var text = label.Text;
+
+                    label.Text = text + " ";
+                    label.Text = text;
+                }
+
+                if (control.HasChildren)
+                    RefreshLabelTexts(control);
+            }
+        }
+
+
+        /// <summary>
+        /// Lets a form be created on a display with the DPI Windows Forms expects, the primary one if possible, so that it
+        /// is scaled right when it is moved to its place in <c>Load</c> (point 1a15, 2026-12-24).
+        /// </summary>
+        /// <param name="form">The form, in its constructor, before its handle is created.</param>
+        /// <exception cref="ArgumentNullException">form</exception>
+        /// <remarks>
+        /// A window created on a display with another scale than Windows Forms expects is scaled only halfway, and
+        /// cannot be mended later. Created on a display with the expected DPI and moved in <c>Load</c>, before it is shown,
+        /// it gets the real DPI messages, and Windows Forms scales it as on a move by the user. A form that was centred by
+        /// <see cref="FormStartPosition.CenterParent"/> must centre itself in <c>OnLoad</c>, as its start position becomes
+        /// <see cref="FormStartPosition.Manual"/>. Nothing changes if no display has the DPI.
+        /// </remarks>
+        // net48 DPI workaround: a window born on a display with another scale is scaled only halfway
+        public static void PlaceOnOwnDpiDisplay(this Form form)
+        {
+            if (form is null) throw new ArgumentNullException(nameof(form));
+            if (form.IsHandleCreated) return;
+
+            var screen = GetScreenWithDpi(form.DeviceDpi); // DeviceDpi does not create the handle
+
+            if (screen == null) return;
+
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = screen.WorkingArea.Location;
+        }
+
+
+        /// <summary>
+        /// Gets a screen with the DPI, the primary one if it has it.
+        /// </summary>
+        /// <param name="dpi">The DPI.</param>
+        /// <returns>The screen, or <c>null</c> if no screen has the DPI.</returns>
+        private static Screen GetScreenWithDpi(int dpi)
+        {
+            return Screen.AllScreens
+                .OrderByDescending(s => s.Primary)
+                .FirstOrDefault(s => GetDisplayDpi(s.WorkingArea.Location) == dpi);
         }
 
 
@@ -1430,32 +1455,6 @@ namespace MediaCenter.SharedComponents
                 if (isOwn && isExplicit && (element is ToolStripItem item))
                     item.Font = new Font(font.FontFamily, font.Size * toDpi / fromDpi, font.Style, font.Unit);
             }
-        }
-
-
-        /// <summary>
-        /// Describes what happened to each font when the window moved to a display with another scale (diagnosis).
-        /// </summary>
-        /// <param name="root">The form or user control.</param>
-        /// <param name="before">The fonts from <see cref="GetFontsForDpiChange"/>, taken before the change.</param>
-        /// <returns>One line for each element: its name, type, font size before and after, and whether it changed.</returns>
-        /// <exception cref="ArgumentNullException">root or before</exception>
-        public static List<string> DescribeFontsAfterDpiChange(Control root, Dictionary<object, Font> before)
-        {
-            if (root is null) throw new ArgumentNullException(nameof(root));
-            if (before is null) throw new ArgumentNullException(nameof(before));
-
-            var ret = new List<string>();
-
-            foreach (var (element, name, font, isExplicit, _) in GetFontElements(root))
-            {
-                var oldFont = before.TryGetValue(element, out var f) ? f : null;
-                var what = (!isExplicit) ? "inherited" : (ReferenceEquals(oldFont, font) ? "unchanged" : "changed");
-
-                ret.Add(FormattableString.Invariant($"{name} [{element.GetType().Name}]: {oldFont?.Size ?? 0:0.##} -> {font.Size:0.##} {font.Unit}, {what}"));
-            }
-
-            return ret;
         }
 
 

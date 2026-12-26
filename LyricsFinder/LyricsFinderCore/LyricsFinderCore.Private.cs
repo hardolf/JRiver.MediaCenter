@@ -943,7 +943,6 @@ namespace MediaCenter.LyricsFinder
         // net48 DPI workaround: scales what Windows Forms leaves out in the user control
         protected override void OnDpiChangedAfterParent(EventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
             var oldDpi = _gridDpi;
 
             base.OnDpiChangedAfterParent(e);
@@ -951,7 +950,7 @@ namespace MediaCenter.LyricsFinder
             if (_isDesignTime) return;
 
             ScaleForDpi();
-            Logging.ScaleFontsAfterDpiChange(this, fonts, oldDpi, DeviceDpi);
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, oldDpi, DeviceDpi);
             PositionAndResizeMcPlayControl();
 
             // Once more after the menu bar has been laid out with its new fonts
@@ -1355,7 +1354,10 @@ namespace MediaCenter.LyricsFinder
                 if (_mainMcPlayControl != null)
                     _mainMcPlayControl.Visible = false;
 
-                McPlayControl = new McPlayControl(form, this) { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+                // Not anchored to the right: the lyrics window places it again whenever its menu is laid out, also when the
+                // window is resized, and the right anchor, set up before the window had its final size, moved it a whole
+                // window width out to the left at the next layout (4n2, 2026-12-25)
+                McPlayControl = new McPlayControl(form, this) { Anchor = AnchorStyles.Top | AnchorStyles.Left };
                 form.Controls.Add(McPlayControl);
                 form.PositionAndResizeMcPlayControl();
             }

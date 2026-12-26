@@ -407,7 +407,23 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
     Windows then sends the real messages, as on a move by the user, which was tested OK. A scale changed while the
     window is open is the same path. The search window is then set to its owner's size again, before it is placed
     beside it. `SetFormLocationAndSize` now also keeps a window wholly on its screen, which a larger scale can prevent.
-    First built in the lyrics window only (2026-12-23); the other windows follow when it is tested.
+    First built in the lyrics window only (2026-12-23). `ApplyDisplayDpi` is removed. The cover picture
+    (`BitmapForm`) is left out: a hover popup with a picture in pixels gains less from scaling than a flash on the
+    primary display would cost (1a11, 2026-12-23). The lyrics window keeps its own `OnShown`, which is tested.
+    The main window needs no move: placed in `Load`, it gets the real DPI messages at once (measured 2026-12-24), so
+    it is moved first and its saved size is scaled to the new DPI after that (1a13); before, the size was computed at
+    the old DPI and the window opened far too small on a display with another scale.
+    Dialogs open on the main window's display, also when they were closed on another (verified in 1.4.1 by Bent,
+    2026-12-24), so a dialog needs the move only when the main window is on a display with another scale.
+    The dialogs follow the main window's path, without a flash: `Utility.PlaceOnOwnDpiDisplay` in the constructor
+    creates the window on a display with the expected DPI, and `OnLoad` moves it to its place, still hidden, which
+    gives the real DPI messages (1a15). Two things then still go wrong, both measured in the Options dialog
+    (2026-12-24): setting the owner (in `CreateHandle` and `ShowDialog`) makes Windows send DPI changes back and forth
+    while the window is hidden, after which an auto-sized label keeps its text measured at the old font and is cut
+    off; and a window centred before it is scaled grows past the working area. So `OnLoad` then calls
+    `Utility.RefreshTextMeasurement` and places the window once more at its scaled size (1a19). Tested OK in Options
+    with the main window in all four corners of a 150 % display; rolled out to the other dialogs (1a21), where the
+    old hidden-move helper `MoveToDisplayDpiWhenShown` made the text boxes too small and is removed.
     - The window shows for a moment on the primary display before the move (Bent: does not bother). It cannot be
       hidden: Windows sends no DPI message to a hidden window. Tried and dropped: creating it just outside all displays.
       Windows gave it the owner's DPI at once, before the text boxes existed, so their fonts were not scaled.
@@ -432,6 +448,44 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   - **The lyric text was scaled twice** on every display above 100 %, also on a move by the user: `ElementHost` passes
     its Windows Forms font, already scaled to the display, on to WPF, which scales it once more. `SpellBox` now maps the
     font itself and gives WPF its size at 100 % (2026-12-23).
+  - **Find and replace is a panel in the lyrics window** (Bent, 2026-12-25), not a window of its own. The old
+    Find/Replace dialog lost its buttons at both 100 % and 150 %: with `AutoSize` off, Windows Forms reckoned its frame
+    without the title bar; its `PreferredSize` was right, but its grid had rows of a fixed 25 pixels, which it measured
+    unscaled and laid out scaled; and the dialog was reused, so a Find/Replace after a Find kept the Find height. Each
+    was fixed in turn, until Bent asked whether the whole construction was standard. It was close to Notepad, but not
+    quite: the OK button turned into "Next", F3 with the dialog closed only reopened it, "Find/replace" replaced without
+    showing the occurrence first, "Replace all" worked only from the cursor on, nothing was said when the text was not
+    found, and every replacement set the whole text, which lost the undo history.
+    - **The panel** (`Forms\FindReplacePanel.cs`, a user control) sits below the item fields and is shown when needed,
+      as in Visual Studio Code and the Windows 11 Notepad: Edit > Find (Ctrl+F) shows the find row, Edit > Replace
+      (Ctrl+H) both rows, an "×" button or Esc with the cursor in the panel hides it; Esc in the lyric still closes the
+      window. After Esc has hidden the panel, Esc is ignored until it has not come for half a second, so a bouncing
+      key, a double press or a held key does not close the window as well (Bent, 2026-12-25). F3 and Shift+F3 find
+      the next and previous occurrence, also with the panel hidden; the Edit menu's "Find / Replace next..." is gone,
+      as in Visual Studio Code. Enter in the find text finds the next, Shift+Enter the previous, Enter in the replace
+      text replaces. "Aa" is Match case. The search starts over at the other end,
+      "Cannot find ..." goes to the status line, "Replace" replaces the selected occurrence and finds the next, as in
+      Notepad, and "All" replaces in the whole lyric as one step that Ctrl+Z takes back (`SpellBox.ReplaceSelection`,
+      `BeginChange`, `EndChange`). The find logic is `Utility`'s `TextSearch`, with tests in `TextSearchTests`.
+      With a button of the panel focused, Ctrl+Z (Edit > Undo) undoes in the lyric, as in Visual Studio Code; in the
+      panel's text boxes it undoes their own typing (Bent, 2026-12-25). Ctrl+Y (Edit > Redo) likewise redoes in the
+      lyric from a button of the panel, and does nothing in its text boxes, as a Windows Forms text box has no redo.
+      A find from the panel gives the lyric the focus while it selects the occurrence (host `Select()`, then the WPF
+      focus) and puts the cursor back in the panel: the WPF text box shows its selection without the focus only if it
+      lost the focus with a selection, so Ctrl+F, a text and Enter in a newly opened window found the text invisibly
+      (2026-12-25; giving the lyric the focus once when the panel was shown, with an empty selection, did not help).
+    - **No fixed pixels:** the icon buttons use the Segoe MDL2 Assets symbol font at the size of the window's font (with
+      plain characters if the font is missing), and the panel's rows and columns size to their content. The fonts of
+      its text boxes and icon buttons are made again whenever the panel's font changes (`OnFontChanged`); made once in
+      the constructor, before the panel was in the window, they kept the default font at 100 % on a 150 % display
+      (2026-12-25).
+    - **The lyrics window is laid out by docking** instead of controls at fixed positions: the item fields at the top,
+      the find panel below them, the trackbar and buttons at the bottom (`LyricButtonPanel`), and the lyric in the
+      rest (`LyricTextPanel`). The item fields' label row sizes to its content; their first row keeps its fixed height,
+      as it is the room below the menu for Media Center's play control (`PositionAndResizeMcPlayControl`).
+    - The "Search..." button is called "Search Lyrics..." (Bent), as a search shows several lyrics to choose from.
+    - `LyricElementHost`, an empty `ElementHost` that nothing uses, lay behind the lyric at the same place; it is
+      hidden instead of moved along. To be removed once it is certain that nothing needs it.
 - **Remember the last playlist** and load it at the start. Adds an optional element to the XML data file, which an older
   version ignores; agreed for 1.4.2 (Bent). To be solved together with the playback from another playlist than
   "Playing Now" (above), as both are about the playlist LyricsFinder shows versus the one Media Center plays (Bent,

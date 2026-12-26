@@ -34,9 +34,24 @@ namespace MediaCenter.LyricsFinder.Forms
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
 
+            // net48 DPI workaround: created on a display with the expected scale, and placed in OnLoad (1a15)
+            this.PlaceOnOwnDpiDisplay();
+
+            // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)
+            _minimumSizeAtLogicalDpi = MinimumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+            _maximumSizeAtLogicalDpi = MaximumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+
+            // net48 workaround: the form's size grip reads the mouse position unsigned, so on a display left of or above
+            // the primary one the whole bottom border resizes like the bottom-right corner (1a8t)
+            SizeGripStyle = SizeGripStyle.Hide;
+
             AllowTransparency = false;
             ErrorTextBox.SizeChanged += (sender, e) => UpdateScrollBars();
         }
+
+
+        private readonly Size _minimumSizeAtLogicalDpi;
+        private readonly Size _maximumSizeAtLogicalDpi;
 
 
         /// <summary>
@@ -204,8 +219,6 @@ namespace MediaCenter.LyricsFinder.Forms
             {
                 using (var frm = new ErrorForm())
                 {
-                    frm.StartPosition = FormStartPosition.CenterParent;
-
                     if (!title.IsNullOrEmptyTrimmed())
                         frm.Text = title;
 
@@ -226,24 +239,36 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        /// <remarks>Centres the window on its owner, which also moves it to the owner's display before it is shown, so
+        /// that Windows Forms scales it to that display, and centres it again at its scaled size (1a15, 1a19).</remarks>
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
 
-            this.ApplyDisplayDpi();
+            // net48 DPI workaround: moved from the display it was created on, see PlaceOnOwnDpiDisplay (1a15)
+            CenterToParent();
+
+            // net48 DPI workaround: the labels measure their text again with the scaled font, and the window is placed
+            // again at its scaled size, which also keeps it inside the working area (1a19)
+            this.RefreshTextMeasurement();
+            CenterToParent();
         }
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display.</remarks>
+        /// <remarks>Scales the size limits and the fonts that Windows Forms leaves out on a move to another display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            if (e is null) throw new ArgumentNullException(nameof(e));
+
+            // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
             base.OnDpiChanged(e);
 
-            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
+
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
         }
 
     }

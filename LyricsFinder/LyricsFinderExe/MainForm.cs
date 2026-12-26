@@ -29,6 +29,8 @@ namespace MediaCenter.LyricsFinder
         /***********************************/
 
         private readonly bool _isDesignTime = false;
+        private readonly Size _minimumSizeAtLogicalDpi;
+        private readonly Size _maximumSizeAtLogicalDpi;
 
 
         /************************/
@@ -49,6 +51,10 @@ namespace MediaCenter.LyricsFinder
 
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)
+            _minimumSizeAtLogicalDpi = MinimumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
+            _maximumSizeAtLogicalDpi = MaximumSize.ScaleForDpi(DeviceDpi, SharedComponents.Utility.LogicalDpi);
 
             // net48 workaround: the form's size grip reads the mouse position unsigned, so on a display left of or above
             // the primary one the whole bottom border resizes like the bottom-right corner (1a8t)
@@ -143,8 +149,7 @@ namespace MediaCenter.LyricsFinder
                 var assy = Assembly.GetExecutingAssembly();
                 var ver = assy.GetName().Version;
 
-                this.SetFormLocationAndSize(Properties.Settings.Default.MainFormLocation,
-                    Properties.Settings.Default.MainFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
+                PlaceForm();
 
                 RotButton.Visible = Properties.Settings.Default.ShowRotButton;
                 Text = $"{Text} v{ver}";
@@ -204,6 +209,22 @@ namespace MediaCenter.LyricsFinder
         /**************************/
 
         /// <summary>
+        /// Places the form where it was the last time, with its saved size at the scale of that display.
+        /// </summary>
+        private void PlaceForm()
+        {
+            var location = Properties.Settings.Default.MainFormLocation;
+
+            // net48 DPI workaround: moved first, as a move to a display with another scale changes DeviceDpi, and only
+            // then is the saved size scaled to it (1a13)
+            Location = location;
+
+            this.SetFormLocationAndSize(location,
+                Properties.Settings.Default.MainFormSize.ScaleForDpi(SharedComponents.Utility.LogicalDpi, DeviceDpi));
+        }
+
+
+        /// <summary>
         /// Error handler.
         /// </summary>
         /// <param name="ex">The exeption.</param>
@@ -216,32 +237,19 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-
-            this.ApplyDisplayDpi();
-        }
-
-
-        /// <inheritdoc />
-        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display, and logs each font
-        /// (temporary, 2b2i4).</remarks>
+        /// <remarks>Scales the size limits and the fonts that Windows Forms leaves out on a move to another display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            if (e is null) throw new ArgumentNullException(nameof(e));
+
+            // net48 DPI workaround: the size limits, before and after Windows Forms' own handling (1a8m)
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
             base.OnDpiChanged(e);
 
-            if (e == null) return;
+            this.ScaleSizeLimitsForDpi(_minimumSizeAtLogicalDpi, _maximumSizeAtLogicalDpi, e.DeviceDpiNew);
 
             SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
-
-            var lines = SharedComponents.Utility.DescribeFontsAfterDpiChange(this, fonts);
-
-            _ = LyricsFinder.Model.Helpers.Logging.LogAsync(0, $"DPI change of {Name} from {e.DeviceDpiOld} to {e.DeviceDpiNew} (temporary diagnosis):"
-                + Environment.NewLine + "    " + string.Join(Environment.NewLine + "    ", lines), true);
         }
 
     }

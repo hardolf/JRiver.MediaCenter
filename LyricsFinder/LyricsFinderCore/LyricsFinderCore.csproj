@@ -95,11 +95,8 @@
     <Compile Include="Forms\BitmapForm.Designer.cs">
       <DependentUpon>BitmapForm.cs</DependentUpon>
     </Compile>
-    <Compile Include="Forms\FindReplaceForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="Forms\FindReplaceForm.Designer.cs">
-      <DependentUpon>FindReplaceForm.cs</DependentUpon>
+    <Compile Include="Forms\FindReplacePanel.cs">
+      <SubType>UserControl</SubType>
     </Compile>
     <Compile Include="Forms\LyricServiceForm.cs">
       <SubType>Form</SubType>
@@ -208,9 +205,6 @@
     </EmbeddedResource>
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Forms\FindReplaceForm.resx">
-      <DependentUpon>FindReplaceForm.cs</DependentUpon>
-    </EmbeddedResource>
     <EmbeddedResource Include="Forms\LyricServiceForm.resx">
       <DependentUpon>LyricServiceForm.cs</DependentUpon>
     </EmbeddedResource>

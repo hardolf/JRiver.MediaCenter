@@ -83,13 +83,6 @@ namespace MediaCenter.SharedComponents
         [DllImport("user32.dll", CharSet = CharSet.Auto)]
         internal static extern int SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
-        [DllImport("user32.dll", CharSet = CharSet.Auto)]
-        internal static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref Rect lParam);
-
-        /// <summary>Windows 10 version 1607 and later.</summary>
-        [DllImport("user32.dll")]
-        internal static extern uint GetDpiForWindow(IntPtr hWnd);
-
         [DllImport("user32.dll")]
         internal static extern IntPtr MonitorFromPoint(PointStruct pt, uint dwFlags);
 
@@ -100,19 +93,6 @@ namespace MediaCenter.SharedComponents
         internal static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
         internal const int MDT_EFFECTIVE_DPI = 0;
-
-        internal const int WM_DPICHANGED = 0x02E0;
-        internal const int WM_DPICHANGED_BEFOREPARENT = 0x02E2;
-        internal const int WM_DPICHANGED_AFTERPARENT = 0x02E3;
-
-        [StructLayout(LayoutKind.Sequential)]
-        internal struct Rect
-        {
-            public int Left;
-            public int Top;
-            public int Right;
-            public int Bottom;
-        }
 
         [StructLayout(LayoutKind.Sequential)]
         internal struct PointStruct

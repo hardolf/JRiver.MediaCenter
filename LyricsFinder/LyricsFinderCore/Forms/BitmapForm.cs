@@ -64,24 +64,14 @@ namespace MediaCenter.LyricsFinder.Forms
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-
-            this.ApplyDisplayDpi();
-        }
-
-
-        /// <inheritdoc />
         /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
+            if (e is null) throw new ArgumentNullException(nameof(e));
 
             base.OnDpiChanged(e);
 
-            Logging.ScaleFontsAfterDpiChange(this, fonts, e);
+            SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
         }
 
     }

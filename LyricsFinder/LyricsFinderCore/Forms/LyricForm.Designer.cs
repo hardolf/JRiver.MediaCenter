@@ -51,6 +51,9 @@
             this.LyricFormStatusStrip = new System.Windows.Forms.StatusStrip();
             this.LyricFormStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.LyricFormPanel = new System.Windows.Forms.Panel();
+            this.LyricTextPanel = new System.Windows.Forms.Panel();
+            this.FindReplacePanel = new MediaCenter.LyricsFinder.Forms.FindReplacePanel();
+            this.LyricButtonPanel = new System.Windows.Forms.TableLayoutPanel();
             this.LyricParmsPanel = new System.Windows.Forms.TableLayoutPanel();
             this.ArtistLabel = new System.Windows.Forms.Label();
             this.AlbumLabel = new System.Windows.Forms.Label();
@@ -63,7 +66,6 @@
             this.EditSeparator0 = new System.Windows.Forms.ToolStripSeparator();
             this.EditFindMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.EditReplaceMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.EditFindReplaceNextMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.EditSeparator1 = new System.Windows.Forms.ToolStripSeparator();
             this.EditSelectAllMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.EditCutMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -103,6 +105,8 @@
             this.LyricFormFoundStatusStrip.SuspendLayout();
             this.LyricFormStatusStrip.SuspendLayout();
             this.LyricFormPanel.SuspendLayout();
+            this.LyricTextPanel.SuspendLayout();
+            this.LyricButtonPanel.SuspendLayout();
             this.LyricParmsPanel.SuspendLayout();
             this.LyricFormMenuStrip.SuspendLayout();
             this.SuspendLayout();
@@ -148,13 +152,12 @@
             // 
             // LyricFormTrackBar
             // 
-            this.LyricFormTrackBar.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.LyricFormTrackBar.Location = new System.Drawing.Point(3, 444);
+            this.LyricFormTrackBar.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
+            this.LyricFormTrackBar.Location = new System.Drawing.Point(3, 3);
             this.LyricFormTrackBar.Maximum = 0;
             this.LyricFormTrackBar.Name = "LyricFormTrackBar";
-            this.LyricFormTrackBar.Size = new System.Drawing.Size(289, 45);
-            this.LyricFormTrackBar.TabIndex = 2;
+            this.LyricFormTrackBar.Size = new System.Drawing.Size(188, 45);
+            this.LyricFormTrackBar.TabIndex = 0;
             this.LyricFormToolTip.SetToolTip(this.LyricFormTrackBar, "Switch between all the lyrics search results (Arrows)");
             this.LyricFormTrackBar.Visible = false;
             this.LyricFormTrackBar.Scroll += new System.EventHandler(this.LyricFormTrackBar_ScrollAsync);
@@ -164,12 +167,13 @@
             // 
             // SearchButton
             // 
-            this.SearchButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
-            this.SearchButton.Location = new System.Drawing.Point(200, 458);
+            this.SearchButton.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.SearchButton.AutoSize = true;
+            this.SearchButton.Location = new System.Drawing.Point(197, 14);
             this.SearchButton.Name = "SearchButton";
-            this.SearchButton.Size = new System.Drawing.Size(75, 23);
-            this.SearchButton.TabIndex = 3;
-            this.SearchButton.Text = "&Search...";
+            this.SearchButton.Size = new System.Drawing.Size(100, 23);
+            this.SearchButton.TabIndex = 1;
+            this.SearchButton.Text = "&Search Lyrics...";
             this.LyricFormToolTip.SetToolTip(this.SearchButton, "Search for more lyrics");
             this.SearchButton.UseVisualStyleBackColor = true;
             this.SearchButton.Visible = false;
@@ -178,12 +182,13 @@
             // 
             // CloseButton
             // 
-            this.CloseButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
+            this.CloseButton.Anchor = System.Windows.Forms.AnchorStyles.Right;
+            this.CloseButton.AutoSize = true;
             this.CloseButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-            this.CloseButton.Location = new System.Drawing.Point(298, 458);
+            this.CloseButton.Location = new System.Drawing.Point(303, 14);
             this.CloseButton.Name = "CloseButton";
-            this.CloseButton.Size = new System.Drawing.Size(74, 23);
-            this.CloseButton.TabIndex = 4;
+            this.CloseButton.Size = new System.Drawing.Size(75, 23);
+            this.CloseButton.TabIndex = 2;
             this.CloseButton.Text = "&Close (Esc)";
             this.LyricFormToolTip.SetToolTip(this.CloseButton, "Close the window (Esc)");
             this.CloseButton.UseVisualStyleBackColor = true;
@@ -260,23 +265,58 @@
             // 
             // LyricFormPanel
             // 
+            this.LyricFormPanel.Controls.Add(this.LyricTextPanel);
+            this.LyricFormPanel.Controls.Add(this.FindReplacePanel);
             this.LyricFormPanel.Controls.Add(this.LyricParmsPanel);
-            this.LyricFormPanel.Controls.Add(this.LyricTextBox);
+            this.LyricFormPanel.Controls.Add(this.LyricButtonPanel);
             this.LyricFormPanel.Controls.Add(this.LyricElementHost);
-            this.LyricFormPanel.Controls.Add(this.LyricFormTrackBar);
-            this.LyricFormPanel.Controls.Add(this.SearchButton);
-            this.LyricFormPanel.Controls.Add(this.CloseButton);
             this.LyricFormPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.LyricFormPanel.Location = new System.Drawing.Point(0, 0);
             this.LyricFormPanel.Name = "LyricFormPanel";
+            this.LyricFormPanel.Padding = new System.Windows.Forms.Padding(0, 3, 0, 0);
             this.LyricFormPanel.Size = new System.Drawing.Size(384, 493);
             this.LyricFormPanel.TabIndex = 1;
             this.LyricFormPanel.MouseEnter += new System.EventHandler(this.LyricForm_MouseEnterAsync);
-            // 
+            //
+            // LyricTextPanel
+            //
+            this.LyricTextPanel.Controls.Add(this.LyricTextBox);
+            this.LyricTextPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.LyricTextPanel.Location = new System.Drawing.Point(0, 106);
+            this.LyricTextPanel.Name = "LyricTextPanel";
+            this.LyricTextPanel.Padding = new System.Windows.Forms.Padding(3);
+            this.LyricTextPanel.Size = new System.Drawing.Size(384, 336);
+            this.LyricTextPanel.TabIndex = 2;
+            //
+            // FindReplacePanel
+            //
+            this.FindReplacePanel.Dock = System.Windows.Forms.DockStyle.Top;
+            this.FindReplacePanel.Location = new System.Drawing.Point(0, 106);
+            this.FindReplacePanel.Name = "FindReplacePanel";
+            this.FindReplacePanel.TabIndex = 1;
+            //
+            // LyricButtonPanel
+            //
+            this.LyricButtonPanel.AutoSize = true;
+            this.LyricButtonPanel.AutoSizeMode = System.Windows.Forms.AutoSizeMode.GrowAndShrink;
+            this.LyricButtonPanel.ColumnCount = 3;
+            this.LyricButtonPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
+            this.LyricButtonPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            this.LyricButtonPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle());
+            this.LyricButtonPanel.Controls.Add(this.LyricFormTrackBar, 0, 0);
+            this.LyricButtonPanel.Controls.Add(this.SearchButton, 1, 0);
+            this.LyricButtonPanel.Controls.Add(this.CloseButton, 2, 0);
+            this.LyricButtonPanel.Dock = System.Windows.Forms.DockStyle.Bottom;
+            this.LyricButtonPanel.Location = new System.Drawing.Point(0, 442);
+            this.LyricButtonPanel.Name = "LyricButtonPanel";
+            this.LyricButtonPanel.Padding = new System.Windows.Forms.Padding(0, 0, 3, 3);
+            this.LyricButtonPanel.RowCount = 1;
+            this.LyricButtonPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
+            this.LyricButtonPanel.Size = new System.Drawing.Size(384, 51);
+            this.LyricButtonPanel.TabIndex = 3;
+            //
             // LyricParmsPanel
-            // 
-            this.LyricParmsPanel.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
+            //
             this.LyricParmsPanel.ColumnCount = 3;
             this.LyricParmsPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.33332F));
             this.LyricParmsPanel.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 33.33334F));
@@ -287,11 +327,12 @@
             this.LyricParmsPanel.Controls.Add(this.ArtistTextBox, 0, 2);
             this.LyricParmsPanel.Controls.Add(this.AlbumTextBox, 1, 2);
             this.LyricParmsPanel.Controls.Add(this.TrackTextBox, 2, 2);
+            this.LyricParmsPanel.Dock = System.Windows.Forms.DockStyle.Top;
             this.LyricParmsPanel.Location = new System.Drawing.Point(0, 3);
             this.LyricParmsPanel.Name = "LyricParmsPanel";
             this.LyricParmsPanel.RowCount = 3;
             this.LyricParmsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 25F));
-            this.LyricParmsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Absolute, 20F));
+            this.LyricParmsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle());
             this.LyricParmsPanel.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 100F));
             this.LyricParmsPanel.Size = new System.Drawing.Size(384, 103);
             this.LyricParmsPanel.TabIndex = 0;
@@ -328,14 +369,12 @@
             // 
             // LyricElementHost
             // 
-            this.LyricElementHost.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
             this.LyricElementHost.Location = new System.Drawing.Point(4, 112);
             this.LyricElementHost.Name = "LyricElementHost";
             this.LyricElementHost.Size = new System.Drawing.Size(377, 326);
-            this.LyricElementHost.TabIndex = 1;
+            this.LyricElementHost.TabIndex = 4;
             this.LyricElementHost.TabStop = false;
+            this.LyricElementHost.Visible = false;
             this.LyricElementHost.Child = null;
             // 
             // LyricFormMenuStrip
@@ -359,7 +398,6 @@
             this.EditSeparator0,
             this.EditFindMenuItem,
             this.EditReplaceMenuItem,
-            this.EditFindReplaceNextMenuItem,
             this.EditSeparator1,
             this.EditSelectAllMenuItem,
             this.EditCutMenuItem,
@@ -410,7 +448,7 @@
             this.EditFindMenuItem.Name = "EditFindMenuItem";
             this.EditFindMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.F)));
             this.EditFindMenuItem.Size = new System.Drawing.Size(277, 22);
-            this.EditFindMenuItem.Text = "Find...";
+            this.EditFindMenuItem.Text = "Find";
             this.EditFindMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
             // 
             // EditReplaceMenuItem
@@ -418,16 +456,8 @@
             this.EditReplaceMenuItem.Name = "EditReplaceMenuItem";
             this.EditReplaceMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.H)));
             this.EditReplaceMenuItem.Size = new System.Drawing.Size(277, 22);
-            this.EditReplaceMenuItem.Text = "Replace...";
+            this.EditReplaceMenuItem.Text = "Replace";
             this.EditReplaceMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
-            // 
-            // EditFindReplaceNextMenuItem
-            // 
-            this.EditFindReplaceNextMenuItem.Name = "EditFindReplaceNextMenuItem";
-            this.EditFindReplaceNextMenuItem.ShortcutKeys = System.Windows.Forms.Keys.F3;
-            this.EditFindReplaceNextMenuItem.Size = new System.Drawing.Size(277, 22);
-            this.EditFindReplaceNextMenuItem.Text = "Find / Replace next...";
-            this.EditFindReplaceNextMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
             // 
             // EditSeparator1
             // 
@@ -641,22 +671,20 @@
             // 
             // LyricTextBox
             // 
-            this.LyricTextBox.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
             this.LyricTextBox.BackColor = System.Drawing.SystemColors.Window;
+            this.LyricTextBox.Dock = System.Windows.Forms.DockStyle.Fill;
             this.LyricTextBox.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F);
             this.LyricTextBox.ForeColor = System.Drawing.SystemColors.WindowText;
-            this.LyricTextBox.Location = new System.Drawing.Point(4, 112);
+            this.LyricTextBox.Location = new System.Drawing.Point(3, 3);
             this.LyricTextBox.Multiline = true;
             this.LyricTextBox.Name = "LyricTextBox";
             this.LyricTextBox.ParentForm = this;
             this.LyricTextBox.ScrollBars = System.Windows.Forms.ScrollBars.Both;
             this.LyricTextBox.SelectedText = "";
             this.LyricTextBox.SelectionStart = 0;
-            this.LyricTextBox.Size = new System.Drawing.Size(377, 326);
+            this.LyricTextBox.Size = new System.Drawing.Size(378, 330);
             this.LyricTextBox.SpellCheckEnabled = false;
-            this.LyricTextBox.TabIndex = 1;
+            this.LyricTextBox.TabIndex = 0;
             this.LyricTextBox.KeyDown += new System.EventHandler<System.Windows.Forms.KeyEventArgs>(this.LyricTextBox_KeyDownAsync);
             this.LyricTextBox.Child = new System.Windows.Controls.TextBox();
             // 
@@ -719,6 +747,9 @@
             this.LyricFormStatusStrip.PerformLayout();
             this.LyricFormPanel.ResumeLayout(false);
             this.LyricFormPanel.PerformLayout();
+            this.LyricTextPanel.ResumeLayout(false);
+            this.LyricButtonPanel.ResumeLayout(false);
+            this.LyricButtonPanel.PerformLayout();
             this.LyricParmsPanel.ResumeLayout(false);
             this.LyricParmsPanel.PerformLayout();
             this.LyricFormMenuStrip.ResumeLayout(false);
@@ -732,6 +763,9 @@
         private System.Windows.Forms.ToolTip LyricFormToolTip;
         private System.Windows.Forms.ToolStripContainer LyricFormToolStripContainer;
         private System.Windows.Forms.Panel LyricFormPanel;
+        private System.Windows.Forms.Panel LyricTextPanel;
+        private FindReplacePanel FindReplacePanel;
+        private System.Windows.Forms.TableLayoutPanel LyricButtonPanel;
         private System.Windows.Forms.TableLayoutPanel LyricParmsPanel;
         private System.Windows.Forms.Label ArtistLabel;
         private System.Windows.Forms.Label AlbumLabel;
@@ -777,7 +811,6 @@
         private System.Windows.Forms.ToolStripSeparator EditSeparator0;
         private System.Windows.Forms.ToolStripMenuItem EditFindMenuItem;
         private System.Windows.Forms.ToolStripMenuItem EditReplaceMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem EditFindReplaceNextMenuItem;
         private System.Windows.Forms.StatusStrip LyricFormFoundStatusStrip;
         private MediaCenter.LyricsFinder.WrappingStatusLabel LyricFormFoundStatusLabel;
         private System.Windows.Forms.ToolStripMenuItem EditRemoveExcessSpacesAndLineEndingsMenuItem;

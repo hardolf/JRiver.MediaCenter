@@ -45,6 +45,9 @@ namespace MediaCenter.LyricsFinder
         {
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
+
+            // net48 DPI workaround: created on a display with the expected scale, and placed in OnLoad (1a15)
+            this.PlaceOnOwnDpiDisplay();
         }
 
 
@@ -76,32 +79,31 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the window to its display, if it was created on one with another scale (point 5).</remarks>
+        /// <remarks>Centres the window on its owner, which also moves it to the owner's display before it is shown, so
+        /// that Windows Forms scales it to that display, and centres it again at its scaled size (1a15, 1a19).</remarks>
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
 
-            this.ApplyDisplayDpi();
+            // net48 DPI workaround: moved from the display it was created on, see PlaceOnOwnDpiDisplay (1a15)
+            CenterToParent();
+
+            // net48 DPI workaround: the labels measure their text again with the scaled font, and the window is placed
+            // again at its scaled size, which also keeps it inside the working area (1a19)
+            this.RefreshTextMeasurement();
+            CenterToParent();
         }
 
 
         /// <inheritdoc />
-        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display, and logs each font
-        /// (temporary, 2b2i4).</remarks>
+        /// <remarks>Scales the fonts that Windows Forms leaves out on a move to another display.</remarks>
         protected override void OnDpiChanged(DpiChangedEventArgs e)
         {
-            var fonts = SharedComponents.Utility.GetFontsForDpiChange(this);
-
             base.OnDpiChanged(e);
 
             if (e == null) return;
 
             SharedComponents.Utility.ScaleToolStripItemFontsForDpi(this, e.DeviceDpiOld, e.DeviceDpiNew);
-
-            var lines = SharedComponents.Utility.DescribeFontsAfterDpiChange(this, fonts);
-
-            _ = LyricsFinder.Model.Helpers.Logging.LogAsync(0, $"DPI change of {Name} from {e.DeviceDpiOld} to {e.DeviceDpiNew} (temporary diagnosis):"
-                + Environment.NewLine + "    " + string.Join(Environment.NewLine + "    ", lines), true);
         }
 
     }
