@@ -26,12 +26,12 @@ if exist %_out_file% goto :wait
 
 echo.
 :install_question
-set _yesno=
-set /P _yesno=Install LyricsFinder: (P)lug-in, (S)tandalone, (B)oth or (N)one? [B] || set _yesno=b
-if /i "%_yesno:~0,1%" equ "n" goto :end
-if /i "%_yesno:~0,1%" equ "p" goto :install_plugin
-if /i "%_yesno:~0,1%" equ "s" goto :install_standalone
-if /i "%_yesno:~0,1%" equ "b" goto :install_plugin
+rem choice answers on the first key press, without Enter; its errorlevel is the position of the key in /c
+choice /c PSBQ /n /m "Install LyricsFinder: (P)lug-in, (S)tandalone, (B)oth or (Q)uit without installation? "
+if errorlevel 4 goto :end
+if errorlevel 3 (set _yesno=b& goto :install_plugin)
+if errorlevel 2 (set _yesno=s& goto :install_standalone)
+if errorlevel 1 (set _yesno=p& goto :install_plugin)
 goto :install_question
 
 :install_plugin

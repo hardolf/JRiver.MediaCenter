@@ -60,6 +60,10 @@ namespace MediaCenter.LyricsFinder.Forms
             InitializeComponent();
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
 
+            // The background is painted with the rest in WM_PAINT: in the plug-in, Media Center's skinning of the window
+            // swallows WM_ERASEBKGND, so the room between the controls was never painted (2026-12-26)
+            DoubleBuffered = true;
+
             // net48 DPI workaround: created on a display with the expected scale, and placed in OnLoad (1a15)
             this.PlaceOnOwnDpiDisplay();
 

@@ -258,6 +258,24 @@ opted out the same day; see Considered and rejected.
 
 ## 1.4.2
 
+Moved to 1.4.3 (Bent, 2026-12-26): converting the last projects to SDK-style, remembering the position and size of
+each window, following the colours of the skin in the plug-in, and removing `LyricElementHost`.
+
+Still in 1.4.2 (Bent, 2026-12-26, "the full monty"): seven lines of the release notes, written ahead in the planning
+commit 5f5a89b, describe what is not built yet, and all of it is built before the release: the title of the Options
+dialog and the shortcut keys of the grid's context menu, own icons for "Start search all" and "Start play", the
+toolbar buttons, remembering the last playlist together with the playback from another playlist, and "Search all"
+taking a lyric by another artist with its own status. Then the release tasks (wiki text on the result order,
+lyrics.ovh in the announcement).
+
+Known limitations, moved to 1.4.3 (Bent, 2026-12-26), found when the display's scale was changed from 125 % to 150 %
+while the standalone version ran with a lyrics window open. Both are rare, and the main window lays itself out right
+once the lyrics window is closed:
+- The main window's frame grew with the new scale, but its grid and status line kept the old width, leaving an empty
+  strip on the right, until the lyrics window was closed.
+- After that, a white rectangle stayed in the top right of the main window, right of the play control's slider,
+  around "0:00 / 2:40 - 1 of 26": a surface that was not painted again.
+
 - **Convert the last projects to SDK-style:** `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`,
   `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
   installation of both setups.
@@ -428,6 +446,11 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
     style, which the rows use, one change behind (8.25 pt while the grid had 12.375 pt), as both Windows Forms and
     `ScaleCellStyleFontsForDpi` scale it; it now gets the grid's own font in `OnLoad` and after each DPI change
     (`SetRowFontFromGrid`, 2026-12-26).
+    Not a DPI matter, found in the same test: in the plug-in, Item Info never painted the room between its controls,
+    so old screen content and trails of the controls stayed there, at any scale. Media Center skins the frame of the
+    plug-in's windows and swallows `WM_ERASEBKGND` (0 of them reached the window, measured 2026-12-26); the other
+    windows are filled by panels and do not show it. Item Info sets `DoubleBuffered`, so the background is painted
+    in `WM_PAINT` instead. The standalone version was not affected.
     - The window shows for a moment on the primary display before the move (Bent: does not bother). It cannot be
       hidden: Windows sends no DPI message to a hidden window. Tried and dropped: creating it just outside all displays.
       Windows gave it the owner's DPI at once, before the text boxes existed, so their fonts were not scaled.
