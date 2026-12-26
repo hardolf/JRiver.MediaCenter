@@ -793,7 +793,6 @@ namespace MediaCenter.LyricsFinder
             // ContextClearLyricMenuItem
             // 
             this.ContextClearLyricMenuItem.Name = "ContextClearLyricMenuItem";
-            this.ContextClearLyricMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Alt | System.Windows.Forms.Keys.L)));
             this.ContextClearLyricMenuItem.Size = new System.Drawing.Size(205, 22);
             this.ContextClearLyricMenuItem.Text = "Clear lyrics";
             // 
@@ -807,9 +806,9 @@ namespace MediaCenter.LyricsFinder
             // ContextPlayPauseMenuItem
             // 
             this.ContextPlayPauseMenuItem.Name = "ContextPlayPauseMenuItem";
-            this.ContextPlayPauseMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Control | System.Windows.Forms.Keys.P)));
+            this.ContextPlayPauseMenuItem.ShortcutKeyDisplayString = "Space";
             this.ContextPlayPauseMenuItem.Size = new System.Drawing.Size(205, 22);
-            this.ContextPlayPauseMenuItem.Text = "Play / pause";
+            this.ContextPlayPauseMenuItem.Text = "Play / Pause";
             // 
             // ContextPlayStopMenuItem
             // 

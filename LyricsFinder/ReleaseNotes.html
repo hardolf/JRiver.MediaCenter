@@ -87,7 +87,6 @@
         <ul>
             <li>New: The toolbar has buttons for "Start search all" and "Save items to MediaCenter". The Save button is only enabled when there is something to save.</li>
             <li>New: The last selected playlist is remembered and loaded at the next start.</li>
-            <li>New: When no lyric service finds a song by the right artist, "Search all" can take the lyric of the same title by another artist, unless "Strict search only" is set. Such songs get their own status, so they can be checked.</li>
             <li>New: Find and replace in the lyrics window is a panel below the artist, album and title fields instead of a separate window, as in Notepad and Visual Studio Code. Edit &gt; Find (Ctrl+F) and Edit &gt; Replace (Ctrl+H) show it, F3 and Shift+F3 find the next and previous occurrence, and Esc hides it. It can match case, starts over at the other end of the lyric, says when the text is not found, replaces one occurrence at a time or all of them in the whole lyric, and Ctrl+Z and Ctrl+Y undo and redo a replacement.</li>
         </ul>
 
@@ -99,13 +98,14 @@
             <li>Improved: During a manual search, the lyrics window shows how far each lyric service has come, e.g. "STANDS4 page 5 of 18", instead of only "Searching...".</li>
             <li>Improved: The options dialog is called "LyricsFinder Options".</li>
             <li>Improved: The "Search..." button of the lyrics window is called "Search Lyrics...".</li>
+            <li>Improved: The context menu of the list shows Space as the key of "Play / Pause", and Ctrl+P too in the stand-alone program. In the plug-in, Media Center takes Ctrl+P for itself and plays the song selected in Media Center.</li>
         </ul>
 
         <ul>
             <li>Fixed: After File > Select playlist, playing a song in LyricsFinder could make Media Center play another song from "Playing Now".</li>
-            <li>Fixed: In the standalone version, the main window and its text shrank when the lyrics window was opened, if Windows used a display scale above 100%.</li>
             <li>Fixed: When STANDS4 reached its daily limit, the message said "the daily limit of 0 requests". Now it says that STANDS4 is exceeding the daily limit, without the wrong number.</li>
-            <li>Fixed: "Clear lyrics" and "Edit / search lyrics" in the context menu of the list had the same shortcut, Alt+L.</li>
+            <li>Fixed: "Clear lyrics" and "Edit / search lyrics" in the context menu of the list had the same shortcut, Alt+L. Alt+L now opens the lyrics window, and "Clear lyrics" has no shortcut, so the lyrics cannot be cleared by accident; use the context menu or the lyrics window.</li>
+            <li>Fixed: Alt+L in the list opened the lyrics window with a beep from Windows.</li>
             <li>Fixed: When no active lyric service could be used, e.g. because its API key was missing, a manual search opened an empty window without telling why. Now a message tells why before any search, also before "Search all", and the search is not started.</li>
             <li>Fixed: In the standalone version, the main window and its text shrank and the play controls disappeared when the lyrics window was opened on a display scaled above 100 %. LyricsFinder now follows the scaling of each display, also when a window is moved to another display: the windows open at the right size, and the play controls, the menu bar and the columns of the lists are scaled too. Tested on Windows 11 only.</li>
             <li>Fixed: The lyrics window said "0 lyric found" instead of "0 lyrics found".</li>

@@ -259,13 +259,14 @@ opted out the same day; see Considered and rejected.
 ## 1.4.2
 
 Moved to 1.4.3 (Bent, 2026-12-26): converting the last projects to SDK-style, remembering the position and size of
-each window, following the colours of the skin in the plug-in, and removing `LyricElementHost`.
+each window, following the colours of the skin in the plug-in, and removing `LyricElementHost`. Also "Search all"
+taking a lyric by another artist with its own status (Bent, 2026-12-26), whose line is taken out of the release notes.
 
 Still in 1.4.2 (Bent, 2026-12-26, "the full monty"): seven lines of the release notes, written ahead in the planning
-commit 5f5a89b, describe what is not built yet, and all of it is built before the release: the title of the Options
-dialog and the shortcut keys of the grid's context menu, own icons for "Start search all" and "Start play", the
-toolbar buttons, remembering the last playlist together with the playback from another playlist, and "Search all"
-taking a lyric by another artist with its own status. Then the release tasks (wiki text on the result order,
+commit 5f5a89b, describe what is not built yet, and all of it but "Search all" by another artist is built before the
+release: the title of the Options dialog and the shortcut keys of the grid's context menu, own icons for "Start search
+all" and "Start play", the toolbar buttons, and remembering the last playlist together with the playback from another
+playlist. Then the release tasks (wiki text on the result order,
 lyrics.ovh in the announcement).
 
 Known limitations, moved to 1.4.3 (Bent, 2026-12-26), found when the display's scale was changed from 125 % to 150 %
@@ -280,7 +281,8 @@ once the lyrics window is closed:
   `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
   installation of both setups.
 - **Songs by other artists in "Search all".** Agreed 2026-12-17. If no service finds the song by the right artist, take
-  the lyric of the same title by another artist, unless "Strict search only" is set.
+  the lyric of the same title by another artist, unless "Strict search only" is set. Moved to 1.4.3 (Bent, 2026-12-26),
+  and it is not settled that it should be built at all: Bent is not sure it is a good idea.
   - Such items get their own status, e.g. "Found, other artist", so they can be checked, as songs with a common title
     such as "Angel" may get a wrong lyric.
   - It must be a second round, after all services have looked for the right artist. It costs extra requests for every item
@@ -348,11 +350,18 @@ once the lyrics window is closed:
   MCReporting add-in to `DiscogsClient.UserAgent`. Tested live 2026-12-22: all four services, exe and plug-in,
   MCReporting prices and Refresh Data.
 - **Title of the Options dialog** (Bent, 2026-12-20): "LyricsFinder Options", not "LyricsFinder setup"
-  (`LyricsFinderCore.cs`, `new OptionForm("LyricsFinder setup", …)`).
+  (`LyricsFinderCore.cs`, `new OptionForm("LyricsFinder setup", …)`). Done 2026-12-26.
 - **Playback from another playlist than "Playing Now".** Found by Bent 2026-12-18, 1.4.2 or later, not reported by users.
   After File > Select playlist with a playlist whose songs or order differ from "Playing Now", starting playback in
   LyricsFinder makes Media Center play a random song from "Playing Now" when that does not hold the selected song. Find out
   how playback addresses the song (probably by position in "Playing Now"), then design a fix.
+  - Done 2026-12-26, tested by Bent in both versions. Cause: when the song's key was also in "Playing Now",
+    `PlayOrPauseAsync` played by the row's index in LyricsFinder's list, which is another position in "Playing Now".
+  - LyricsFinder takes the initiative, at play only (Bent): showing another playlist, play of a new song always replaces
+    "Playing Now" with it first; pause and resume go straight to Media Center. Changing the playlist or the song in
+    LyricsFinder does not touch Media Center, and changes made in Media Center are not pulled into LyricsFinder.
+  - The replacement is repeated at each new song, also when "Playing Now" already holds the list: it is the only way to
+    be right after the user changed "Playing Now" in Media Center meanwhile (Bent: keep it, see what testing shows).
 - **Remember the position and size of each window.** Added 2026-12-18, 1.4.2 or later. Each window (main, lyrics, lyric
   services, options, item information …) keeps its own position and size, with separate values for standalone and
   plug-in, as they run on different screens and in different hosts. A saved position that is no longer on any screen
@@ -534,6 +543,15 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
     Ctrl+P, not Alt+P, so the first step is to see which key the menu shows; Alt plus a letter is also the menu
     bar's access key, which is why the focus goes to File.
   - Go through the other keys of the menu at the same time ("Item information" is Alt+I).
+  - Done 2026-12-26, tested by Bent in both versions. Alt+L stays on "Edit / search lyrics"; "Clear lyrics" gets no key
+    (Bent), so it is not done by accident. The menu item is "Play / Pause".
+  - Ctrl+P is Media Center's own play/pause key and in the plug-in Media Center takes it from the main window, playing
+    the song selected in Media Center; from the lyrics window it does not (Bent). Alt+P opens Media Center's Player
+    menu. So the main window shows "Space, Ctrl+P" in the standalone version and "Space" in the plug-in (`MainPlayKeys`):
+    the context menu and the tooltips of the play buttons. The lyrics window keeps "(Ctrl+P)".
+  - Alt+L in the grid beeped, an old fault: the key press went on to the menu bar as an access key. Fixed with
+    `SuppressKeyPress` and opening the modal lyrics window by `BeginInvoke`, as its message loop passed the key press
+    on before the handler returned.
 - Playback from another playlist than "Playing Now" (above) is mentioned in the answer to Richard.
 
 ### Found by Bent while testing the report, 2026-12-22

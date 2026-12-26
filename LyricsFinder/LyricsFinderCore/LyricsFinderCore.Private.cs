@@ -76,6 +76,9 @@ namespace MediaCenter.LyricsFinder
         private BitmapForm _bitmapForm = null;
         private LyricForm _lyricForm = null;
         private McPlayControl _mainMcPlayControl = null; // The main window's own, see ShowMcPlayControl
+
+        // The play keys of the main window; in the plug-in, Media Center takes Ctrl+P and plays its own selected song
+        private string MainPlayKeys => (_isStandAlone) ? "Space, Ctrl+P" : "Space";
         private readonly List<string> _noLyricsSearchList = new List<string>();
         private readonly McRestServiceClient _mcRestServiceClient = new McRestServiceClient();
         private McPlayListsResponse _currentUnsortedMcPlaylistsResponse = null;
@@ -1343,6 +1346,7 @@ namespace MediaCenter.LyricsFinder
                 if ((_mainMcPlayControl == null) || _mainMcPlayControl.IsDisposed)
                 {
                     _mainMcPlayControl = new McPlayControl(this, this) { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
+                    _mainMcPlayControl.SetPlayKeys(MainPlayKeys);
                     Controls.Add(_mainMcPlayControl);
                 }
 

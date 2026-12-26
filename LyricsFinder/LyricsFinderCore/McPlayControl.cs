@@ -187,6 +187,32 @@ namespace MediaCenter.LyricsFinder
         /********************************/
 
         /// <summary>
+        /// Replaces the keys in parentheses at the end of a tooltip, e.g. "(Ctrl+P)", with the given keys.
+        /// </summary>
+        /// <param name="toolTipText">The tooltip text.</param>
+        /// <param name="keys">The keys, e.g. "Space, Ctrl+P".</param>
+        /// <returns>The tooltip text ending with the keys in parentheses.</returns>
+        internal static string WithPlayKeys(string toolTipText, string keys)
+        {
+            var text = toolTipText ?? string.Empty;
+            var idx = text.EndsWith(")", StringComparison.Ordinal) ? text.LastIndexOf(" (", StringComparison.Ordinal) : -1;
+
+            return ((idx >= 0) ? text.Substring(0, idx) : text) + $" ({keys})";
+        }
+
+
+        /// <summary>
+        /// Sets the keys shown at the end of the play button's tooltip. Used in the main window, where Media Center
+        /// takes Ctrl+P in the plug-in; the lyrics window keeps "(Ctrl+P)".
+        /// </summary>
+        /// <param name="keys">The keys, e.g. "Space, Ctrl+P".</param>
+        internal void SetPlayKeys(string keys)
+        {
+            ToolsPlayStartStopButton.ToolTipText = WithPlayKeys(ToolsPlayStartStopButton.ToolTipText, keys);
+        }
+
+
+        /// <summary>
         /// Jump the playing position asynchronous.
         /// </summary>
         /// <param name="isBackward">if set to <c>true</c> jump backward; else jump forward.</param>

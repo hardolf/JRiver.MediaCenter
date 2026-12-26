@@ -425,7 +425,11 @@ namespace MediaCenter.LyricsFinder
                 }
                 else if (e.Alt && (e.KeyCode == Keys.L))
                 {
-                    ShowLyrics(colIdx, rowIdx);
+                    // Else the menu bar gets Alt+L as an access key, finds none and beeps. The key press is only removed
+                    // when this handler returns, so the modal lyrics window is opened afterwards; its message loop
+                    // would otherwise pass the key press on first.
+                    e.SuppressKeyPress = true;
+                    BeginInvoke(new Action(() => ShowLyrics(colIdx, rowIdx)));
                 }
                 else if (e.KeyCode == Keys.Left)
                 {
@@ -1093,7 +1097,7 @@ namespace MediaCenter.LyricsFinder
                             var oldConnectionOptions = GetConnectionOptions();
 
                             // The window asks whether to use changed values, and only then are they saved
-                            using (var frm = new OptionForm("LyricsFinder setup", LyricsFinderData))
+                            using (var frm = new OptionForm("LyricsFinder Options",LyricsFinderData))
                                 frm.ShowDialog(this);
 
                             if (!GetConnectionOptions().Equals(oldConnectionOptions))
@@ -1195,22 +1199,20 @@ namespace MediaCenter.LyricsFinder
             if (selectedRows.Count < 1)
                 return;
 
-            // Is the selected file in the Media Center's Playing Now list?
             var rowIdx = selectedRows[0].Index;
             var selectedIndexCell = rows[rowIdx].Cells[(int)GridColumnEnum.Index] as DataGridViewTextBoxCell;
-            var selectedKeyCell = rows[rowIdx].Cells[(int)GridColumnEnum.Key] as DataGridViewTextBoxCell;
             var selectedIndex = (int)(selectedIndexCell?.Value ?? -1);
-            var selectedKey = (int)(selectedKeyCell?.Value ?? -1);
-            var isInPlayingNowList = _currentMcPlaylist.Items.ContainsKey(selectedKey);
 
-            if (isInPlayingNowList)
-            {
-                if (selectedIndex == _playingIndex)
-                    await McService.PlayPauseAsync();
-                else
-                    await McService.PlayByIndexAsync(selectedIndex);
-            }
-            else if ((_currentLyricsFinderPlaylist != null) && (_currentLyricsFinderPlaylist.Id > 0))
+            // The index is the position in the LyricsFinder playlist, which is only the position in Media Center's
+            // Playing Now when the two are the same list (Id 0). Another playlist therefore replaces Playing Now first,
+            // so LyricsFinder always plays its own list; a song that is in both lists may sit at another position there.
+            var isPlayingNowShown = (_currentLyricsFinderPlaylist == null) || (_currentLyricsFinderPlaylist.Id <= 0);
+
+            if (selectedIndex == _playingIndex)
+                await McService.PlayPauseAsync(); // The selected song is the one Media Center plays, found by its key
+            else if (isPlayingNowShown)
+                await McService.PlayByIndexAsync(selectedIndex);
+            else
             {
                 // Replace the MC Playing Now list with the current LyricsFinder playlist
                 var rsp = await McService.PlayPlaylistAsync(_currentLyricsFinderPlaylist.Id);
