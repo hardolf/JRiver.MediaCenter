@@ -80,7 +80,7 @@ namespace MediaCenter.LyricsFinder
             this.SearchAllStartStopButton = new MediaCenter.LyricsFinder.StartStopToolStripButton();
             this.DataChangedTextBox = new System.Windows.Forms.ToolStripTextBox();
             this.TestTextBox = new System.Windows.Forms.ToolStripTextBox();
-            this.OverwriteExistingLyricsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.BottomOverwriteCheckBox = new MediaCenter.LyricsFinder.CheckBoxToolStripItem();
             this.MainStatusStrip = new System.Windows.Forms.StatusStrip();
             this.MainStatusLabel = new MediaCenter.LyricsFinder.WrappingStatusLabel();
             this.MainProgressBar = new MediaCenter.LyricsFinder.PercentProgressBar();
@@ -123,7 +123,11 @@ namespace MediaCenter.LyricsFinder
             this.ToolSepMenuItem4 = new System.Windows.Forms.ToolStripSeparator();
             this.ToolsTestMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.TopSaveButton = new System.Windows.Forms.ToolStripButton();
+            this.TopOverwriteCheckBox = new MediaCenter.LyricsFinder.CheckBoxToolStripItem();
+            this.TopSearchAllStartStopButton = new MediaCenter.LyricsFinder.StartStopToolStripButton();
             this.HelpContentsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.HelpReleaseNotesMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpBugReportsMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.HelpSepMenuItem1 = new System.Windows.Forms.ToolStripSeparator();
             this.HelpLookForUpdatesMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -196,7 +200,7 @@ namespace MediaCenter.LyricsFinder
             this.SearchAllStartStopButton,
             this.DataChangedTextBox,
             this.TestTextBox,
-            this.OverwriteExistingLyricsMenuItem});
+            this.BottomOverwriteCheckBox});
             this.BottomMenu.Location = new System.Drawing.Point(0, 0);
             this.BottomMenu.Name = "BottomMenu";
             this.BottomMenu.Padding = new System.Windows.Forms.Padding(10, 2, 10, 2);
@@ -245,18 +249,15 @@ namespace MediaCenter.LyricsFinder
             this.TestTextBox.Size = new System.Drawing.Size(100, 23);
             this.TestTextBox.Visible = false;
             // 
-            // OverwriteExistingLyricsMenuItem
+            // BottomOverwriteCheckBox
             // 
-            this.OverwriteExistingLyricsMenuItem.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
-            this.OverwriteExistingLyricsMenuItem.CheckOnClick = true;
-            this.OverwriteExistingLyricsMenuItem.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
-            this.OverwriteExistingLyricsMenuItem.Name = "OverwriteExistingLyricsMenuItem";
-            this.OverwriteExistingLyricsMenuItem.ShortcutKeyDisplayString = "";
-            this.OverwriteExistingLyricsMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Alt | System.Windows.Forms.Keys.E)));
-            this.OverwriteExistingLyricsMenuItem.Size = new System.Drawing.Size(115, 23);
-            this.OverwriteExistingLyricsMenuItem.Text = "Skip &existing lyrics";
-            this.OverwriteExistingLyricsMenuItem.ToolTipText = "Should the search all operation overwrite existing lyrics? (Alt+E)";
-            this.OverwriteExistingLyricsMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
+            this.BottomOverwriteCheckBox.Alignment = System.Windows.Forms.ToolStripItemAlignment.Right;
+            this.BottomOverwriteCheckBox.Margin = new System.Windows.Forms.Padding(4, 1, 4, 2);
+            this.BottomOverwriteCheckBox.Name = "BottomOverwriteCheckBox";
+            this.BottomOverwriteCheckBox.Size = new System.Drawing.Size(80, 20);
+            this.BottomOverwriteCheckBox.Text = "Overwrite";
+            this.BottomOverwriteCheckBox.ToolTipText = "Overwrite existing lyrics (Alt+E)";
+            this.BottomOverwriteCheckBox.CheckedChanged += new System.EventHandler(this.OverwriteCheckBox_CheckedChanged);
             // 
             // MainStatusStrip
             // 
@@ -480,7 +481,10 @@ namespace MediaCenter.LyricsFinder
             this.TopMenu.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.FileMenuItem,
             this.ToolsMenuItem,
-            this.HelpMenuItem});
+            this.HelpMenuItem,
+            this.TopSaveButton,
+            this.TopOverwriteCheckBox,
+            this.TopSearchAllStartStopButton});
             this.TopMenu.Location = new System.Drawing.Point(0, 0);
             this.TopMenu.Name = "TopMenu";
             this.TopMenu.ShowItemToolTips = true;
@@ -504,6 +508,7 @@ namespace MediaCenter.LyricsFinder
             // FileReloadMenuItem
             // 
             this.FileReloadMenuItem.Name = "FileReloadMenuItem";
+            this.FileReloadMenuItem.ShortcutKeyDisplayString = "Alt+R, F5";
             this.FileReloadMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Alt | System.Windows.Forms.Keys.R)));
             this.FileReloadMenuItem.Size = new System.Drawing.Size(255, 22);
             this.FileReloadMenuItem.Text = "&Reload current playlist";
@@ -550,7 +555,7 @@ namespace MediaCenter.LyricsFinder
             // FileExitMenuItem
             // 
             this.FileExitMenuItem.Name = "FileExitMenuItem";
-            this.FileExitMenuItem.ShortcutKeys = ((System.Windows.Forms.Keys)((System.Windows.Forms.Keys.Alt | System.Windows.Forms.Keys.X)));
+            this.FileExitMenuItem.ShortcutKeyDisplayString = "Alt+F4";
             this.FileExitMenuItem.Size = new System.Drawing.Size(255, 22);
             this.FileExitMenuItem.Text = "E&xit";
             this.FileExitMenuItem.ToolTipText = "Close the Lyrics Finder standalone application";
@@ -709,6 +714,7 @@ namespace MediaCenter.LyricsFinder
             // 
             this.HelpMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.HelpContentsMenuItem,
+            this.HelpReleaseNotesMenuItem,
             this.HelpBugReportsMenuItem,
             this.HelpSepMenuItem1,
             this.HelpLookForUpdatesMenuItem,
@@ -725,6 +731,14 @@ namespace MediaCenter.LyricsFinder
             this.HelpContentsMenuItem.Size = new System.Drawing.Size(219, 22);
             this.HelpContentsMenuItem.Text = "&Help contents...";
             this.HelpContentsMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
+            // 
+            // HelpReleaseNotesMenuItem
+            // 
+            this.HelpReleaseNotesMenuItem.Name = "HelpReleaseNotesMenuItem";
+            this.HelpReleaseNotesMenuItem.Size = new System.Drawing.Size(219, 22);
+            this.HelpReleaseNotesMenuItem.Text = "&Release notes...";
+            this.HelpReleaseNotesMenuItem.ToolTipText = "Show what is new and changed in each version of LyricsFinder";
+            this.HelpReleaseNotesMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
             // 
             // HelpBugReportsMenuItem
             // 
@@ -758,6 +772,38 @@ namespace MediaCenter.LyricsFinder
             this.HelpAboutMenuItem.Size = new System.Drawing.Size(219, 22);
             this.HelpAboutMenuItem.Text = "&About LyricsFinder...";
             this.HelpAboutMenuItem.Click += new System.EventHandler(this.MenuItem_ClickAsync);
+            // 
+            // TopSaveButton
+            // 
+            this.TopSaveButton.Enabled = false;
+            this.TopSaveButton.Margin = new System.Windows.Forms.Padding(8, 0, 4, 0);
+            this.TopSaveButton.Name = "TopSaveButton";
+            this.TopSaveButton.Size = new System.Drawing.Size(51, 20);
+            this.TopSaveButton.Text = "Save";
+            this.TopSaveButton.ToolTipText = "Save the found/changed lyrics to the song tags (Ctrl+S)";
+            this.TopSaveButton.Click += new System.EventHandler(this.TopSaveButton_Click);
+            // 
+            // TopOverwriteCheckBox
+            // 
+            this.TopOverwriteCheckBox.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.TopOverwriteCheckBox.Name = "TopOverwriteCheckBox";
+            this.TopOverwriteCheckBox.Size = new System.Drawing.Size(80, 20);
+            this.TopOverwriteCheckBox.Text = "Overwrite";
+            this.TopOverwriteCheckBox.ToolTipText = "Overwrite existing lyrics (Alt+E)";
+            this.TopOverwriteCheckBox.CheckedChanged += new System.EventHandler(this.OverwriteCheckBox_CheckedChanged);
+            // 
+            // TopSearchAllStartStopButton
+            // 
+            this.TopSearchAllStartStopButton.CheckOnClick = true;
+            this.TopSearchAllStartStopButton.Clicked = false;
+            this.TopSearchAllStartStopButton.IsRunning = false;
+            this.TopSearchAllStartStopButton.Margin = new System.Windows.Forms.Padding(4, 0, 4, 0);
+            this.TopSearchAllStartStopButton.Name = "TopSearchAllStartStopButton";
+            this.TopSearchAllStartStopButton.Size = new System.Drawing.Size(103, 20);
+            this.TopSearchAllStartStopButton.Text = "Start search all";
+            this.TopSearchAllStartStopButton.TextStart = "Start search all";
+            this.TopSearchAllStartStopButton.TextStop = "Stop search all";
+            this.TopSearchAllStartStopButton.ToolTipText = "Start / stop finding all the lyrics for the current playlist";
             // 
             // TopSubMenu
             // 
@@ -913,8 +959,12 @@ namespace MediaCenter.LyricsFinder
         private System.Windows.Forms.ToolStripMenuItem HelpAboutMenuItem;
         private System.Windows.Forms.ToolStripMenuItem ToolsShowLogMenuItem;
         private System.Windows.Forms.ToolStripMenuItem FileReloadMenuItem;
-        private System.Windows.Forms.ToolStripMenuItem OverwriteExistingLyricsMenuItem;
+        private CheckBoxToolStripItem BottomOverwriteCheckBox;
+        private CheckBoxToolStripItem TopOverwriteCheckBox;
+        private System.Windows.Forms.ToolStripButton TopSaveButton;
+        private StartStopToolStripButton TopSearchAllStartStopButton;
         private System.Windows.Forms.ToolStripMenuItem HelpContentsMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem HelpReleaseNotesMenuItem;
         private System.Windows.Forms.ToolStripSeparator HelpSepMenuItem1;
         private StartStopToolStripButton ToolsPlayStartStopButton;
         private System.Windows.Forms.ContextMenuStrip MainContextMenu;

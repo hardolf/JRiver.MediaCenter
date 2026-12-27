@@ -162,7 +162,7 @@ namespace MediaCenter.LyricsFinder
 
                 msg = "initializing the shortcuts";
                 await Logging.LogAsync(_progressPercentage, msg + "...", true);
-                ShowShortcuts(_isStandAlone);
+                ShowShortcuts(true); // Also in the plug-in, where RemoveAltKeysInPlugin has left only the keys that work there
 
                 // In the plug-in, Media Center takes Ctrl+P and plays the song selected in Media Center, not this row
                 ContextPlayPauseMenuItem.ShortcutKeyDisplayString = MainPlayKeys;
@@ -177,6 +177,17 @@ namespace MediaCenter.LyricsFinder
                 ToolsSearchAllStartStopButton.SetRunningState(false);
                 ToolsSearchAllStartStopButton.Starting += ToolsSearchAllStartStopButton_StartingAsync;
                 ToolsSearchAllStartStopButton.Stopping += ToolsSearchAllStartStopButton_StoppingAsync;
+                TopSearchAllStartStopButton.SetRunningState(false);
+                TopSearchAllStartStopButton.Starting += TopSearchAllStartStopButton_StartingAsync;
+                TopSearchAllStartStopButton.Stopping += TopSearchAllStartStopButton_StoppingAsync;
+
+                // The play control starts after the menu bar's last button, whose place is only known after a layout, and
+                // the search-all button changes its width between "Start" and "Stop"
+                TopMenu.Layout += (s, e) =>
+                {
+                    if ((McPlayControl != null) && ReferenceEquals(McPlayControl, _mainMcPlayControl))
+                        PositionAndResizeMcPlayControl();
+                };
                 ToolsPlayStartStopButton.SetRunningState(false);
                 ToolsPlayStartStopButton.Starting += ToolsPlayStartStopButton_StartingAsync;
                 ToolsPlayStartStopButton.Stopping += ToolsPlayStartStopButton_StoppingAsync;
@@ -195,6 +206,8 @@ namespace MediaCenter.LyricsFinder
 
                 EnableOrDisableToolStripItems(true);
                 await ReloadPlaylistAsync(true);
+
+                FocusGridInPlugin();
             }
             catch (Exception ex)
             {
@@ -298,7 +311,7 @@ namespace MediaCenter.LyricsFinder
         /// </summary>
         private void DisablePlaylistItems()
         {
-            EnableOrDisableToolStripItems(false, FileSelectPlaylistMenuItem, FileSaveMenuItem, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton
+            EnableOrDisableToolStripItems(false, FileSelectPlaylistMenuItem, FileSaveMenuItem, TopSaveButton, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton, TopSearchAllStartStopButton
                 , ToolsPlayJumpAheadLargeMenuItem, ToolsPlayJumpAheadSmallMenuItem, ToolsPlayJumpBackLargeMenuItem, ToolsPlayJumpBackSmallMenuItem);
         }
 
@@ -323,7 +336,7 @@ namespace MediaCenter.LyricsFinder
                     return;
                 }
 
-                EnableOrDisableToolStripItems(false, FileMenuItem, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton
+                EnableOrDisableToolStripItems(false, FileMenuItem, TopSaveButton, ToolsItemInfoMenuItem, ToolsPlayStartStopButton, ToolsSearchAllStartStopButton, SearchAllStartStopButton, TopSearchAllStartStopButton
                     , ToolsPlayJumpAheadLargeMenuItem, ToolsPlayJumpAheadSmallMenuItem, ToolsPlayJumpBackLargeMenuItem, ToolsPlayJumpBackSmallMenuItem);
 
                 if (IsDataChanged)
@@ -422,7 +435,7 @@ namespace MediaCenter.LyricsFinder
             {
                 _progressPercentage = 0;
                 _loggedProgressTenth = 0;
-                EnableOrDisableToolStripItems(false, FileMenuItem);
+                EnableOrDisableToolStripItems(false, FileMenuItem, TopSaveButton);
                 await StatusMessageAsync($"Finding lyrics for the current playlist with {_currentLyricsFinderPlaylist.Items.Count} items...", true, true);
                 PrepareItemStatesBeforeSearch();
 
@@ -460,6 +473,7 @@ namespace MediaCenter.LyricsFinder
                 EnableOrDisableToolStripItems(true, FileMenuItem);
                 SearchAllStartStopButton.SetRunningState(false);
                 ToolsSearchAllStartStopButton.SetRunningState(false);
+                TopSearchAllStartStopButton.SetRunningState(false);
 
                 var processedCount = queue.TryPeek(out var next)
                     ? next + 1
@@ -745,11 +759,11 @@ namespace MediaCenter.LyricsFinder
 
                         // Do we need to search this item?
                         isSearched = (oldStatus == LyricsResultEnum.NotProcessedYet)
-                            && (OverwriteExistingLyricsMenuItem.Checked || oldLyric.IsNullOrEmptyTrimmed() || oldLyric.Contains(_noLyricsSearchList));
+                            && (BottomOverwriteCheckBox.Checked || oldLyric.IsNullOrEmptyTrimmed() || oldLyric.Contains(_noLyricsSearchList));
 
                         if (isSearched)
                             statusCell.Value = $"{LyricsResultEnum.Processing.ResultText()}...";
-                        else if (!OverwriteExistingLyricsMenuItem.Checked && !oldLyric.IsNullOrEmptyTrimmed())
+                        else if (!BottomOverwriteCheckBox.Checked && !oldLyric.IsNullOrEmptyTrimmed())
                             statusCell.Value = LyricsResultEnum.SkippedOldLyrics.ResultText();
                     });
 

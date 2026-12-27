@@ -110,6 +110,7 @@ namespace MediaCenter.LyricsFinder
                 _isGridDataChanged = value;
 
                 FileSaveMenuItem.Enabled = value;
+                TopSaveButton.Enabled = value;
                 DataChangedTextBox.Visible = value;
             }
         }
@@ -212,6 +213,13 @@ namespace MediaCenter.LyricsFinder
             _isDesignTime = (LicenseManager.UsageMode == LicenseUsageMode.Designtime);
 
             InitializeComponent();
+            PutMenuBarOnTop();
+
+            // File > Exit closes the standalone window; in the plug-in, Media Center closes LyricsFinder
+            FileSepMenuItem2.Visible = _isStandAlone;
+            FileExitMenuItem.Visible = _isStandAlone;
+            if (!_isStandAlone) RemoveAltKeysInPlugin();
+            FlatBars.Apply(MainContainer); // One flat background colour, as the play control's (Bent, 2026-12-27)
 
             // The column headers follow the grid's font, which follows a move to a display with another scale; the
             // header style's own copy of the font did not (1a6b10)
@@ -372,6 +380,56 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Keeps the two "Overwrite" check boxes, on the menu bar and on the bottom bar, alike.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
+        /// <remarks>"Search all" reads <see cref="BottomOverwriteCheckBox"/>. Neither is saved: both start unchecked, so
+        /// existing lyrics are never overwritten by mistake.</remarks>
+        private void OverwriteCheckBox_CheckedChanged(object sender, EventArgs e)
+        {
+            var isChecked = ((CheckBoxToolStripItem)sender).Checked;
+
+            // CheckedChanged only fires on a change, so setting the other one ends here
+            TopOverwriteCheckBox.Checked = isChecked;
+            BottomOverwriteCheckBox.Checked = isChecked;
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>In the plug-in, Media Center shows our window when "LyricsFinder" is selected under
+        /// "Services &amp; Plug-ins", but leaves the keyboard focus where it was; see <see cref="FocusGridInPlugin"/>.</remarks>
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+
+            FocusGridInPlugin();
+        }
+
+
+        /// <inheritdoc />
+        /// <remarks>Alt+E checks or unchecks "Overwrite" wherever the focus is, as the menu item it replaced did; only
+        /// standalone, see <see cref="RemoveAltKeysInPlugin"/>. F5 is File > Reload current playlist besides Alt+R, as
+        /// "refresh" in Windows; a menu item has only one shortcut key.</remarks>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (!_isDesignTime && _isStandAlone && (keyData == (Keys.Alt | Keys.E)) && BottomOverwriteCheckBox.Enabled)
+            {
+                BottomOverwriteCheckBox.Checked = !BottomOverwriteCheckBox.Checked;
+                return true;
+            }
+
+            if (!_isDesignTime && (keyData == Keys.F5) && FileMenuItem.Enabled && FileReloadMenuItem.Enabled)
+            {
+                FileReloadMenuItem.PerformClick();
+                return true;
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+
+        /// <summary>
         /// Handles the KeyDown event of the LyricsFinderCore control.
         /// </summary>
         /// <param name="sender">The source of the event.</param>
@@ -423,7 +481,7 @@ namespace MediaCenter.LyricsFinder
                     dgv.Rows[0].Selected = true;
                     ScrollDataGrid(dgv.SelectedRows[0].Index);
                 }
-                else if (e.Alt && (e.KeyCode == Keys.L))
+                else if (_isStandAlone && e.Alt && (e.KeyCode == Keys.L))
                 {
                     // Else the menu bar gets Alt+L as an access key, finds none and beeps. The key press is only removed
                     // when this handler returns, so the modal lyrics window is opened afterwards; its message loop
@@ -1060,7 +1118,8 @@ namespace MediaCenter.LyricsFinder
                     switch (menuName)
                     {
                         case nameof(FileExitMenuItem):
-                            // Close(); // Not done here, in standalone it is done in LyricsFinderExe, in plug-in it is done by Media Center
+                            // Only shown standalone; the window's closing asks about unsaved data and saves its place
+                            FindForm()?.Close();
                             break;
 
                         case nameof(FileReloadMenuItem):
@@ -1078,6 +1137,10 @@ namespace MediaCenter.LyricsFinder
 
                         case nameof(HelpBugReportsMenuItem):
                             System.Diagnostics.Process.Start("https://github.com/hardolf/JRiver.MediaCenter/issues");
+                            break;
+
+                        case nameof(HelpReleaseNotesMenuItem):
+                            ShowReleaseNotes();
                             break;
 
                         case nameof(HelpContentsMenuItem):
@@ -1130,12 +1193,6 @@ namespace MediaCenter.LyricsFinder
 
                         case nameof(ToolsTestMenuItem):
                             // MessageBox.Show($"{Properties.Settings.Default.McWebServiceUser}", "Menu item selected", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                            break;
-
-                        case nameof(OverwriteExistingLyricsMenuItem):
-                            OverwriteExistingLyricsMenuItem.Text = (OverwriteExistingLyricsMenuItem.Checked)
-                                ? "Overwrite &existing lyrics"
-                                : "Skip &existing lyrics";
                             break;
 
                         default:
@@ -1315,10 +1372,12 @@ namespace MediaCenter.LyricsFinder
                 {
                     SearchAllStartStopButton.SetRunningState(false);
                     ToolsSearchAllStartStopButton.SetRunningState(false);
+                    TopSearchAllStartStopButton.SetRunningState(false);
                     return;
                 }
 
                 ToolsSearchAllStartStopButton.Start();
+                TopSearchAllStartStopButton.Start();
 
                 // Start the automatic search process job
                 _cancellationTokenSource = new CancellationTokenSource();
@@ -1348,6 +1407,7 @@ namespace MediaCenter.LyricsFinder
                 if (_isDesignTime) return;
 
                 ToolsSearchAllStartStopButton.Stop();
+                TopSearchAllStartStopButton.Stop();
 
                 _cancellationTokenSource.Cancel();
             }
@@ -1391,6 +1451,60 @@ namespace MediaCenter.LyricsFinder
 
                 // Always only stops; a double-click or Enter on another song switches song by PlayOrStopSelectedAsync
                 await PlayStopAsync();
+            }
+            catch (Exception ex)
+            {
+                await ErrorReportAsync(SharedComponents.Utility.GetActualAsyncMethodName(), ex);
+            }
+        }
+
+
+        /// <summary>
+        /// Handles the Click event of the Save button on the menu bar: the same as File > Save items to MediaCenter.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="EventArgs"/> instance containing the event data.</param>
+        private void TopSaveButton_Click(object sender, EventArgs e)
+        {
+            if (_isDesignTime) return;
+
+            FileSaveMenuItem.PerformClick();
+        }
+
+
+        /// <summary>
+        /// Handles the Starting event of the search-all button on the menu bar: starts the one at the bottom, which runs
+        /// the search.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="StartStopButtonEventArgs"/> instance containing the event data.</param>
+        private async void TopSearchAllStartStopButton_StartingAsync(object sender, StartStopButtonEventArgs e)
+        {
+            try
+            {
+                if (_isDesignTime) return;
+
+                SearchAllStartStopButton.Start();
+            }
+            catch (Exception ex)
+            {
+                await ErrorReportAsync(SharedComponents.Utility.GetActualAsyncMethodName(), ex);
+            }
+        }
+
+
+        /// <summary>
+        /// Handles the Stopping event of the search-all button on the menu bar: stops the one at the bottom.
+        /// </summary>
+        /// <param name="sender">The source of the event.</param>
+        /// <param name="e">The <see cref="StartStopButtonEventArgs"/> instance containing the event data.</param>
+        private async void TopSearchAllStartStopButton_StoppingAsync(object sender, StartStopButtonEventArgs e)
+        {
+            try
+            {
+                if (_isDesignTime) return;
+
+                SearchAllStartStopButton.Stop();
             }
             catch (Exception ex)
             {

@@ -98,6 +98,7 @@ namespace MediaCenter.LyricsFinder.Forms
         protected LyricForm()
         {
             InitializeComponent();
+            FlatBars.Apply(LyricFormToolStripContainer); // One flat background colour, as the play control's (Bent, 2026-12-27)
             this.SetFontExplicitly(); // Lets the font follow a move to a display with another scale (2b2i4)
 
             // net48 DPI workaround: the size limits at 100 %, scaled to each new DPI in OnDpiChanged (1a8m)

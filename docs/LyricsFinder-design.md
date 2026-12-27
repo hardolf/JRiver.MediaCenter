@@ -551,6 +551,54 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   controls" means either that row, between the label and the play button, or the menu row after Help; the 20-pixel gap
   after the label (Bent) then counts from the last button. Rejected (Bent): letting the "Start search all"
   button turn into Save after a search; the status area at the bottom left already shows that items need saving.
+  - Built 2026-12-27 on the menu row after Help (Bent): Save (`TopSaveButton`, a blue diskette from `ButtonIcons`,
+    the same as File > Save, enabled with it), Overwrite (see below), Start search all (`TopSearchAllStartStopButton`,
+    in step with the one at the bottom and the one in the Tools menu). The play control covers both rows of the panel,
+    so it now starts 20 pixels after whichever row is longer, the label's or the menu bar's, and is placed again at
+    every layout of the menu bar. The bottom "Start search all" stays as it is (Bent).
+  - The menu row stays the top row, above "Current playlist items" (Bent, 2026-12-27). The hosted "Overwrite" check
+    box, added to the menu bar inside `InitializeComponent`, made the tool-strip panel put the menu bar in the second
+    row, whatever the order of `Controls.Add` and the locations; added later it does not (tested in plain WinForms).
+    `PutMenuBarOnTop` joins both rows again to row 0 after `InitializeComponent`. The three new items have no vertical margin, and the check box is as high as its text, so
+    the menu row is 24 pixels at 100 % as before (the check box's own preferred size made it 29).
+  - One flat background (`SystemColors.Control`) for the bars and their panels in the main window, the lyrics window
+    and the play control (`FlatBars`, Bent): the standard renderer painted the bars as a gradient from RGB 240 to 252,
+    so the play control, flat RGB 240 on the right where the gradient is lightest, stood out. Set per bar, not as
+    `ToolStripManager.Renderer`, as the plug-in runs in the Media Center process.
+- **"Overwrite" check box instead of the "Skip / Overwrite existing lyrics" toggle** (Bent, 2026-12-27). The toggle
+  showed its state as its text, so it was unclear whether the text said what happens now or what a click does. Now a
+  real check box (`CheckBoxToolStripItem`, a `CheckBox` in a `ToolStripControlHost`) with the text "Overwrite" and the
+  tooltip "Overwrite existing lyrics (Alt+E)", both on the menu bar after Help and at the bottom right; the two follow
+  each other. Alt+E toggles it wherever the focus is (`ProcessCmdKey`). Not saved: it always starts unchecked, so
+  existing lyrics are never overwritten by mistake (Bent). Order on the menu bar after Help (Bent): Save, Overwrite,
+  Start search all.
+- **Finishing touches of the main window** (Bent, 2026-12-27):
+  - "Current playlist items" is in line with the text of File: the label's left margin is File's inner padding plus
+    half the room File leaves around its centred text (2 + 2 pixels at 100 %), set again at every change of scale.
+  - The play control's place is computed from the menu bar items' preferred sizes, not from the place of the last item,
+    which was out of date at the start (the play control covered "Start search all" until the first search). Both
+    "Start search all" buttons have the width of the wider of their two texts (`FixWidthToWidestText`), so the play
+    control does not move when the text switches. When it does move, the place it left is repainted: its transparent
+    background left the old image of the play button on the bars ("ghosts").
+  - The "Overwrite" check box shows only the tool strip's own tooltip: a tool strip does show tooltips over a hosted
+    control, so an own `ToolTip` showed it twice.
+  - File > Exit (Alt+F4 shown, Alt+X dropped), hidden since 2019, is shown standalone only and closes the main window,
+    which asks about unsaved data. In the plug-in, Media Center closes LyricsFinder.
+  - F5 reloads the current playlist besides Alt+R (`ProcessCmdKey`, as a menu item has one shortcut key); Help >
+    Release notes... opens the ReleaseNotes.html installed next to LyricsFinderCore.dll.
+  - The plug-in takes the keyboard focus when "LyricsFinder" is selected under "Services & Plug-ins" (Bent,
+    2026-12-27): Media Center shows our window but leaves the focus where it was. On `VisibleChanged` and at the end of
+    `InitCoreAsync`, `FocusGridInPlugin` focuses the grid after a `BeginInvoke`, only when Media Center is the
+    foreground window and the focus is not already inside LyricsFinder. If Media Center turns out not to hide and show
+    our window on a view switch, log the window messages of a switch and hook the right one instead.
+  - No Alt keys in the plug-in (Bent, 2026-12-27): Media Center takes them, e.g. Alt+E opens its Edit menu and Alt+F,
+    T, H and I do not reach LyricsFinder; F5 does not either. For one consistent line, `RemoveAltKeysInPlugin` removes
+    every Alt shortcut key of the menus and the grid's context menu (Alt+R, I, Y, O, U, A, L), the access keys of the
+    titles File, Tools and Help and "(Alt+E)" from the Overwrite tooltips; Alt+E and Alt+L are only handled
+    standalone. The letters inside an open menu and the keys without Alt are kept. The lyrics and search windows are
+    windows of their own and keep all their keys (tested by Bent).
+    The shortcut texts that are left are shown in the plug-in too (Bent, 2026-12-27): Forward/Rewind, Ctrl+S and F1;
+    before, the plug-in hid all of them.
 - **The shortcut keys of the context menu of the songs in the grid must be put right** (Bent, 2026-12-23; also found
   by Richard). In `LyricsFinderCore.Designer.cs`:
   - Alt+L is the shortcut of both "Clear lyrics" and "Edit / search lyrics"; one of them must get another key.
@@ -624,6 +672,11 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
     search for `net48 DPI workaround` to find them, and their callers by the helpers' names. Each is tested on modern
     .NET before it is removed, as not all of them are necessarily fixed there. A workaround for a .NET Framework bug
     that has nothing to do with DPI is marked `// net48 workaround:`, so searching for `net48` finds both kinds.
+- **Media Center's search box searches in the plug-in** (idea, Bent, 2026-12-27; no version). Today the box at the
+  top of Media Center only searches Media Center's own playlists, and it takes the keyboard focus from the plug-in.
+  It needs COM the other way, from Media Center to LyricsFinder; the plug-in already gets `MCAutomation` and its
+  `FireMJEvent` in `Init`, but whether the box's text can be read through it is unknown. Bent tried a closer COM
+  integration in the early versions and found MCWS easier to work with.
 
 ## Considered and rejected
 

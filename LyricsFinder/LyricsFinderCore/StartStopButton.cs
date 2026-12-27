@@ -306,6 +306,33 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Gives the button the width of the wider of its start and stop texts, so it keeps its width when it switches.
+        /// </summary>
+        /// <remarks>Call it after the images and the font are set, and again when they change.</remarks>
+        internal void FixWidthToWidestText()
+        {
+            var text = Text;
+            var image = Image;
+
+            AutoSize = true;
+
+            Text = TextStart;
+            Image = ImageStart;
+            var start = GetPreferredSize(Size.Empty);
+
+            Text = TextStop;
+            Image = ImageStop;
+            var stop = GetPreferredSize(Size.Empty);
+
+            Text = text;
+            Image = image;
+
+            AutoSize = false;
+            Size = new Size(Math.Max(start.Width, stop.Width), Math.Max(start.Height, stop.Height));
+        }
+
+
+        /// <summary>
         /// Starts this instance.
         /// </summary>
         public void Start()

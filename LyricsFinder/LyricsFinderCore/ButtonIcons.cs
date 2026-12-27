@@ -3,6 +3,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
+using System.Windows.Forms;
 
 
 namespace MediaCenter.LyricsFinder
@@ -36,7 +37,10 @@ namespace MediaCenter.LyricsFinder
             Pause,
 
             /// <summary>A red stop square.</summary>
-            Stop
+            Stop,
+
+            /// <summary>A blue diskette.</summary>
+            Save
         }
 
 
@@ -94,6 +98,44 @@ namespace MediaCenter.LyricsFinder
 
 
         /// <summary>
+        /// Gives a tool-strip item, e.g. a button, its icon at the given DPI. If it cannot be drawn, the item keeps its image.
+        /// </summary>
+        /// <param name="item">The item, which then owns the icon; its old icon is disposed if it was drawn here.</param>
+        /// <param name="kind">The icon.</param>
+        /// <param name="dpi">The DPI of the display the item is on.</param>
+        internal static void ApplyImage(ToolStripItem item, Kind kind, int dpi)
+        {
+            if ((item == null) || (dpi <= 0)) return;
+
+            var size = Math.Max(LogicalIconSize, LogicalIconSize * dpi / SharedComponents.Utility.LogicalDpi);
+            Bitmap image;
+
+            try
+            {
+                image = Create(kind, size);
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+            catch (ExternalException)
+            {
+                return;
+            }
+
+            var old = item.Image;
+
+            item.ImageScaling = ToolStripItemImageScaling.None;
+            item.Image = image;
+
+            if ((old != null) && (old.Tag as string == nameof(ButtonIcons)))
+                old.Dispose();
+
+            image.Tag = nameof(ButtonIcons);
+        }
+
+
+        /// <summary>
         /// Draws an icon.
         /// </summary>
         /// <param name="kind">The icon.</param>
@@ -144,12 +186,45 @@ namespace MediaCenter.LyricsFinder
                         FillStop(g, full, _stopColor);
                         break;
 
+                    case Kind.Save:
+                        DrawDiskette(g, size);
+                        break;
+
                     default:
                         throw new ArgumentOutOfRangeException(nameof(kind));
                 }
             }
 
             return ret;
+        }
+
+
+        private static void DrawDiskette(Graphics g, int size)
+        {
+            var s = (float)size;
+
+            // The body, with the upper right corner cut off as on a 3.5" diskette
+            var body = new[]
+            {
+                new PointF(s * 0.08F, s * 0.08F),
+                new PointF(s * 0.76F, s * 0.08F),
+                new PointF(s * 0.92F, s * 0.24F),
+                new PointF(s * 0.92F, s * 0.92F),
+                new PointF(s * 0.08F, s * 0.92F),
+            };
+
+            using (var bodyBrush = new SolidBrush(_searchColor))
+            using (var shutterBrush = new SolidBrush(Color.Gainsboro))
+            using (var slotBrush = new SolidBrush(_searchColor))
+            using (var labelBrush = new SolidBrush(Color.White))
+            {
+                g.FillPolygon(bodyBrush, body);
+
+                // The metal shutter at the top, with its slot, and the label below
+                g.FillRectangle(shutterBrush, s * 0.26F, s * 0.08F, s * 0.44F, s * 0.30F);
+                g.FillRectangle(slotBrush, s * 0.52F, s * 0.13F, s * 0.11F, s * 0.20F);
+                g.FillRectangle(labelBrush, s * 0.20F, s * 0.52F, s * 0.60F, s * 0.34F);
+            }
         }
 
 

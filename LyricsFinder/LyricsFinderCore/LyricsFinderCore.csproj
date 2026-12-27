@@ -136,6 +136,10 @@
       <DependentUpon>ErrorForm.cs</DependentUpon>
     </Compile>
     <Compile Include="ButtonIcons.cs" />
+    <Compile Include="FlatBars.cs" />
+    <Compile Include="CheckBoxToolStripItem.cs">
+      <SubType>Component</SubType>
+    </Compile>
     <Compile Include="GlobalSuppressions.cs" />
     <Compile Include="LyricsFinderCore.cs">
       <SubType>UserControl</SubType>

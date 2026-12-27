@@ -162,6 +162,7 @@ namespace MediaCenter.LyricsFinder
         private McPlayControl()
         {
             InitializeComponent();
+            FlatBars.Apply(McControlToolStripContainer); // The same flat background as the bars around it
 
             ToolsPlayStartStopButton.Starting += ToolsPlayStartStopButton_StartAsync;
             ToolsPlayStartStopButton.Stopping += ToolsPlayStartStopButton_StopAsync;

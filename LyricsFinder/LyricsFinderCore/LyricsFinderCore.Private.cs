@@ -206,7 +206,10 @@ namespace MediaCenter.LyricsFinder
 
             // File > Save is only enabled with unsaved changes; the IsDataChanged getter no longer resets it as a side effect
             if (isEnabled)
+            {
                 FileSaveMenuItem.Enabled = _isGridDataChanged;
+                TopSaveButton.Enabled = _isGridDataChanged;
+            }
         }
 
 
@@ -945,9 +948,165 @@ namespace MediaCenter.LyricsFinder
             DataChangedTextBox.Height = LogicalToDeviceUnits(16);
             ApplyDataChangedFont();
 
-            // Once more after the layout, in case Windows Forms scales the text box's own font after this
+            // "Current playlist items" in line with the text of File: a menu item has an inner padding and centres its text in
+            // the room left over, a label has neither (Bent, 2026-12-27)
+            var labelMargin = TopSubMenuTextBox.Margin;
+            var fileWidth = FileMenuItem.GetPreferredSize(Size.Empty).Width;
+            var fileTextWidth = TextRenderer.MeasureText(FileMenuItem.Text.Replace("&", string.Empty), FileMenuItem.Font).Width;
+            var fileTextLeft = FileMenuItem.Padding.Left + Math.Max(0, (fileWidth - FileMenuItem.Padding.Horizontal - fileTextWidth) / 2);
+
+            TopSubMenuTextBox.Margin = new Padding(fileTextLeft, labelMargin.Top, labelMargin.Right, labelMargin.Bottom);
+
+            ApplyOverwriteCheckBoxFonts();
+
+            // Once more after the layout, in case Windows Forms scales the hosted controls' own fonts after this
             if (IsHandleCreated)
+            {
                 BeginInvoke(new Action(ApplyDataChangedFont));
+                BeginInvoke(new Action(ApplyOverwriteCheckBoxFonts));
+            }
+        }
+
+
+        /// <summary>
+        /// Opens the release notes installed with LyricsFinder in the default browser.
+        /// </summary>
+        private void ShowReleaseNotes()
+        {
+            var folder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
+            var path = Path.Combine(folder ?? string.Empty, "ReleaseNotes.html");
+
+            if (File.Exists(path))
+                System.Diagnostics.Process.Start(path);
+            else
+                MessageBox.Show(this, $"The release notes were not found:{Constants.NewLine}{path}", "Release notes",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+
+        /// <summary>
+        /// In the plug-in, moves the keyboard focus to the grid once Media Center has finished showing our window, so keys
+        /// reach LyricsFinder without a click first. Only when Media Center is the active window, so another program never
+        /// loses the focus, and only when the focus is not already inside LyricsFinder, so e.g. a text box keeps it.
+        /// </summary>
+        private void FocusGridInPlugin()
+        {
+            if (_isStandAlone || _isDesignTime || !IsHandleCreated || !Visible) return;
+
+            BeginInvoke(new Action(() =>
+            {
+                if (IsDisposed || !Visible || !MainGridView.CanFocus || ContainsFocus) return;
+
+                var root = NativeMethods.GetAncestor(Handle, NativeMethods.GaRoot);
+                if (root == IntPtr.Zero || root != NativeMethods.GetForegroundWindow()) return;
+
+                MainGridView.Focus();
+            }));
+        }
+
+
+        /// <summary>
+        /// The Win32 calls of <see cref="FocusGridInPlugin"/>.
+        /// </summary>
+        private static class NativeMethods
+        {
+            internal const uint GaRoot = 2;
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            internal static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
+
+            [System.Runtime.InteropServices.DllImport("user32.dll")]
+            internal static extern IntPtr GetForegroundWindow();
+        }
+
+
+        /// <summary>
+        /// In the plug-in, removes every Alt key of the main window: the shortcut keys of the menus and of the grid's
+        /// context menu, and the access keys of the menu titles File, Tools and Help (Bent, 2026-12-27).
+        /// </summary>
+        /// <remarks>
+        /// Media Center takes the Alt keys itself, e.g. Alt+E opens its Edit menu even when the plug-in has the focus,
+        /// and a new Media Center version may take more. The letters inside an open menu are kept: they need no Alt.
+        /// Keys without Alt, as Ctrl+S, Space and the arrow keys, are kept. The lyrics and search windows are windows
+        /// of their own, where Media Center does not get the keys, and keep theirs.
+        /// </remarks>
+        private void RemoveAltKeysInPlugin()
+        {
+            foreach (var title in new[] { FileMenuItem, ToolsMenuItem, HelpMenuItem })
+                title.Text = title.Text.Replace("&", string.Empty);
+
+            RemoveAltShortcutKeys(TopMenu.Items);
+            RemoveAltShortcutKeys(MainContextMenu.Items);
+
+            const string overwriteToolTip = "Overwrite existing lyrics";
+            TopOverwriteCheckBox.ToolTipText = overwriteToolTip;
+            BottomOverwriteCheckBox.ToolTipText = overwriteToolTip;
+        }
+
+
+        /// <summary>
+        /// Removes the Alt shortcut keys, and their display text, of the menu items and their sub-items.
+        /// </summary>
+        /// <param name="items">The menu items.</param>
+        private static void RemoveAltShortcutKeys(ToolStripItemCollection items)
+        {
+            foreach (var item in items)
+            {
+                if (!(item is ToolStripMenuItem menuItem)) continue;
+
+                if ((menuItem.ShortcutKeys & Keys.Alt) == Keys.Alt)
+                    menuItem.ShortcutKeys = Keys.None;
+
+                if (menuItem.ShortcutKeyDisplayString?.Contains("Alt+") == true)
+                    menuItem.ShortcutKeyDisplayString = null;
+
+                RemoveAltShortcutKeys(menuItem.DropDownItems);
+            }
+        }
+
+
+        /// <summary>
+        /// Puts the menu bar back in the top row, above "Current playlist items".
+        /// </summary>
+        /// <remarks>
+        /// net48 workaround: a control hosted on the menu bar, the "Overwrite" check box, makes the tool-strip panel put
+        /// the menu bar in the second row when the item is added inside InitializeComponent, whatever the designer's order
+        /// and locations; added after it, it does not (tested with plain WinForms, 2026-12-27). Joining both rows again,
+        /// each to row 0, puts the last one joined on top.
+        /// </remarks>
+        private void PutMenuBarOnTop()
+        {
+            var panel = MainContainer.TopToolStripPanel;
+
+            panel.SuspendLayout();
+            panel.Controls.Remove(TopMenu);
+            panel.Controls.Remove(TopSubMenu);
+            panel.Join(TopSubMenu, 0);
+            panel.Join(TopMenu, 0);
+            panel.ResumeLayout();
+        }
+
+
+        /// <summary>
+        /// Gives the two "Overwrite" check boxes the font of their menu bars.
+        /// </summary>
+        /// <remarks>
+        /// net48 DPI workaround: a hosted control may scale its own font wrongly after a change of scale, as the
+        /// data-changed text box did (see <see cref="ApplyDataChangedFont"/>). The bar's font is shared, not copied, so
+        /// there is nothing to dispose.
+        /// </remarks>
+        private void ApplyOverwriteCheckBoxFonts()
+        {
+            if (IsDisposed) return;
+
+            if (!TopOverwriteCheckBox.IsDisposed)
+                TopOverwriteCheckBox.Font = TopMenu.Font;
+
+            if (!BottomOverwriteCheckBox.IsDisposed)
+                BottomOverwriteCheckBox.Font = BottomMenu.Font;
+
+            // The check box is now as wide as its final text, so the play control after the menu bar's buttons is placed again
+            PositionAndResizeMcPlayControl();
         }
 
 
@@ -1014,6 +1173,12 @@ namespace MediaCenter.LyricsFinder
 
             ButtonIcons.Apply(SearchAllStartStopButton, ButtonIcons.Kind.SearchAllStart, ButtonIcons.Kind.SearchAllStop, dpi);
             ButtonIcons.Apply(ToolsSearchAllStartStopButton, ButtonIcons.Kind.SearchAllStart, ButtonIcons.Kind.SearchAllStop, dpi);
+            ButtonIcons.Apply(TopSearchAllStartStopButton, ButtonIcons.Kind.SearchAllStart, ButtonIcons.Kind.SearchAllStop, dpi);
+            ButtonIcons.ApplyImage(TopSaveButton, ButtonIcons.Kind.Save, dpi);
+
+            // The same width for "Start search all" and "Stop search all", so the play control after it stays put
+            SearchAllStartStopButton.FixWidthToWidestText();
+            TopSearchAllStartStopButton.FixWidthToWidestText();
             ButtonIcons.Apply(ToolsPlayStartStopButton, ButtonIcons.Kind.Play, ButtonIcons.Kind.Stop, dpi); // This one stops
 
             // The play items of the grid's context menu; SetPlayingImagesAndMenusAsync picks the image with the text
@@ -1060,7 +1225,23 @@ namespace MediaCenter.LyricsFinder
 
             var refCtl = MainContainer.TopToolStripPanel;
             // var refScreenLocation = refCtl.PointToScreen(refCtl.Location);
-            var leftOffset = TopSubMenuTextBox.Margin.Left + TopSubMenuTextBox.Width + TopSubMenuTextBox.Margin.Right + margin;
+            var labelRight = TopSubMenuTextBox.Margin.Left + TopSubMenuTextBox.Width + TopSubMenuTextBox.Margin.Right;
+
+            // The play control covers both rows of the panel, so it starts after whichever row is longer: the label's or the
+            // menu bar's, which ends with the Save, Overwrite and search-all buttons. The menu bar's length is the sum of the
+            // items' sizes, not the place of its last item, which is out of date until the bar has been laid out again
+            var menuRight = TopMenu.Left + TopMenu.Padding.Left;
+
+            foreach (ToolStripItem item in TopMenu.Items)
+            {
+                if (!item.Available || (item.Alignment != ToolStripItemAlignment.Left)) continue;
+
+                var itemWidth = item.AutoSize ? item.GetPreferredSize(Size.Empty).Width : item.Width;
+
+                menuRight += item.Margin.Horizontal + itemWidth;
+            }
+
+            var leftOffset = Math.Max(labelRight, menuRight) + margin;
             //var left = refScreenLocation.X + leftOffset;
             //var top = refScreenLocation.Y;
             var left = refCtl.Left + leftOffset;
@@ -1070,10 +1251,17 @@ namespace MediaCenter.LyricsFinder
 
             // MessageBox.Show($"left={left} top={top} width={width} height={height}", "Test");
 
-            McPlayControl.Left = left;
-            McPlayControl.Top = top;
-            McPlayControl.Width = width;
-            McPlayControl.Height = height;
+            var oldBounds = McPlayControl.Bounds;
+            var newBounds = new Rectangle(left, top, width, height);
+
+            if (newBounds == oldBounds) return;
+
+            McPlayControl.Bounds = newBounds;
+
+            // The play control's background is transparent and it is not part of the bars below it, so Windows does not
+            // repaint the place it left; the bars kept the old image of the play button
+            Invalidate(oldBounds, true);
+            McPlayControl.Invalidate(true);
         }
 
 
@@ -1092,7 +1280,7 @@ namespace MediaCenter.LyricsFinder
 
                 if ((status & (LyricsResultEnum.NotFound | LyricsResultEnum.Error | LyricsResultEnum.Canceled | LyricsResultEnum.SkippedOldLyrics)) != 0) // If status is one of those enum values
                 {
-                    if (OverwriteExistingLyricsMenuItem.Checked || (status != LyricsResultEnum.SkippedOldLyrics))
+                    if (BottomOverwriteCheckBox.Checked || (status != LyricsResultEnum.SkippedOldLyrics))
                         statusCell.Value = LyricsResultEnum.NotProcessedYet.ResultText();
                 }
             }
