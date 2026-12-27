@@ -770,7 +770,6 @@ namespace MediaCenter.LyricsFinder
         {
             var id = 0;
             var name = string.Empty;
-            McMplResponse ret;
 
             if (menuItemName.IsNullOrEmptyTrimmed())
             {
@@ -789,6 +788,20 @@ namespace MediaCenter.LyricsFinder
                 idx = tmp.LastIndexOf(_menuNameDelim, StringComparison.InvariantCultureIgnoreCase);
                 name = tmp.Substring(idx + 1);
             }
+
+            return await LoadPlaylistAsync(id, name);
+        }
+
+
+        /// <summary>
+        /// Loads the playlist with the given ID, or "Playing Now" if the ID is 0.
+        /// </summary>
+        /// <param name="id">The playlist ID, 0 for "Playing Now".</param>
+        /// <param name="name">The name of the playlist.</param>
+        /// <returns>Playlist type <see cref="McMplResponse"/> object</returns>
+        private async Task<McMplResponse> LoadPlaylistAsync(int id, string name)
+        {
+            McMplResponse ret;
 
             await StatusMessageAsync($"Collecting the \"{name}\" playlist...", true, true);
 
@@ -813,6 +826,92 @@ namespace MediaCenter.LyricsFinder
             }
 
             return ret;
+        }
+
+
+        /// <summary>
+        /// Loads the playlist that was shown last, as saved in the data file, at the start.
+        /// </summary>
+        /// <returns>A tuple of the playlist, and a status message if "Playing Now" was loaded instead; else <c>null</c>.</returns>
+        /// <remarks>
+        /// The playlist is found by its ID, so a renamed playlist is still found, and gets its new name. If it no longer
+        /// exists, or Media Center cannot give its items, "Playing Now" is loaded instead, and saved as the last playlist.
+        /// No answer from Media Center at all is thrown as usual, and the saved playlist is kept for the next try.
+        /// </remarks>
+        private async Task<(McMplResponse Playlist, string FallbackMessage)> LoadLastPlaylistAsync()
+        {
+            var data = LyricsFinderData.MainData;
+            var id = data.LastPlaylistId;
+            var savedName = data.LastPlaylistName.IsNullOrEmptyTrimmed() ? $"ID {id}" : data.LastPlaylistName;
+            var list = await McService.GetPlayListsAsync();
+            var idText = id.ToString(CultureInfo.InvariantCulture);
+            var playlist = (list.IsOk) ? list.PlayLists.Values.FirstOrDefault(p => p.Id == idText) : null;
+
+            if (playlist != null)
+            {
+                try
+                {
+                    var ret = await LoadPlaylistAsync(id, playlist.Name);
+
+                    if (!string.Equals(playlist.Name, data.LastPlaylistName, StringComparison.Ordinal))
+                        await RememberPlaylistAsync(id, playlist.Name);
+
+                    return (ret, null);
+                }
+                catch (Exception ex)
+                {
+                    await ErrorHandling.ErrorLogAsync($"Error loading the last playlist \"{savedName}\".", ex);
+                }
+            }
+
+            await RememberPlaylistAsync(0, null);
+
+            return (await LoadPlaylistAsync(0, "Playing Now"),
+                $"The last playlist \"{savedName}\" was not found; \"Playing Now\" is shown instead.");
+        }
+
+
+        /// <summary>
+        /// Saves the playlist that is shown, so the next start shows it again.
+        /// </summary>
+        /// <param name="id">The playlist ID, 0 for "Playing Now".</param>
+        /// <param name="name">The name of the playlist; <c>null</c> for "Playing Now".</param>
+        /// <remarks>
+        /// Standalone and plug-in share the data file, so they also share the last playlist. Nothing is written if
+        /// the playlist is the one saved already.
+        /// </remarks>
+        private async Task RememberPlaylistAsync(int id, string name)
+        {
+            var data = LyricsFinderData.MainData;
+
+            if (id <= 0)
+            {
+                id = 0;
+                name = null;
+            }
+
+            if ((data.LastPlaylistId == id) && string.Equals(data.LastPlaylistName, name, StringComparison.Ordinal))
+                return;
+
+            data.LastPlaylistId = id;
+            data.LastPlaylistName = name;
+
+            await LyricsFinderData.SaveAsync();
+        }
+
+
+        /// <summary>
+        /// Gets the real name of a playlist from the playlist menus, as a name parsed from a menu item name is cut at an
+        /// underscore.
+        /// </summary>
+        /// <param name="id">The playlist ID.</param>
+        /// <param name="fallbackName">The name to use if the playlist is not in the list.</param>
+        private string GetPlaylistName(int id, string fallbackName)
+        {
+            var idText = id.ToString(CultureInfo.InvariantCulture);
+            var playlist = CurrentSortedMcPlaylists.Values.FirstOrDefault(p => p.Id == idText);
+
+            return playlist?.Name ?? fallbackName;
         }
 
 

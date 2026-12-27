@@ -358,15 +358,31 @@ namespace MediaCenter.LyricsFinder
                 if (!_isConnectedToMc || isReconnect)
                     await ConnectAsync();
 
+                string fallbackMessage = null;
+
                 if (menuItemName.IsNullOrEmptyTrimmed())
                 {
-                    _currentMcPlaylist = await LoadPlaylistAsync();
+                    // The first load shows the playlist that was shown last, also in the other of standalone and plug-in
+                    if ((_currentLyricsFinderPlaylist == null) && (LyricsFinderData.MainData.LastPlaylistId > 0))
+                        (_currentMcPlaylist, fallbackMessage) = await LoadLastPlaylistAsync();
+                    else
+                        _currentMcPlaylist = await LoadPlaylistAsync();
+
                     _currentLyricsFinderPlaylist = _currentMcPlaylist.Clone(); // Don't just make a reference to _currentMcPlaylist, use a copy
                 }
                 else
+                {
                     _currentLyricsFinderPlaylist = await LoadPlaylistAsync(menuItemName);
 
+                    var id = _currentLyricsFinderPlaylist.Id;
+
+                    await RememberPlaylistAsync(id, GetPlaylistName(id, _currentLyricsFinderPlaylist.Name));
+                }
+
                 await FillDataGridAsync();
+
+                if (fallbackMessage != null)
+                    await StatusMessageAsync(fallbackMessage, true, true);
 
                 PrepareItemStatesBeforeSearch();
                 EnableOrDisableToolStripItems(true);

@@ -94,6 +94,32 @@ namespace MediaCenter.LyricsFinder.Model
         public DateTime LastMcStatusCheck { get; set; }
 
         /// <summary>
+        /// Gets or sets the ID of the Media Center playlist that was shown last.
+        /// </summary>
+        /// <value>
+        /// The playlist ID, or 0 for "Playing Now" (default).
+        /// </value>
+        /// <remarks>
+        /// Shown again at the next start, by standalone and plug-in alike, as they share the data file. Older versions
+        /// skip the element when they read the data file, and a data file without it gives "Playing Now".
+        /// </remarks>
+        [XmlElement]
+        public int LastPlaylistId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the name of the Media Center playlist that was shown last.
+        /// </summary>
+        /// <value>
+        /// The playlist name, or <c>null</c> for "Playing Now".
+        /// </value>
+        /// <remarks>
+        /// Only for the message when the playlist is no longer found; the playlist itself is found by
+        /// <see cref="LastPlaylistId"/>.
+        /// </remarks>
+        [XmlElement]
+        public string LastPlaylistName { get; set; }
+
+        /// <summary>
         /// Gets or sets the last update check date/time.
         /// </summary>
         /// <value>

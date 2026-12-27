@@ -534,6 +534,16 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   version ignores; agreed for 1.4.2 (Bent). To be solved together with the playback from another playlist than
   "Playing Now" (above), as both are about the playlist LyricsFinder shows versus the one Media Center plays (Bent,
   2026-12-22).
+  - Built 2026-12-27 (Bent's ok of 3i4a-3i4g): choosing a playlist saves `LastPlaylistId` and `LastPlaylistName` in
+    the data file ("Playing Now" is id 0), and the first load at the start shows that playlist. It is found by its id,
+    so a renamed playlist is still found. If it no longer exists, or Media Center cannot give its items, "Playing Now"
+    is shown, the saved playlist is reset, and the status line says `The last playlist "<name>" was not found;
+    "Playing Now" is shown instead.` No answer from Media Center at all keeps the saved playlist for the next try.
+  - Standalone and plug-in share the data file and therefore the last playlist (Bent). No option in Options.
+  - Tested OK by Bent 2026-12-27.
+  - Found while building it, moved to 1.4.3 (Bent, 2026-12-27): `LoadPlaylistAsync(string menuItemName)` takes the
+    playlist's name from the menu item's name, where `_` is also the delimiter, so "My_List" is shown as "List" in
+    "Collecting the ... playlist". The saved last playlist uses the real name and is not affected.
 - **Own icons for "Start search all" and "Start play".** The three start/stop buttons share one `ImageStart` image in
   `LyricsFinderCore.resx`.
   - Done 2026-12-26, tested by Bent in both versions. Coloured icons drawn with GDI+ at the display's scale
