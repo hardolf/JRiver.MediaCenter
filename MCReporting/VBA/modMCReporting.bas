@@ -10,6 +10,8 @@ Attribute VB_Name = "modMCReporting"
 ' The title in A1 and the Title property are the exception: ClearData puts the default title back.
 Option Explicit
 
+Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal milliseconds As Long)
+
 Private Const ADDIN_NAME As String = "MCReporting"
 Private Const ERROR_PREFIX As String = "Error: "
 Private Const SHEET_ALBUMS As String = "Albums"
@@ -25,7 +27,7 @@ Private Const TABLE_ALBUMS As String = "tblAlbums"
 Private Const HEADING_1 As String = "JRiver Media Center Music and Video Collection"
 Private Const DOC_TAGS As String = "JRiver; Media Center; MCReporting; music collection; albums; prices"
 Private Const DOC_CATEGORY As String = "Report"
-' The Help buttons' page; each sheet gets its own once the wiki is written (HelpAddress)
+' The Help buttons' page; each sheet opens its own section (HelpAddress)
 Private Const HELP_URL As String = "https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual"
 Private Const CHECKBOX_INCLUDE_PRICES As String = "chkIncludePrices"
 Private Const CHECKBOX_INCLUDE_NOTES As String = "chkIncludeNotes"
@@ -36,6 +38,7 @@ Private Const SUMMARY_SITE_ROW As Long = 6 ' Media, Albums and the sites, below 
 Private Const SUMMARY_FIRST_ROW As Long = 7 ' Below the Media/Albums heading in SUMMARY_SITE_ROW
 Private Const SUMMARY_COLUMNS As Long = 5 ' Media, Albums, and the span on each site in SUMMARY_SITES
 Private Const SUMMARY_SITES As String = "Discogs,Tradera,eBay" ' Columns C on; a site not built yet stays empty
+Private Const SUMMARY_HIDDEN_SITES As String = "eBay" ' Its column is kept, but hidden: not in 1.1.0
 Private Const PRICES_SITE_ROW As Long = 5 ' The site names, each over its pair of columns
 Private Const PRICES_HEADER_ROW As Long = 6 ' Artist ... [EUR] [<home currency>] ... Issues
 Private Const PRICES_FIXED_COLUMNS As Long = 4 ' Artist, Album, Year, Media
@@ -47,6 +50,14 @@ Private Const MASTER_FIRST_ROW As Long = 5
 Private Const PRICE_SPAN_HEADING As String = "Price Span"
 ' Found in the add-in's note on the headings marked *, so SetHeadingNote knows the note as its own
 Private Const HOME_NOTE_SIGN As String = "has no exchange rate from the European Central Bank"
+' The notes on the price span headings start with this, which tells them from a note of the user's own
+Private Const SPAN_NOTE_SIGN As String = "Price Span: "
+Private Const SPAN_NOTE_ALBUMS As String = "the lowest and highest price found for the album on all price sites, in your own currency. " & _
+    "Discogs: price suggestions for the releases priced. Tradera: the low and high quartile of what copies sold for, " & _
+    "or the lowest and highest with fewer than four sales."
+Private Const SPAN_NOTE_SUMMARY As String = "the sum of the albums' lowest prices and the sum of their highest prices, per media and site. " & _
+    "A set of discs counts once, and albums without a price are left out."
+Private Const PRICES_RUNNING As String = "Get Prices is in progress. The prices shown are updated when it ends..." ' Also true while paused
 Private Const NO_PRICE As String = "-" ' Shown, as a link to the site, where an album was found but has no price
 Private Const NOT_PRICED As String = "n/a" ' Shown where the site does not price such an album, or it is excluded
 Private Const BUTTON_WIDTH As Single = 110 ' Every button, so they line up; fits the longest caption
@@ -130,19 +141,25 @@ Finally:
 End Sub
 
 
-' The Get Prices buttons on Start and Prices: starts fetching prices in the background, or, while it
-' runs, asks whether to pause, resume or stop it. PriceJobProgress gets the progress.
+' The Get Prices buttons on Start and Prices: starts fetching prices in the background and shows Prices, or,
+' while it runs, asks whether to pause, resume or stop it. PriceJobProgress gets the progress.
 Public Sub GetPrices()
-    Dim msg As String
+    Dim msg As String, starting As Boolean
 
+    ShowPriceButtonPressed
     If Not LoadAddIn() Then Exit Sub
     If m_Refreshing Then
         MsgBox "Get Prices is unavailable while Refresh Data runs. Wait for it to finish.", vbInformation, ADDIN_NAME
         Exit Sub
     End If
 
+    starting = (Len(CStr(Application.Run("MCR_GetPriceJobState"))) = 0)
     msg = CStr(Application.Run("MCR_GetPrices", "'" & ThisWorkbook.Name & "'!PriceJobProgress"))
     If Len(msg) = 0 Then m_PriceJobActive = True ' Started, or the dialog was shown for the running one
+    If starting And (Len(msg) = 0) Then ' Not if it could not start
+        ShowPricesRunning
+        ThisWorkbook.Worksheets(SHEET_PRICES).Activate
+    End If
     If Len(msg) > 0 Then MsgBox msg, IIf(Left$(msg, Len(ERROR_PREFIX)) = ERROR_PREFIX, vbCritical, vbInformation), ADDIN_NAME
 End Sub
 
@@ -157,10 +174,13 @@ Failed:
 End Sub
 
 
-' The page of the user manual for a sheet. Until the wiki is written, every sheet has the manual itself.
+' The user manual's section about a sheet; GitHub names it after the heading: #start, #master-data.
 Private Function HelpAddress(ByVal sheetName As String) As String
     Select Case sheetName
-        Case Else: HelpAddress = HELP_URL
+        Case SHEET_START, SHEET_ALBUMS, SHEET_PRICES, SHEET_SUMMARY, SHEET_MASTER
+            HelpAddress = HELP_URL & "#" & Replace(LCase$(sheetName), " ", "-")
+        Case Else
+            HelpAddress = HELP_URL
     End Select
 End Function
 
@@ -412,6 +432,7 @@ Public Sub FillData(Optional ByVal unchanged As Boolean = False)
         SetDataName "data_Status", status & vbLf & "Double-click a heading to sort."
         FormatStatusRow "data_Status" ' Again, for the line just added
     End If
+    If m_PriceJobActive Then ShowPricesRunning ' Saved while Get Prices runs
 
     ' The collection value, on every sheet but Start and Master Data
     m_Step = "reading the collection value"
@@ -1359,6 +1380,10 @@ Private Sub EnsureLayout()
     For i = 0 To UBound(Split(SUMMARY_SITES, ","))
         If Len(ws.Cells(SUMMARY_SITE_ROW, 3 + i).Value) = 0 Then ws.Cells(SUMMARY_SITE_ROW, 3 + i).Value = Split(SUMMARY_SITES, ",")(i)
     Next i
+    ' Before the Help button, which is placed by the width of the columns shown
+    For i = 3 To SUMMARY_COLUMNS
+        If IsListed(SUMMARY_HIDDEN_SITES, CStr(ws.Cells(SUMMARY_SITE_ROW, i).Value)) Then ws.Columns(i).Hidden = True
+    Next i
     EnsureHelpButton ws, Nothing
     SetPageSetup ws, "$1:$" & SUMMARY_SITE_ROW
 
@@ -1591,9 +1616,10 @@ End Function
 Private Sub SetPriceButton(btn As Shape, caption As String, ByVal share As Double)
     btn.TextFrame2.TextRange.Text = caption
     With btn.Fill
-        If share <= 0 Or share >= 1 Then
+        ' Full from 99.9 %: the second stop below must not pass 1, as it did with one of more than 1,000 left
+        If share <= 0 Or share >= 0.999 Then
             .Solid
-            .ForeColor.RGB = IIf(share >= 1, COLOR_PROGRESS, COLOR_BUTTON)
+            .ForeColor.RGB = IIf(share >= 0.999, COLOR_PROGRESS, COLOR_BUTTON)
         Else
             ' Two stops on top of each other give a sharp edge instead of a fade
             .ForeColor.RGB = COLOR_PROGRESS
@@ -1604,6 +1630,30 @@ Private Sub SetPriceButton(btn As Shape, caption As String, ByVal share As Doubl
             .GradientStops.Insert COLOR_BUTTON, share + 0.001, 0, 3
         End If
     End With
+End Sub
+
+
+' Shows the clicked Get Prices button pressed down for a moment, as Excel does with a form button but not a shape.
+Private Sub ShowPriceButtonPressed()
+    Dim btn As Shape, wasSaved As Boolean, x As Single, y As Single, lineColor As Long, lineWeight As Single
+
+    wasSaved = ThisWorkbook.Saved
+    On Error Resume Next ' Only for show: must never keep Get Prices from running
+    Set btn = ActiveSheet.Shapes(SHAPE_GET_PRICES)
+    If btn Is Nothing Then Exit Sub
+
+    x = btn.Left: y = btn.Top
+    lineColor = btn.Line.ForeColor.RGB: lineWeight = btn.Line.Weight
+    btn.Shadow.Visible = msoFalse
+    btn.Left = x + 2: btn.Top = y + 2
+    btn.Line.ForeColor.RGB = vbBlack: btn.Line.Weight = 1.5
+    Application.ScreenUpdating = True ' Draws it, together with DoEvents
+    DoEvents
+    Sleep 200
+    btn.Left = x: btn.Top = y
+    btn.Line.ForeColor.RGB = lineColor: btn.Line.Weight = lineWeight
+    btn.Shadow.Visible = msoTrue
+    ThisWorkbook.Saved = wasSaved
 End Sub
 
 
@@ -1620,6 +1670,29 @@ Private Sub ShowPriceProgress(caption As String, ByVal share As Double)
         If Not btn Is Nothing Then SetPriceButton btn, caption, share
     Next sheetName
     ThisWorkbook.Saved = wasSaved ' Progress is nothing to save
+End Sub
+
+
+' Adds a line to the status on the sheets with prices while Get Prices runs, as they show the new prices only
+' when it ends; FillData then writes the status without it.
+Private Sub ShowPricesRunning()
+    Dim prefix As Variant, nameText As String, rng As Range, wasSaved As Boolean
+
+    wasSaved = ThisWorkbook.Saved
+    For Each prefix In Array("", SHEET_SUMMARY, SHEET_PRICES)
+        nameText = "data_" & prefix & "Status"
+        Set rng = Nothing
+        On Error Resume Next
+        Set rng = ThisWorkbook.Names(nameText).RefersToRange
+        On Error GoTo 0
+        If Not rng Is Nothing Then
+            If InStr(CStr(rng.Cells(1).Value), PRICES_RUNNING) = 0 Then
+                SetDataName nameText, CStr(rng.Cells(1).Value) & vbLf & PRICES_RUNNING
+                FormatStatusRow nameText
+            End If
+        End If
+    Next prefix
+    ThisWorkbook.Saved = wasSaved ' Nothing to save
 End Sub
 
 
@@ -1778,6 +1851,17 @@ Private Function PriceSpanColumn(lo As ListObject) As ListColumn
 End Function
 
 
+' The note on a price span heading: how the span is worked out, then the reason for EUR * if there is one. A note
+' of the user's own is left alone; the reason is then still at the end of the collection value.
+Private Sub SetSpanNote(cell As Range, ByVal explanation As String, ByVal homeNote As String)
+    If Not cell.Comment Is Nothing Then
+        If (Left$(cell.Comment.text, Len(SPAN_NOTE_SIGN)) <> SPAN_NOTE_SIGN) And (InStr(cell.Comment.text, HOME_NOTE_SIGN) = 0) Then Exit Sub
+    End If
+    If Len(homeNote) > 0 Then explanation = explanation & vbLf & homeNote
+    SetHeadingNote cell, SPAN_NOTE_SIGN & explanation
+End Sub
+
+
 ' Puts the home currency into the price span headings of Albums and Summary, such as "Price Span [DKK]".
 ' Renamed in place, so the user's formatting and filters stay with the column.
 Private Sub SetPriceSpanHeadings(ByVal code As String, ByVal note As String)
@@ -1788,12 +1872,12 @@ Private Sub SetPriceSpanHeadings(ByVal code As String, ByVal note As String)
     Set col = PriceSpanColumn(ThisWorkbook.Worksheets(SHEET_ALBUMS).ListObjects(TABLE_ALBUMS))
     If Not col Is Nothing Then
         If col.Name <> heading Then col.Name = heading
-        SetHeadingNote col.Range.Cells(1), note
+        SetSpanNote col.Range.Cells(1), SPAN_NOTE_ALBUMS, note
     End If
     Set cell = ThisWorkbook.Worksheets(SHEET_SUMMARY).Cells(HEADER_ROW, 3)
     If IsPriceSpanHeading(cell.Value) Then
         If cell.Value <> heading Then cell.Value = heading
-        SetHeadingNote cell, note
+        SetSpanNote cell, SPAN_NOTE_SUMMARY, note
     End If
 End Sub
 

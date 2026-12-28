@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
 
 <html xmlns="http://www.w3.org/1999/xhtml">
 
@@ -61,14 +61,14 @@
         <ul>
             <li>New: The installer can open MCReporting when it finishes, with a checkbox on its last page.</li>
             <li>New: The workbook's macros are digitally signed, so you can choose to trust the publisher once for this and later versions.</li>
-            <li>New: Get Prices on the Start and Prices sheets fetches each album's price on Discogs in the background while you keep working, converted to your own currency with the European Central Bank's daily reference rates. A new run continues where the last one stopped.</li>
+            <li>New: Get Prices on the Start and Prices sheets fetches each album's price on Discogs in the background while you keep working, converted to your own currency with the European Central Bank's daily reference rates. It shows the Prices sheet when it starts, and a new run continues where the last one stopped.</li>
             <li>New: A Price Span column on Albums and Summary, such as Price Span [USD], and the value of the whole collection under the headings of Albums, Summary and Prices.</li>
             <li>New: The Prices sheet shows each album's prices per site, in the site's currency and in yours, each linked to the album on the site.</li>
             <li>New: [Prices] HomeCurrency in MCReporting.ini sets the currency the prices are shown in; empty, it is the currency of your Windows region.</li>
             <li>New: The Master Data sheet shows the price settings in use, the price sources, the exchange rates and the condition scale.</li>
             <li>New: MCReporting.ini has a [Discogs] section for your Discogs token, the load on the site and which releases to price (by default the most owned, from any country and year), and a [Prices] section for the condition priced and how old a price may be before it is fetched again.</li>
             <li>New: [Owner] Title in MCReporting.ini sets the report's title on every sheet and in the workbook's Title property; the default is "JRiver Media Center Music and Video Collection".</li>
-            <li>New: A Help button on every sheet opens the MCReporting user manual.</li>
+            <li>New: A Help button on every sheet opens the section about that sheet in the MCReporting user manual.</li>
             <li>New: An Include Prices checkbox on Start adds the Prices sheet to the print; unchecked, no prices are printed at all.</li>
             <li>New: An Include Notes and Issues checkbox on Start replaces the Print Pretty button; unchecked, the print leaves out the Notes and Issues columns and the red marking.</li>
             <li>New: Double-click an album on Albums to jump to it on Prices, and its artist or album on Prices to jump back.</li>
@@ -80,7 +80,9 @@
             <li>New: The Master Data sheet counts the albums per media for each price issue and note.</li>
             <li>New: Get Prices also fetches what each album sold for on Tradera in the last 120 days, at the same time as Discogs. A [Tradera] section in MCReporting.ini takes the keys of your own free Tradera application, and the category of each media.</li>
             <li>New: The site headings on Prices have a note telling how many albums each site priced and what its prices are.</li>
-            <li>New: Summary shows the price span of each media on each price site: Discogs, Tradera, and eBay when it comes.</li>
+            <li>New: Summary shows the price span of each media on each price site: Discogs and Tradera.</li>
+            <li>New: The Price Span headings on Albums and Summary have a note telling how the lowest and highest price are worked out.</li>
+            <li>New: While Get Prices runs, the status on Albums, Summary and Prices tells that the prices are updated when it ends.</li>
         </ul>
 
         <ul>

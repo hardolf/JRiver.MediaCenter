@@ -232,7 +232,7 @@ Researched 2026-12-13, in this order:
 |---|---|---|---|---|
 | 1 | Discogs | NL, global, many EU sellers | free, personal token | **first**: official API with price suggestions per condition |
 | 2 | Tradera | SE (eBay-owned) | free Developer Program | second: official REST API v4 (SOAP v3 retired 28-02-2027), sold items, SEK |
-| 3 | eBay Browse API | ebay.de / .co.uk | free developer account | maybe third: asking prices only; sold items (Marketplace Insights) are practically closed |
+| 3 | eBay Browse API | ebay.de / .co.uk | free developer account, production access unclear | not in 1.1.0, maybe later: asking prices only; sold items (Marketplace Insights) are practically closed |
 | - | Popsike, CDandLP, Recordsale, DBA/Blocket/Finn | | | rejected: no usable API (CDandLP's covers seller orders only), or scraping against terms |
 
 ### Discogs
@@ -290,6 +290,10 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   `Prices` (`G1`), not on `Albums`. It fetches exchange rates and prices. Every button in the
   workbook has the same width, that of the longest caption (round 1, point 15a, 2026-12-13).
   `Get Prices` is a shape drawn to look like the form buttons, since a form button cannot fill.
+  Starting a run shows the `Prices` sheet (2026-12-21, session "MCReporting Project Phase 2 Finishing 2 eBay",
+  round 1, point 2); the pause/stop dialog, or a run that cannot start, leaves the sheet as it is.
+  While it runs, the status on `Albums`, `Summary` and `Prices` has a line saying that the prices are updated when
+  it ends (point 3); the prices keep their colour, as they are last run's, not wrong.
 - **A background job** in the add-in, so Excel stays usable. Sheet updates go through Excel-DNA's
   `QueueAsMacro` and wait while a cell is being edited.
   - Clicking the button while it runs asks `Pause` / `Stop` / `Cancel`; while paused,
@@ -299,6 +303,10 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   - `Refresh Data` is unavailable while the job runs, as album keys may change, and `Get Prices`
     while `Refresh Data` runs. Neither button is greyed out: clicking it tells why (round 1,
     point 15e, 2026-12-13). The other buttons stay Form buttons; only `Get Prices` is a shape.
+  - The buttons have no tooltips (point 4a, tested 2026-12-21): a Form button cannot have one, and on a shape
+    only a hyperlink's ScreenTip gives one, but the hyperlink then takes the click and the macro never runs.
+    What each button does is told in the wiki. `Get Prices` is shown pressed for a moment when clicked, which
+    Excel does by itself only for Form buttons.
 - **Order and continuation:** albums never looked up go first, then those checked longest ago,
   and each result is saved at once. So a stopped run is simply continued by the next, and a
   complete run refreshes the oldest prices first. Pause and stop take effect between two albums;
@@ -382,6 +390,8 @@ Checked against the official API documentation and API Terms of Use on 2026-12-1
   Its formula is in the names `bandPrices` and `bandSummary`, so it does not depend on the active
   cell. Both a name and a conditional format take a formula with the user's own list separator (`;`
   in Denmark), so a cell translates it first. `Master Data` stays as it is.
+- **Price Span notes** (2026-12-21, session "MCReporting Project Phase 2 Finishing 2 eBay", round 1, point 4b): the headings
+  on `Albums` and `Summary` have a note telling how the span is worked out, followed by the `EUR *` reason if any.
 - **Collection value** (point 32, agreed 2026-12-13): a fourth heading row, right under the status
   line, on `Albums`, `Summary` and `Prices` - not on `Start` or `Master Data`. Same light-blue look
   as rows 1-3, copied from the status row, and repeated on every printed page with them. The
@@ -508,9 +518,9 @@ planned for 1.2.0, and more:
     sites the collection value line drops the site and condition; each site's heading on `Prices`
     gets a note of its own, starting `<Site>:`, with the albums it priced and what its prices are.
     The `EUR *` notes and the reason at the end of the value line stay as they were.
-- **eBay Browse API (point 1b)** as the third site, active listings only: asking prices, marked
-  as such and not mixed with Discogs' sale-based suggestions. Marketplace Insights (sold items) is
-  closed to all but approved partners, and `findCompletedItems` was retired in February 2025.
+- **eBay Browse API (point 1b)** - not in 1.1.0, decided 2026-12-21 (session "MCReporting Project Phase 2
+  Finishing 2 eBay", round 1, point 1b3); reconsidered for 1.2.0, see *Later versions*. Its column on `Summary`
+  is kept but hidden (`SUMMARY_HIDDEN_SITES` in `modMCReporting.bas`). There is no other eBay code yet.
 - **Keys per user (point 5).** Tradera and eBay need app keys, which must not ship in a public
   add-in; each user registers a free developer account of their own, as with the Discogs token. A
   site without keys is skipped silently and shown as `not configured` on `Master Data`.
@@ -530,9 +540,9 @@ planned for 1.2.0, and more:
   the rightmost one: after the button row on `Start`, after `Refresh Data` or `Get Prices` in row 1
   on `Albums` and `Prices`, and right of the title in `A1` (merged or not) on sheets without buttons.
   Not printed. Each sheet's button opens
-  the wiki page relevant to that sheet, in the default browser; which page per sheet is to be
-  specified later, with the wiki. The fallback is
-  `https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual`.
+  its own section of `https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual`, in the
+  default browser: `#start`, `#albums`, `#prices`, `#summary` and `#master-data` (2026-12-21). GitHub names
+  the anchors after the headings, so the page's headings for the sheets must keep the sheets' names.
 - **Wiki (point 1i)** in `hardolf/JRiver.MediaCenter.wiki`, MediaWiki, named like LyricsFinder's:
   `MCReporting`, `MCReporting-Installation`, `MCReporting-User-Manual`,
   `MCReporting-Development`, and a `= Reports =` section on `Home`. Written last, when the
@@ -643,6 +653,31 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
 
 ### Later versions
 
+- **eBay as a third site.** Put off from 1.1.0 on 2026-12-21, after reading eBay's API License Agreement and the
+  Browse API's documentation (session "MCReporting Project Phase 2 Finishing 2 eBay", round 1, point 1b1). The API
+  itself has not been called. Asking prices of active listings only; sold items (Marketplace Insights) are closed to
+  all but approved partners, and `findCompletedItems` was retired in February 2025.
+  - **Not mixed with other sites (licence 8.1):** eBay content must be visually isolated from non-eBay content.
+    Bent's idea: a pair of radio buttons, showing either eBay alone or Discogs and Tradera.
+  - **Production access:** eBay says the Buy APIs are for partners in production, applied for through the eBay
+    Partner Network, without guarantee; the call limits page says they need an additional license. Application keys
+    may not be shared, so each user would need this. Whether an ordinary keyset works must be tried or asked.
+  - **Age (8.1):** listing information shown may be at most 6 hours older than on eBay; if it is older, the
+    application must tell how much. Content no longer public on eBay must be deleted.
+  - **Prices (9):** eBay content may not be used to suggest or model prices for items listed on eBay. Bent takes a
+    price span as not covered by this.
+  - **Account deletion:** before production keys work, a developer must subscribe to eBay's notices of closed
+    accounts at a public https address, or opt out as `Not persisting eBay data`. Each MCReporting user is
+    the developer here, with an account and keys of their own. Storing prices, even without user data, may not fit the
+    opt-out. Bent will not ask eBay (2026-12-21). Agreed the same day: eBay's prices are
+    kept in memory only, never in the database, which also settles the age and deletion rules. Storing them for
+    up to 6 hours, deleted at the next start, was considered and dropped: it keeps to the age rule, but is storing.
+  - **Technical:** 5,000 calls a day, client credentials login, Buy It Now listings by default. Among the
+    16 marketplaces are DE, NL, GB and US, but not Denmark or Sweden. One endpoint for all; the marketplace is a header
+    (`X-EBAY-C-MARKETPLACE-ID`), so one more call per album for each. Chosen in the INI, not on the sheet.
+  - **To tell the users (point 1b1g):** when eBay is built, the release notes and the wiki explain its special terms:
+    shown apart from the other sites, asking prices only, fetched again after the workbook has been closed, and the
+    keys and the opt-out each user sets up on an eBay developer account of their own.
 - **LP, EP, single and other kinds of a medium.** Raised 2026-12-15 (round 2, point 7). With the media `Vinyl`
   alone, an album can be matched to a single of the same title. A user who tells them
   apart in Media Center is helped today: MCReporting knows the media `LP` and `Single`, and others can be
@@ -671,6 +706,11 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
   - The `Get Prices` button shows the share of the whole job, so Discogs done of three sites
     fills a third. The dialog shows a line per site, such as `Discogs 304 / 963 (31 %)` - which
     is why the progress text carries the site's name.
+- **Modern .NET** (Bent, 2026-12-28), together with LyricsFinder 1.5.0, which moves to the newest LTS of modern
+  .NET. If MCReporting moves too, `SharedComponents` (`McWsProxy`, `Utility`) need only one target instead of both
+  `net48` and modern .NET. Excel-DNA (1.9.0) can probably host a modern .NET add-in; to be checked when the time comes,
+  also whether Excel then allows add-ins on more than one .NET runtime in the same process. See "Future" in
+  `docs/LyricsFinder-design.md`.
 
 ## Distribution
 

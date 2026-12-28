@@ -406,13 +406,13 @@ namespace MediaCenter.MCReporting
                 var idText = (pos <= 0) ? string.Empty : item.Substring(pos + 1).Trim();
 
                 if (media.Length == 0)
-                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Plade:2108\", not \"{item}\".");
+                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Record:2108\", not \"{item}\".");
                 else if (idText == AnyValue)
                     categories.Remove(media);
                 else if (int.TryParse(idText, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && (id > 0))
                     categories[media] = id;
                 else
-                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Plade:2108\", not \"{item}\".");
+                    errors.Add($"[Tradera] Categories needs Media:Category ID pairs separated by commas, such as \"LP:2108\" or \"Record:2108\", not \"{item}\".");
             }
 
             var traderaAppIdText = ini.Get("Tradera", "AppId").Trim();
