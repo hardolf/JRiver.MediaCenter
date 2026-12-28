@@ -1,16 +1,18 @@
 #!/bin/sh
 # Authors: Bent, with Claude Opus 5.5 (Anthropic)
 #
-# Rejects a commit of MCReporting files that must not go into git as they are:
-#  - a workbook that holds JRiver Media Center data; the check itself is in check-mcreporting.ps1
-#  - a VBA file that Visual Studio has reformatted as VB.NET, which Excel cannot compile
+# Rejects a commit of files that must not go into git as they are:
+#  - an MCReporting workbook that holds JRiver Media Center data; the check itself is in
+#    check-mcreporting.ps1
+#  - a VBA file anywhere in the repository that Visual Studio has reformatted as VB.NET, which
+#    Excel cannot compile
 # Enable once per clone:  git config core.hooksPath .githooks
 # Only staged files are checked, as they are staged.
 
 status=0
 
 # VBA: what Visual Studio's "Pretty listing" makes of it, none of which is valid VBA
-for f in $(git diff --cached --name-only --diff-filter=ACMR -- 'MCReporting/*.bas' 'MCReporting/*.cls' 'MCReporting/*.doccls'); do
+for f in $(git diff --cached --name-only --diff-filter=ACMR -- '*.bas' '*.cls' '*.doccls'); do
     found=$(git show ":$f" | tr -d '\r' | grep -nE '^[[:space:]]*(Finally|Option Explicit On|[A-Za-z_][A-Za-z0-9_]*\(\))[[:space:]]*$' | head -5)
     if [ -n "$found" ]; then
         echo "$f: reformatted as VB.NET, such as by Visual Studio:" >&2

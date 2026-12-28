@@ -48,6 +48,10 @@
   - A new SDK-style project needs one NuGet restore before the compile-check can build it.
 
   It only verifies compilation. Anything beyond it - a real build, packaging or tests - still needs my go-ahead.
+- Inno Setup scripts (`*.iss`) may be compile-checked without asking, but only with a
+  throw-away output name: `ISCC /O- /F"_compilecheck" /Q <script>.iss`. Plain `/O-` still
+  deletes the existing `Output\<OutputBaseFilename>.exe` first, which twice wiped a freshly
+  signed MCReporting build.
 - Do not modify existing tests to hide a defect without explaining why.
 - Add or update tests when behavior changes.
 - Clearly report compilation errors, analyzer warnings, and uncertain assumptions.
@@ -57,3 +61,19 @@
 - List files that will change before major refactoring.
 - Stop and ask before making decisions that affect the database schema, XML data file schema,
   public API contracts, authentication, deployment, or security.
+
+## Subprojects
+
+Each subproject has its own `CLAUDE.md` with its build, test, commit and file rules; read it
+before working there, also when the change starts in `SharedComponents\`.
+
+- `MCReporting\CLAUDE.md` - no Media Center data in git, ever; never edit Bent's own INI.
+- `LyricsFinder\CLAUDE.md` - `docs\LyricsFinder-design.md` is the master; never quote the
+  request/hit counters as evidence.
+- `GitHubDownloads\CLAUDE.md` - Bent's download statistics; never released.
+  Standing ok: when `GitHubDownloads/GitHubDownloads.xlsm` shows up in `git status` with only
+  its data changed, Claude may commit it alone, staged by path with nothing else in the index,
+  as `GitHubDownloads.xlsm data updated from GitHub`, and push it with other commits. A change
+  to its VBA is always shown to Bent first.
+- `Visualizations\CLAUDE.md` - Track Info pages; `Index.html` is a template, never edit
+  `Generated.html`.

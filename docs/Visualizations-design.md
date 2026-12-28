@@ -1,6 +1,6 @@
 # Visualizations - design decisions and plans
 
-Status: first written 2026-12-17. Nothing is in progress; the work waits until LyricsFinder 1.4.1 is released.
+Status: first written 2026-12-17. Nothing is in progress; the work starts when the project is extended.
 
 ## The project
 
@@ -24,6 +24,8 @@ The user manual is the wiki page `Track-Info-Visualizations`.
   - Not examined yet: whether Media Center tells the page which skin is selected, or its colours.
   - Related: the same wish for the LyricsFinder plug-in, see 1.4.2 in `LyricsFinder-design.md`. Examine both together, as
     the answer may be the same.
+  - Done when the page reads well in every standard skin that ships with Media Center (Bent, 2026-12-28). Make the list of
+    those skins first, and test each of them.
 
 ## Observations
 
