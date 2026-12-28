@@ -266,6 +266,14 @@ Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
 - **No empty error logs.** log4net creates `LyricsFinder.Plugin.error.log` at the start, so every day the plug-in runs
   leaves an empty error log. Create it only when there is something to write.
 - **"Skip this version" in the update reminder,** so the same version is not offered at every start.
+- **STANDS4: recognize "Lyrics currently unavailable".** Found 2026-12-28 in the release check of 1.4.2: the STANDS4
+  API still answers, but every lyrics.com lyric page shows "Lyrics currently unavailable…" instead of
+  `<pre id="lyric-body-text">`, with any User-Agent and also in a browser. LyricsFinder then reports each song as not
+  found without a word. Recognize the text and suspend the service for the session with a clear message, as for the
+  daily limit (Bent, 2026-12-28). A known issue in the 1.4.2 release notes; asked STANDS4 support.
+- **A title ending in "in'" is searched again with "ing"** when the first search finds nothing, e.g. "California
+  Dreamin'" (0 results from the STANDS4 API) as "California Dreaming" (72), like the second search without the text in
+  parentheses. Found 2026-12-28; may help the other services too (Bent: an improvement in any case).
 - Kept (Bent): the update check still runs at every start by default (`UpdateCheckIntervalDays` 0). A longer interval
   only applies to new data files and would delay the news of a fix.
 
