@@ -300,6 +300,9 @@ test, first change a lyric (one character is enough) or run a "Search all" that 
 
 - **Convert the last projects to SDK-style:** `LyricsFinderCore`, `LyricsFinderExe`, `LyricsFinderPlugin`,
   `Documentation` and `Installation`. Moved from 1.4.1 (Bent, 2026-12-18); needs a full release build and a trial
+  installation of both setups. Moved on to 1.5.0 (Bent, 2026-12-28), as part of its new structure, as it cannot be done
+  and tested quickly: a COM-visible user control with designer and resx files, the plug-in's `COMReference`, the
+  build events and the Inno Setup step, `Deterministic` against `GetLinkerTime`, then a release build and a trial
   installation of both setups.
 - **Songs by other artists in "Search all".** Agreed 2026-12-17. If no service finds the song by the right artist, take
   the lyric of the same title by another artist, unless "Strict search only" is set. Moved to 1.4.3 (Bent, 2026-12-26),
@@ -685,7 +688,9 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
       one**, to be examined when the time comes.
     - The plug-in stays on .NET Framework 4.8, and only the program moves.
     - The plug-in is dropped.
-  - `SharedComponents` must target both `net48` and modern .NET as long as MCReporting stays on .NET Framework.
+  - `SharedComponents` must target both `net48` and modern .NET as long as MCReporting stays on .NET Framework. If
+    MCReporting moves too, one target is enough (Bent, 2026-12-28); its Excel-DNA add-in can probably run on modern
+    .NET, to be checked when the time comes.
   - **Installation: framework-dependent** (Bent, 2026-12-23). Modern .NET is not part of Windows, which brings only
     .NET Framework 4.8/4.8.1, and the Windows Desktop Runtime of the right major version cannot be expected on the
     users' PCs. The installer checks for it and installs it when missing (about 55 MB); LyricsFinder itself stays small,
@@ -701,7 +706,8 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   top of Media Center only searches Media Center's own playlists, and it takes the keyboard focus from the plug-in.
   It needs COM the other way, from Media Center to LyricsFinder; the plug-in already gets `MCAutomation` and its
   `FireMJEvent` in `Init`, but whether the box's text can be read through it is unknown. Bent tried a closer COM
-  integration in the early versions and found MCWS easier to work with.
+  integration in the early versions and found MCWS easier to work with. Not to take much time in 1.5.0 (Bent,
+  2026-12-28), though it could be fun.
 
 ## Considered and rejected
 
