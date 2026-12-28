@@ -755,8 +755,10 @@ Agreed 2026-12-09.
     (`msosipx.dll`), three times for the legacy, agile and V3 signatures.
 - Releases wait for the Certum code-signing certificate, which signs the installer and the `.xll`
   files. Until then the Inno script can be built and tested unsigned.
-- `MCReporting\README.md` sits next to the workbook. It covers installing, the INI file and its
-  plain-text tokens, the `Documents\MCReporting\` folder, and `core.hooksPath` for contributors.
+- `MCReporting\README.md` sits next to the workbook. Since 1.1.0 it is short (point 7 under
+  *1.1.0 scope, revised*): what it is, requirements, the download, the plain-text INI warning,
+  links to the four wiki pages, and the Discogs and Tradera notices. Installing in detail, the
+  settings and `core.hooksPath` live in the wiki.
 - Built by `MCReporting\Installation\BuildSetup.cmd` (Release build, then `MCReporting.iss`;
   signed with a thumbprint argument), released by `MCReporting\Installation\ReadMe - Release.txt`.
   The version has one source, `<Version>` in `MCReporting.AddIn.csproj`; the installer reads it
