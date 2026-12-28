@@ -404,6 +404,7 @@ Private Sub EnsureStyle(ByVal styleName As String, ByVal fontSize As Long, ByVal
     Next st
     Set st = ThisWorkbook.Styles.Add(styleName)
     st.IncludeBorder = False ' The frames are drawn by WriteProduct
+    st.IncludePatterns = False ' The fill is Normal's, so the sheet's background shows through
     st.Font.Size = fontSize
     st.Font.Bold = isBold
     st.Font.Color = fontColor
