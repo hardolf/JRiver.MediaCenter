@@ -271,6 +271,11 @@ Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
   `<pre id="lyric-body-text">`, with any User-Agent and also in a browser. LyricsFinder then reports each song as not
   found without a word. Recognize the text and suspend the service for the session with a clear message, as for the
   daily limit (Bent, 2026-12-28). A known issue in the 1.4.2 release notes; asked STANDS4 support.
+- **The request count mixes API calls and lyric pages.** "Req. today" in the Lyric Services window and the summary
+  after a search count every `HttpGetStringAsync` call, so the API calls and the fetched lyrics.com pages alike, while
+  STANDS4's daily limit counts only its API calls. Richard Martin (forum Reply #54 and #61, 2026-12-27/28) therefore
+  compared "23 requests" with the limit of 100. Count the API calls separately, or name the column after what it
+  counts (Bent, 2026-12-28).
 - **A title ending in "in'" is searched again with "ing"** when the first search finds nothing, e.g. "California
   Dreamin'" (0 results from the STANDS4 API) as "California Dreaming" (72), like the second search without the text in
   parentheses. Found 2026-12-28; may help the other services too (Bent: an improvement in any case).
