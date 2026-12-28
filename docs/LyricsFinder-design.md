@@ -262,6 +262,13 @@ Moved to 1.4.3 (Bent, 2026-12-26): converting the last projects to SDK-style, re
 each window, following the colours of the skin in the plug-in, and removing `LyricElementHost`. Also "Search all"
 taking a lyric by another artist with its own status (Bent, 2026-12-26), whose line is taken out of the release notes.
 
+Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
+- **No empty error logs.** log4net creates `LyricsFinder.Plugin.error.log` at the start, so every day the plug-in runs
+  leaves an empty error log. Create it only when there is something to write.
+- **"Skip this version" in the update reminder,** so the same version is not offered at every start.
+- Kept (Bent): the update check still runs at every start by default (`UpdateCheckIntervalDays` 0). A longer interval
+  only applies to new data files and would delay the news of a fix.
+
 Still in 1.4.2 (Bent, 2026-12-26, "the full monty"): seven lines of the release notes, written ahead in the planning
 commit 5f5a89b, describe what is not built yet, and all of it but "Search all" by another artist is built before the
 release: the title of the Options dialog and the shortcut keys of the grid's context menu, own icons for "Start search

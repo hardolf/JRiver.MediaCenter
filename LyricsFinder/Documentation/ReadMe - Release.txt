@@ -110,12 +110,17 @@ Prerequisites
     as an administrator" before the UAC prompt (seen with Norton 360 on unknown, newly built files),
     this line must be under "Known issues" in LyricsFinder\ReleaseNotes.html (see 1c):
         With some security products, such as Norton 360, Setup may show "You must be logged in as an
-        administrator" before the UAC prompt; click OK and installation continues.
+        administrator" before the UAC prompt. Wait until Norton has finished checking Setup: Norton then
+        closes this first run itself and starts Setup again, this time normally. Clicking OK also lets the
+        installation continue, but Setup then runs in Norton's analysis environment and is closed and
+        started again when Norton has approved it.
     Background: Norton CyberCapture runs unknown, newly created programs in its analysis environment
     the first time (a "Norton CyberCapture" label is shown on their windows). There Setup is started without
     administrator rights, and LyricsFinder may fail to write its data folder at the first start (error
     "...mount point which resolves to a volume to which the specified device object is not attached").
     Both are gone from the second start on.
+    Waiting avoids the analysis run (Bent, 2026-12-28): when CyberCapture has approved Setup, Norton ends
+    the analysis run itself and starts Setup again, now normally with administrator rights.
 
 
 6. VirusTotal
