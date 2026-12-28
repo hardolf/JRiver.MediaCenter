@@ -25,7 +25,7 @@
     minor for an addition, patch for a fix.
 
 ## Quality
-- Do not run a normal build or run tests unless I ask; the pre-build steps delete output folders and the tests require live network and real API tokens.
+- Do not run a normal build or run tests unless I ask; the pre-build steps delete output folders, and the live tests in `Tests\LyricServices.LiveTests` require network and real API tokens. Bent runs all tests himself in Visual Studio, also the network-free ones.
 - Exception - the compile-check below is pre-approved and may be run without asking, to verify that C# edits compile:
 
   ```
@@ -77,3 +77,8 @@ before working there, also when the change starts in `SharedComponents\`.
   to its VBA is always shown to Bent first.
 - `Visualizations\CLAUDE.md` - Track Info pages; `Index.html` is a template, never edit
   `Generated.html`.
+- `SharedComponents\CLAUDE.md` - McWsProxy is the only way to MCWS; a change here reaches
+  every product.
+
+Parked, in no solution: `LyricsFinder\LyricServices.Old\`, `C# Plugin Template\` and
+`Lib\CSPlugin_Template\`. Leave them out of reviews, package updates and bulk changes.

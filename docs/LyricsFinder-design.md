@@ -708,6 +708,12 @@ Richard Martin, forum reply #51 of 2026-12-21, standalone version. Agreed with B
   `FireMJEvent` in `Init`, but whether the box's text can be read through it is unknown. Bent tried a closer COM
   integration in the early versions and found MCWS easier to work with. Not to take much time in 1.5.0 (Bent,
   2026-12-28), though it could be fun.
+- **Smaller items left over from the 1.4.0 release** (agreed 2026-12-04, moved here 2026-12-28), no version chosen:
+  - **Inno Setup 7.** 1.4.x stays on 6.7.4. Read the 7.0 changelog first, then fix the ISCC path in
+    `Installation.csproj` and in `ReadMe - Release.txt`.
+  - **The plug-in setup warns** when it finds the plug-in already registered in another Media Center version. All
+    versions share one COM registration, so uninstalling from one removes it from all; today only the release notes,
+    the wiki and `ReadMe.txt` say so.
 
 ## Considered and rejected
 
