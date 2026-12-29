@@ -690,7 +690,8 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
   `Mini-Album`, `12"`, `10"`, `CD` singles).
 - **Qualifying the owner's own copies,** such as telling a first pressing by its matrix / runout
   in the dead wax, label and sleeve, which Discogs lists per release. Raised 2026-12-13 (round 1,
-  point 22); not in 1.1.0.
+  point 22); not in 1.1.0. The catalogue number is taken up for 1.2.0, see *1.2.0 - more columns
+  and catalogue numbers*.
 - **The user's own home currency** - moved into 1.1.0, see above; first planned for 1.2.0. Raised 2026-12-13 (round 1, point 19).
   The `[DKK]` columns and totals are shown in a currency set in `MCReporting.ini` instead of
   always kroner. Danmarks Nationalbank is then either replaced by a source with rates for any
@@ -715,6 +716,54 @@ An analysis of the database (a LINQPad script on a copy) gave these causes and d
   `net48` and modern .NET. Excel-DNA (1.9.0) can probably host a modern .NET add-in; to be checked when the time comes,
   also whether Excel then allows add-ins on more than one .NET runtime in the same process. See "Future" in
   `docs/LyricsFinder-design.md`.
+
+## 1.2.0 - more columns and catalogue numbers
+
+Agreed 2026-12-29 (session "MCReporting 1.2.0 Design and Forum Post", round 1, points 1a, 1b
+and 1c). Raised by a forum user, who asked for `Date (release)`, `Publisher` and `Catalog #` on
+`Albums` "also to better identify a version". Bent answered "considered for 1.2.0"; nothing is
+promised. The columns stop being a fixed set, but Media and Borrowed keep their roles.
+
+- **Extra columns (point 1a).** A new INI section names any number of columns for `Albums`,
+  each taken from a field, a playlist or a playlist group. The section and its key names are
+  settled when the work starts.
+  - **A field** gives the album's value when all its tracks agree. When they do not, the row is
+    marked red with an issue, as for mixed years. Fields are checked against MCWS `Library/Fields`,
+    by name or display name, as `SourceField` and `BorrowedField` are.
+  - **Date fields** come from MCWS as day numbers, like `Date`, so the field's type is read from
+    `Library/Fields` and the value shown as a date. To be verified on a live MC that the type is
+    there.
+  - **A playlist** gives `✓` or an empty cell, as Borrowed does. **A playlist group** gives the
+    name of the child the album is in, as Media does. The code for both exists; it is generalised.
+  - Display only: extra columns are not part of the album key and not used by the price search.
+  - A name that does not exist stops Refresh Data, so a typing error never silently empties a
+    column.
+  - **VBA:** the `Albums` columns are counted, not fixed. Banding, sorting by a double-click on a
+    heading, the jump to `Prices`, the print width and the headings follow the number of columns.
+    An existing workbook must come through the change, as with the collection value row in 1.1.0.
+- **Media and Borrowed (point 1c)** keep their keys, `[Playlists]` SourcePlaylistGroup /
+  BorrowedPlaylist and `[Fields]` SourceField / BorrowedField, and their meaning: Media is part of
+  the album key, `Summary`, the pie and the Discogs format; Borrowed has its empty-or-`0` rule.
+  They are laid out by the same column code as the extra columns. The INI of 1.1.0 must keep
+  working unchanged, or the version would be 2.0.0.
+- **Catalogue number (points 1b and 1c)** gets a role of its own: a key such as
+  `[Fields] CatalogNumberField`, naming the user's field, since MC has no one field for it.
+  - Its column appears when the key is set, in a fixed place after `Year`, as Media and Borrowed
+    appear only when set. Naming the same field among the extra columns stops Refresh Data with an
+    error, as two equal columns would.
+  - **Price search:** an album with a catalogue number is searched on Discogs by `catno` first,
+    to find the very release the owner has, instead of up to `MaxReleases` releases picked from the
+    master by country and year. With no hit, today's search is used. The note on `Prices` says
+    which way the release was found.
+  - This also sidesteps titles carrying a suffix of the owner's own, such as `(2026 AP)`, and a
+    reissue whose year is outside `Years`.
+  - Catalogue numbers are written differently from place to place (`CAPA 015 SA`, `CAPA-015-SA`),
+    so they are normalised before they are compared.
+  - The catalogue number is part of a match's stored selection, so a match found before it was
+    set is looked up again.
+  - **Label (`Publisher`) gets no role in 1.2.0**: a catalogue number alone usually pins a release,
+    and label names are written too differently to search by. It can be an extra column. If `catno`
+    gives too many hits, the label may later pick among them.
 
 ## Distribution
 
