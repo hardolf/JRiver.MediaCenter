@@ -543,6 +543,10 @@ planned for 1.2.0, and more:
   its own section of `https://github.com/hardolf/JRiver.MediaCenter/wiki/MCReporting-User-Manual`, in the
   default browser: `#start`, `#albums`, `#prices`, `#summary` and `#master-data` (2026-12-21). GitHub names
   the anchors after the headings, so the page's headings for the sheets must keep the sheets' names.
+  Found at the 1.1.0 release (2026-12-29): on a MediaWiki page GitHub does not scroll to a fragment on
+  page load, in any spelling (`#prices`, `#Prices`, `#user-content-Prices`), so every button lands on
+  the top of the manual. 1.1.0 ships that way, with the texts saying the button opens the manual; the
+  dead fragment goes in 1.1.1, and one wiki page per sheet is an option for 1.2.0.
 - **Wiki (point 1i)** in `hardolf/JRiver.MediaCenter.wiki`, MediaWiki, named like LyricsFinder's:
   `MCReporting`, `MCReporting-Installation`, `MCReporting-User-Manual`,
   `MCReporting-Development`, and a `= Reports =` section on `Home`. Written last, when the
