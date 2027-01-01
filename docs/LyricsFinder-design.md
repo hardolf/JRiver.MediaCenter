@@ -267,14 +267,17 @@ Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
   leaves an empty error log. Create it only when there is something to write.
 - **"Skip this version" in the update reminder,** so the same version is not offered at every start.
 - **STANDS4: recognize "Lyrics currently unavailable".** Found 2026-12-28 in the release check of 1.4.2: the STANDS4
-  API still answers, but every lyrics.com lyric page shows "Lyrics currently unavailable…" instead of
+  API still answers, but every STANDS4 (lyrics.com) lyric page shows "Lyrics currently unavailable…" instead of
   `<pre id="lyric-body-text">`, with any User-Agent and also in a browser. LyricsFinder then reports each song as not
   found without a word. A known issue in the 1.4.2 release notes. STANDS4 support answered on 2026-12-31: licensing
   restrictions, availability may vary by country, and the API offers no lyric text. It is per song: on 2027-01-02,
   12 of 15 STANDS4 (lyrics.com) pages tried had the text again, while Hotel California still showed the message. So
-  recognize the text per page, log it as "withheld by STANDS4 (lyrics.com), licensing" and go on with the next hit; do
-  not suspend the service
-  (Bent, 2027-01-02, replacing "suspend for the session" of 2026-12-28).
+  recognize the text per page and do not suspend the service (Bent, 2027-01-02, replacing "suspend for the session" of
+  2026-12-28). When the first page of a song shows "Lyrics currently unavailable", skip its other pages with the same
+  title and artist in that search, and report the song as "withheld by STANDS4 (lyrics.com), licensing" rather than
+  not found (Bent, 2027-01-02). Measured that day: "Dimples" (Spencer Davis Group) is withheld, and each "Search all"
+  fetched its ~20 pages, the largest single share of the page requests; after ~130 pages in 5 minutes, the third run
+  got two 403s from STANDS4 (lyrics.com), the rate limit of 2026-12-22.
 - **The request count mixes API calls and lyric pages.** "Req. today" in the Lyric Services window and the summary
   after a search count every `HttpGetStringAsync` call, so the API calls and the fetched lyrics.com pages alike, while
   STANDS4's daily limit counts only its API calls. Richard Martin (forum Reply #54 and #61, 2026-12-27/28) therefore
