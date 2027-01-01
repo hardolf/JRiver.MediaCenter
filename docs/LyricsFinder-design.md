@@ -269,8 +269,12 @@ Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
 - **STANDS4: recognize "Lyrics currently unavailable".** Found 2026-12-28 in the release check of 1.4.2: the STANDS4
   API still answers, but every lyrics.com lyric page shows "Lyrics currently unavailable…" instead of
   `<pre id="lyric-body-text">`, with any User-Agent and also in a browser. LyricsFinder then reports each song as not
-  found without a word. Recognize the text and suspend the service for the session with a clear message, as for the
-  daily limit (Bent, 2026-12-28). A known issue in the 1.4.2 release notes; asked STANDS4 support.
+  found without a word. A known issue in the 1.4.2 release notes. STANDS4 support answered on 2026-12-31: licensing
+  restrictions, availability may vary by country, and the API offers no lyric text. It is per song: on 2027-01-02,
+  12 of 15 STANDS4 (lyrics.com) pages tried had the text again, while Hotel California still showed the message. So
+  recognize the text per page, log it as "withheld by STANDS4 (lyrics.com), licensing" and go on with the next hit; do
+  not suspend the service
+  (Bent, 2027-01-02, replacing "suspend for the session" of 2026-12-28).
 - **The request count mixes API calls and lyric pages.** "Req. today" in the Lyric Services window and the summary
   after a search count every `HttpGetStringAsync` call, so the API calls and the fetched lyrics.com pages alike, while
   STANDS4's daily limit counts only its API calls. Richard Martin (forum Reply #54 and #61, 2026-12-27/28) therefore
