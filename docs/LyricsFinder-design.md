@@ -283,6 +283,11 @@ Also for 1.4.3 (Bent, 2026-12-28, after markf2748's forum Reply #58):
   STANDS4's daily limit counts only its API calls. Richard Martin (forum Reply #54 and #61, 2026-12-27/28) therefore
   compared "23 requests" with the limit of 100. Count the API calls separately, or name the column after what it
   counts (Bent, 2026-12-28).
+  Decided 2027-01-02 (Bent): "Req. today" and "Req. total" count only the API calls; the STANDS4 (lyrics.com) page
+  fetches are not counted there. The summary after a search shows the pages on their own, e.g. "26 requests (+60
+  pages)", because the pages are what hits the STANDS4 (lyrics.com) rate limit (403). The counters are only shown, not
+  checked against a limit, and `RequestCountToday`/`RequestCountTotal` keep their names, so the XML schema is
+  unchanged. Only STANDS4 fetches pages; the other services are not affected.
 - **A title ending in "in'" is searched again with "ing"** when the first search finds nothing, e.g. "California
   Dreamin'" (0 results from the STANDS4 API) as "California Dreaming" (72), like the second search without the text in
   parentheses. Found 2026-12-28; may help the other services too (Bent: an improvement in any case).
